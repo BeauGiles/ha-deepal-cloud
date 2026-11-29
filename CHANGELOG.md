@@ -6,7 +6,14 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Added
 
-- **Norway added to the login country list** (`NO`, +47, European cluster). Ported from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT), who note that whether Changan actually accepts a Norwegian account is still up to their backend - not confirmed through this integration.
+- **53 more login countries added, across three brand-new clusters.** Every country and cluster below was confirmed by calling Changan's own `intl-app-auth/api/country/register-list/v2` endpoint directly (no account needed) against each cluster's host, and cross-checking the host URLs against the official app binary - not just copied from another integration's guesswork.
+  - **European cluster (+22):** Albania, Bosnia and Herzegovina, Bulgaria, Croatia, Cyprus, Czechia, Denmark, Estonia, Finland, Hungary, Iceland, Latvia, Lithuania, Malta, Montenegro, North Macedonia, Poland, Romania, Serbia, Slovakia, Slovenia, Sweden and Turkey. Norway (`NO`, +47) was already added, ported from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT).
+  - **Singapore cluster (+5):** Cambodia, Laos, Nepal, Pakistan and Sri Lanka.
+  - **Mexican cluster (+7):** Brazil, Chile, Colombia, Costa Rica, Ecuador, Mexico and Peru. First ported from Sunek0/ha-deepal-alternative (MIT); the register-list call confirmed all seven and added the one they were missing, Ecuador.
+  - **Gulf cluster (new, +8):** Bahrain, Egypt, Iraq, Jordan, Kuwait, Oman, Qatar and the United Arab Emirates.
+  - **Saudi Arabia (new, +1):** its own cluster, separate from the Gulf one above.
+  - **CIS cluster (new, +9):** Armenia, Azerbaijan, Belarus, Kazakhstan, Kyrgyzstan, Moldova, Russia, Tajikistan and Uzbekistan. This cluster's register-list advertises mobile/SMS login only, unlike every other cluster's email-or-mobile - login may behave differently here.
+  - None of the above have been confirmed working end-to-end (login, vehicle linking) through this integration - only that the country belongs to that cluster. See the README's Supported Regions section for the already-confirmed countries.
 
 ## [0.4.5] - 2026-11-27
 
