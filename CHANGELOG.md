@@ -2,6 +2,12 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [Unreleased]
+
+### Added
+
+- **New diagnostics-only probe: `control/fota-plan`.** Checks for a scheduled firmware-update plan. Found in the official app's compiled client method table (`controlFotaPlan`), grouped with other car-control methods this integration already uses - but no screen in the app itself appears to call it, so it may be dormant. Nothing in the integration acts on the result; reported for visibility only.
+
 ## [0.4.6-beta1] - 2026-11-29
 
 A big expansion of the login country list, grounded in Changan's own API rather than guesswork, plus one new speculative diagnostics probe. Released as a prerelease since the country-list expansion is large and almost entirely unverified end-to-end - please report back if login works (or doesn't) for a country new to this release.
