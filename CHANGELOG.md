@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.4.6-beta3] - 2026-11-29
+
+A mix of diagnostics exploration and a labeling fix: four more read-only probes found in the app binary, a corrected "Power status" label, and a startup cleanup for anyone migrating from the old `BeauGiles/ha-deepal`.
+
 ### Fixed
 
 - **"Power status" no longer shows "Idle"/"Drive".** `vehicleStatus.powerStatus` is a power/ignition state, not a gear or drive-mode indicator - it reads "on" whenever the HV system is awake (driving, parked with accessories on, pre-conditioning, etc.), not only while actually driving. Now labeled "Off"/"On" to match, per [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT), which reverse-engineered this field with a real test suite. The actual gear/drive state lives in the separate, still-undecoded `vehicleStatus.gearSignal` field ("Gear signal" sensor) - `vehicleStatus.status` ("Vehicle status") also remains undecoded, unchanged by this release.
