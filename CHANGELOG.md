@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A stale "token_invalid" repair issue left over from the old `BeauGiles/ha-deepal` (a different, earlier repo, sharing this same `deepal` domain) is now cleared on startup.** That integration created the issue on a token failure but never deleted it again on success, so anyone who migrated from it could be stuck with it forever. This integration never creates that issue itself; clearing it is a no-op for everyone else.
+
 ## [0.4.6-beta2] - 2026-11-29
 
 Two more speculative, read-only additions on top of beta1's country expansion - no changes to anything already working.
