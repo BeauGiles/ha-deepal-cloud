@@ -6,6 +6,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Added
 
+- **New experimental service: `deepal.send_test_ac_command` (REST/S07 only).** Sends a raw, guessed `command` value to the air-conditioner control endpoint - keeping everything else the same as a normal AC-on command - so undocumented command strings found in the official app's code (rapid cooling/warming, pre-defrost, air purification) can actually be tried against a real car. Nothing in the integration sends anything but the proven `"air"` command on its own; this is purely an investigation tool, target it from Developer Tools the same way as any other service.
 - **New diagnostics-only probe: `control/fota-plan`.** Checks for a scheduled firmware-update plan. Found in the official app's compiled client method table (`controlFotaPlan`), grouped with other car-control methods this integration already uses - but no screen in the app itself appears to call it, so it may be dormant. Nothing in the integration acts on the result; reported for visibility only.
 
 ## [0.4.6-beta1] - 2026-11-29

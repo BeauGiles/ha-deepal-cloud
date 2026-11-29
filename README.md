@@ -152,6 +152,8 @@ VIN is used as the device serial number. An OTA status sensor is created where t
 
 **`deepal.set_charge_window` service.** Sets the Charging schedule start and end times in one call, without disturbing whether each is currently on or off (the plain switch and the Time entities always set both together). Target the Charging schedule switch entity. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (MIT).
 
+**`deepal.send_test_ac_command` service (experimental, REST/S07 only).** Sends a raw, guessed `command` value to the air-conditioner control endpoint, keeping everything else the same as a normal AC-on command. For testing undocumented command strings found in the official app's code - `rapid_cool`/`rapid_warm`-style rapid cooling/warming, pre-defrost, air purification - that this integration has not confirmed do anything. Target the Cabin climate entity. Nothing in the integration sends anything other than the proven `"air"` command on its own; this is purely a tool for finding out what else the endpoint accepts. Please share what you find (or don't) in an issue.
+
 ## Known Limitations
 
 - **E07:** No remote controls. The app sends them over a separate MQTT broker that is not implemented. Tyre pressures, outside temperature and humidity are not mapped yet, and the charging-state mapping is inferred from one car's report.
