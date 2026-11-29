@@ -242,16 +242,16 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
     DeepalSensorDescription(
         key="inside_air_quality_level",
         translation_key="inside_air_quality_level",
-        # Promoted out of Diagnostic: the Polestar C3 fork's equivalent ("Cabin
-        # air quality index") is a primary Sensors-card entity, not Diagnostic.
+        # Promoted out of Diagnostic: cabin air quality is a primary
+        # Sensors-card reading, not a diagnostic one.
         path=("hvac", "insideAirQualityLevel"),
     ),
     DeepalSensorDescription(
         key="charge_status",
         translation_key="charge_status",
-        # Promoted out of Diagnostic: the Polestar C3 fork's equivalent
-        # ("Charging status") is a primary Sensors-card entity, not Diagnostic,
-        # and this tells more than the plain Charging on/off binary sensor.
+        # Promoted out of Diagnostic: charging status is a primary
+        # Sensors-card reading, not a diagnostic one, and this tells more
+        # than the plain Charging on/off binary sensor.
         path=("charge", "chargeStatus"),
         value_map={0: "Charge Complete", 1: "Not Charging", 6: "Charging"},
     ),
@@ -300,8 +300,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         # Diagnostic: a read-only mirror of the Charge Limit number control,
-        # same treatment as a config-echo value. The Polestar C3 fork doesn't
-        # even duplicate its equivalent (Target SoC) as a separate sensor.
+        # same treatment as a config-echo value.
         entity_category=EntityCategory.DIAGNOSTIC,
         path=("charge", "maxSocPercent"),
     ),
@@ -423,10 +422,19 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
     DeepalSensorDescription(
         key="power_status",
         translation_key="power_status",
-        # Promoted out of Diagnostic: the Polestar C3 fork's closest equivalent
-        # ("In use") is a primary Sensors-card entity, not Diagnostic.
+        # Promoted out of Diagnostic: it's a primary Sensors-card entity, not Diagnostic.
+        #
+        # This is a power/ignition state, not a gear or drive-mode indicator -
+        # it reads "On" whenever the HV system is awake (driving, parked with
+        # accessories on, pre-conditioning, etc.), not only while driving.
+        # Sunek0/ha-deepal-alternative (MIT) reverse-engineered this field with
+        # a real test suite and verified 0 = off, non-zero = on; the actual
+        # gear/drive state lives in the separate, still-undecoded
+        # ``vehicleStatus.gearSignal`` field (see the Gear signal sensor).
+        # Previously mislabeled here as "Idle"/"Drive", which implied the
+        # wrong thing.
         path=("vehicleStatus", "powerStatus"),
-        value_map={0: "Idle", 2: "Drive"},
+        value_map={0: "Off", 2: "On"},
     ),
     DeepalSensorDescription(
         key="gear_signal",

@@ -38,8 +38,8 @@ class DeepalRefreshButton(DeepalEntity, ButtonEntity):
 
     _attr_translation_key = "refresh"
     _attr_name = "Refresh vehicle data"
-    # Not Diagnostic: the Polestar C3 fork's equivalent ("Refresh") is a plain
-    # Controls-card button, a user action rather than a diagnostic readout.
+    # Not Diagnostic: a manual refresh is a user action, a plain Controls-card
+    # button rather than a diagnostic readout.
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
         super().__init__(coordinator, "refresh")

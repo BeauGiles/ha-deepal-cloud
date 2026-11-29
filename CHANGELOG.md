@@ -6,6 +6,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Fixed
 
+- **"Power status" no longer shows "Idle"/"Drive".** `vehicleStatus.powerStatus` is a power/ignition state, not a gear or drive-mode indicator - it reads "on" whenever the HV system is awake (driving, parked with accessories on, pre-conditioning, etc.), not only while actually driving. Now labeled "Off"/"On" to match, per [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT), which reverse-engineered this field with a real test suite. The actual gear/drive state lives in the separate, still-undecoded `vehicleStatus.gearSignal` field ("Gear signal" sensor) - `vehicleStatus.status` ("Vehicle status") also remains undecoded, unchanged by this release.
 - **A stale "token_invalid" repair issue left over from the old `BeauGiles/ha-deepal` (a different, earlier repo, sharing this same `deepal` domain) is now cleared on startup.** That integration created the issue on a token failure but never deleted it again on success, so anyone who migrated from it could be stuck with it forever. This integration never creates that issue itself; clearing it is a no-op for everyone else.
 
 ### Added
@@ -73,13 +74,13 @@ More experimental, opt-in S05 features, a new service, a login quality-of-life f
 
 ### Changed
 
-- **Entity categories and naming brought in line with the Polestar C3 fork's own audit.** Comparing this fork's entity layout against recent category/naming cleanup in [BeauGiles/ha-polestar-c3](https://github.com/BeauGiles/ha-polestar-c3):
-  - `Charging status` (was `Charge status`, Diagnostic) and `Power status` (Diagnostic) are promoted to primary Sensors-card entities, matching that fork's `Charging status` and `In use`.
+- **Entity categories and naming audit.**
+  - `Charging status` (was `Charge status`, Diagnostic) and `Power status` (Diagnostic) are promoted to primary Sensors-card entities.
   - `Cabin air quality index` (renamed from `Cabin Air Quality Level`) is likewise promoted out of Diagnostic.
-  - The `Refresh vehicle data` button is no longer marked Diagnostic, matching that fork's plain Controls-card `Refresh` button.
-  - The charging-schedule switch, start/end time entities, and their sensor mirrors move to **Configuration** (switch/time) or **Diagnostic** (the sensor mirrors), matching that fork's `Charging schedule` placement; `Max charge limit` moves to Diagnostic for the same reason (a config-echo value, which that fork doesn't even duplicate as a separate sensor).
-  - Several entities are renamed for consistency: `Charge Schedule*` -> `Charging schedule*`, `*Charge Current` -> `*Charging current`, matching the gerund wording used throughout the Polestar C3 fork.
-  - **Every entity name now follows Home Assistant's sentence-case convention** (e.g. `Front left door`, not `Front Left Door`) instead of Title Case, matching current Home Assistant style guidance and the Polestar C3 fork. Internal keys/translation keys/unique IDs are unchanged - only the displayed name moves.
+  - The `Refresh vehicle data` button is no longer marked Diagnostic - a plain Controls-card button.
+  - The charging-schedule switch, start/end time entities, and their sensor mirrors move to **Configuration** (switch/time) or **Diagnostic** (the sensor mirrors); `Max charge limit` moves to Diagnostic for the same reason (a config-echo value).
+  - Several entities are renamed for consistency: `Charge Schedule*` -> `Charging schedule*`, `*Charge Current` -> `*Charging current`.
+  - **Every entity name now follows Home Assistant's sentence-case convention** (e.g. `Front left door`, not `Front Left Door`) instead of Title Case, matching current Home Assistant style guidance. Internal keys/translation keys/unique IDs are unchanged - only the displayed name moves.
 
 ### Documentation
 
