@@ -164,7 +164,16 @@ def test_probes_report_data_and_failures_without_leaking(monkeypatch):
     async def condition_v2(vehicle_id):
         return {"vehicleStatus": {"soc": 61}, "vehicleId": SECRETS["vehicle"]}
 
-    entry = _rest_entry({"probe_function_config": function_config, "probe_condition_v2": condition_v2})
+    async def departure_plans(vehicle_id):
+        return {"planList": [], "vehicleId": SECRETS["vehicle"]}
+
+    entry = _rest_entry(
+        {
+            "probe_function_config": function_config,
+            "probe_condition_v2": condition_v2,
+            "probe_departure_plans": departure_plans,
+        }
+    )
     report = _run(monkeypatch, entry)
     probes = report["endpoint_probes"]
     assert probes["function_config"]["ok"] is True
@@ -172,6 +181,8 @@ def test_probes_report_data_and_failures_without_leaking(monkeypatch):
     assert probes["function_config_v2"]["ok"] is False
     assert "RuntimeError" in probes["function_config_v2"]["error"]
     assert probes["condition_v2"]["ok"] is True
+    assert probes["departure_plans"]["ok"] is True
+    assert probes["departure_plans"]["data"]["planList"] == []
     text = json.dumps(report, default=str)
     assert SECRETS["vin"] not in text
     assert SECRETS["vehicle"] not in text
