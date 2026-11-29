@@ -9,7 +9,15 @@ from pathlib import Path
 import pytest
 
 from custom_components.deepal.const import BASE_URL, DEFAULT_COUNTRY, REGIONS, region_for_country
-from custom_components.deepal.countries import COUNTRIES, REGION_APAC, REGION_EUROPE
+from custom_components.deepal.countries import (
+    COUNTRIES,
+    REGION_APAC,
+    REGION_CIS,
+    REGION_EUROPE,
+    REGION_LATAM,
+    REGION_MIDEAST,
+    REGION_SAUDI,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -20,7 +28,14 @@ def test_table_is_well_formed():
     for code, country in COUNTRIES.items():
         assert code == country.code and re.fullmatch(r"[A-Z]{2}", code)
         assert country.dial_code.isdigit()
-        assert country.region in {REGION_EUROPE, REGION_APAC}
+        assert country.region in {
+            REGION_EUROPE,
+            REGION_APAC,
+            REGION_LATAM,
+            REGION_MIDEAST,
+            REGION_SAUDI,
+            REGION_CIS,
+        }
         assert country.label == f"{country.name} (+{country.dial_code})"
 
 

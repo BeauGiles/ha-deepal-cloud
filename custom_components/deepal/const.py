@@ -6,7 +6,15 @@ from typing import Any
 
 from homeassistant.const import Platform
 
-from .countries import COUNTRIES, REGION_APAC, REGION_EUROPE
+from .countries import (
+    COUNTRIES,
+    REGION_APAC,
+    REGION_CIS,
+    REGION_EUROPE,
+    REGION_LATAM,
+    REGION_MIDEAST,
+    REGION_SAUDI,
+)
 
 DOMAIN = "deepal"
 PLATFORMS: list[Platform] = [
@@ -172,10 +180,53 @@ _EUROPE_REGION = {
     "gateway": DEFAULT_GATEWAY,
 }
 
+# The following four clusters (LatAm, Middle East, Saudi Arabia, CIS) were
+# confirmed by calling each cluster's own
+# "intl-app-auth/api/country/register-list/v2" endpoint directly - it needs
+# no authentication and returns exactly the countries that cluster serves.
+# The host strings themselves are also present in the official app binary
+# (v1.12.0, 2026-11). None of them have a dedicated "ca-*" host in the
+# binary, so - same as APAC above - the CA/MQTT (S05) gateway is
+# deliberately left on the European default rather than guessed.
+#
+# NOTE: no country on any of these four clusters has been confirmed working
+# end-to-end (login, vehicle linking) through this integration - only that
+# the cluster lists the country and the gateway path responds. The LatAm
+# country list and gateway prefix were first ported from
+# Sunek0/ha-deepal-alternative (MIT); the register-list call above confirmed
+# that list independently and added the missing country, Ecuador.
+_LATAM_REGION = {
+    "base_url": "https://m.mx.changanauto.link",
+    "sda_base_url": "https://sda-m.mx.changanauto.link",
+    "gateway": DEFAULT_GATEWAY,
+}
+
+_MIDEAST_REGION = {
+    "base_url": "https://m.ae.changanauto.link",
+    "sda_base_url": "https://sda-m.ae.changanauto.link",
+    "gateway": DEFAULT_GATEWAY,
+}
+
+_SAUDI_REGION = {
+    "base_url": "https://m.sa.changanauto.link",
+    "sda_base_url": "https://sda-m.sa.changanauto.link",
+    "gateway": DEFAULT_GATEWAY,
+}
+
+_CIS_REGION = {
+    "base_url": "https://m.iov.changanauto.ru",
+    "sda_base_url": "https://sda-m.iov.changanauto.ru",
+    "gateway": DEFAULT_GATEWAY,
+}
+
 #: Hosts and gateway prefix of each cluster, keyed by ``Country.region``.
 REGIONS = {
     REGION_EUROPE: _EUROPE_REGION,
     REGION_APAC: _APAC_REGION,
+    REGION_LATAM: _LATAM_REGION,
+    REGION_MIDEAST: _MIDEAST_REGION,
+    REGION_SAUDI: _SAUDI_REGION,
+    REGION_CIS: _CIS_REGION,
 }
 
 
