@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **The car's firmware version now shows on the device's "Device info" card, as "Firmware".** Promoted from the `ota_current_version` diagnostics probe added in 0.4.6-beta3, now confirmed on a real S07 (`ota/current-version` returns `{"prettyVersion": "Deepal OS 2.5.2.1"}`). Fetched alongside the existing OTA status call, REST (S07) only - closes the gap noted since 0.4.5 that nothing exposed an explicit version number. Not fetched for MQTT (S05) or SDA (E07) vehicles.
+
 ## [0.4.6-beta3] - 2026-11-29
 
 A mix of diagnostics exploration and a labeling fix: four more read-only probes found in the app binary, a corrected "Power status" label, and a startup cleanup for anyone migrating from the old `BeauGiles/ha-deepal`.

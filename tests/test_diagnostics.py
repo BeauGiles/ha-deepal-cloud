@@ -179,9 +179,6 @@ def test_probes_report_data_and_failures_without_leaking(monkeypatch):
     async def ota_check_latest_version(vehicle_id):
         return {"hasNewVersion": False}
 
-    async def ota_current_version(vehicle_id):
-        return {"version": "1.2.3", "vin": SECRETS["vin"]}
-
     entry = _rest_entry(
         {
             "probe_function_config": function_config,
@@ -191,7 +188,6 @@ def test_probes_report_data_and_failures_without_leaking(monkeypatch):
             "probe_charge_validity": charge_validity,
             "probe_departure_plans_validity": departure_plans_validity,
             "probe_ota_check_latest_version": ota_check_latest_version,
-            "probe_ota_current_version": ota_current_version,
         }
     )
     report = _run(monkeypatch, entry)
@@ -210,10 +206,17 @@ def test_probes_report_data_and_failures_without_leaking(monkeypatch):
     assert probes["departure_plans_validity"]["ok"] is True
     assert probes["departure_plans_validity"]["data"]["valid"] is False
     assert probes["ota_check_latest_version"]["ok"] is True
-    assert probes["ota_current_version"]["ok"] is True
+    assert "ota_current_version" not in probes  # promoted out of the probe dict
     text = json.dumps(report, default=str)
     assert SECRETS["vin"] not in text
     assert SECRETS["vehicle"] not in text
+
+
+def test_firmware_version_is_reported_directly_not_as_a_probe(monkeypatch):
+    entry = _rest_entry({})
+    entry.runtime_data.data["firmware_version"] = "Deepal OS 2.5.2.1"
+    report = _run(monkeypatch, entry)
+    assert report["firmware_version"] == "Deepal OS 2.5.2.1"
 
 
 def _sda_entry(client_extra):

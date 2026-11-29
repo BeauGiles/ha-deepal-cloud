@@ -1774,24 +1774,30 @@ class DeepalClient:
 
         The official app (v1.12.0) calls ``ota/check-latest-version`` next to
         ``ota/get-upgrade-status``, which this integration already uses for
-        the OTA sensor block. Read-only, unlike ``control/fota-plan``, so more
-        likely to actually return data. The response shape is unconfirmed, so
-        the result is only reported in the diagnostics download and nothing
-        in the integration acts on it.
+        the OTA sensor block. Confirmed on a real S07: returns
+        ``{"existLatest": bool, "versionInfo": {...}}`` - but ``existLatest``
+        was ``True`` even when the reported version matched what's already
+        installed, so it's unclear whether it actually means "an update is
+        pending" or just "a target version is on record". Still only
+        reported in the diagnostics download; nothing in the integration
+        acts on it yet.
         """
         path = "/intl-app-gw/intl-app-user/api/ota/check-latest-version"
         return await self._post(path, {"vehicleId": int(vehicle_id)})
 
-    async def probe_ota_current_version(self, vehicle_id: str) -> Any:
-        """Read-only probe of the car's current firmware version (diagnostics only).
+    async def ota_current_version(self, vehicle_id: str) -> str | None:
+        """Fetch the car's currently installed firmware version string.
 
         The official app (v1.12.0) calls ``ota/current-version`` next to
-        ``ota/get-upgrade-status``. The response shape is unconfirmed, so the
-        result is only reported in the diagnostics download and nothing in
-        the integration acts on it.
+        ``ota/get-upgrade-status``, which this integration already uses for
+        the OTA sensor block. Confirmed on a real S07: returns
+        ``{"prettyVersion": "Deepal OS 2.5.2.1"}``. Used for the device's
+        ``sw_version`` - closes the gap noted since 0.4.5 that the OTA sensor
+        has no explicit version number.
         """
         path = "/intl-app-gw/intl-app-user/api/ota/current-version"
-        return await self._post(path, {"vehicleId": int(vehicle_id)})
+        data = await self._post(path, {"vehicleId": int(vehicle_id)})
+        return data.get("prettyVersion") if isinstance(data, dict) else None
 
     async def ota_status(self, vehicle_id: str) -> dict[str, Any]:
         """Fetch OTA (over-the-air) firmware update status. Ported from the

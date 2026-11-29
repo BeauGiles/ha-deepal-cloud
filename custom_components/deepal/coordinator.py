@@ -225,6 +225,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vehicle = self._vehicle_from_list(vehicles)
         self._async_sync_location_permission_issue(condition, vehicle or {})
         ota = None
+        firmware_version = None
         if not vehicle_uses_mqtt(vehicle or {}):
             try:
                 ota = await self.client.ota_status(self.vehicle_id)
@@ -233,8 +234,21 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # whole update (ported from the original repo's same approach).
                 _LOGGER.debug("Deepal: failed to fetch OTA status: %s", err)
                 ota = None
+            try:
+                firmware_version = await self.client.ota_current_version(self.vehicle_id)
+            except DeepalApiError as err:
+                # Same treatment as OTA status: a nice-to-have for the device's
+                # sw_version, not worth failing the whole update over.
+                _LOGGER.debug("Deepal: failed to fetch firmware version: %s", err)
+                firmware_version = None
         condition = add_seat_roles(condition, (vehicle or {}).get("driveSeatPosition"))
-        return {"vehicles": vehicles, "vehicle": vehicle or {}, "condition": condition, "ota": ota}
+        return {
+            "vehicles": vehicles,
+            "vehicle": vehicle or {},
+            "condition": condition,
+            "ota": ota,
+            "firmware_version": firmware_version,
+        }
 
     async def async_authorize_qr_code(self, qr_code_or_url: str) -> dict[str, Any]:
         """Authorise a head-unit location QR code, then refresh vehicle data.

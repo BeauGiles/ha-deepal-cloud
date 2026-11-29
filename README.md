@@ -146,7 +146,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Image | Vehicle image (falls back to the Deepal logo when the picture is unavailable) |
 | Device tracker | Location (S05 only, after location permission is authorised - see [Location](#location)) |
 
-VIN is used as the device serial number. An OTA status sensor is created where the car provides one. Remaining charge time is available both as minutes and as an `H:MM` sensor for dashboards. Entity names follow Home Assistant's sentence-case convention.
+VIN is used as the device serial number. The car's firmware version shows as the device's Firmware/software version (REST/S07 only). An OTA status sensor is created where the car provides one. Remaining charge time is available both as minutes and as an `H:MM` sensor for dashboards. Entity names follow Home Assistant's sentence-case convention.
 
 **Low tyre pressure.** The Lowest tyre pressure sensor and Low tyre pressure binary sensor are built in on every vehicle that reports any tyre pressure (not just the per-wheel warning flags, which are S05 MQTT only) - the same thing a `min_max` + `threshold` helper pair would do by hand. The warning threshold defaults to 230 kPa and is configurable per vehicle under **Configure**.
 
