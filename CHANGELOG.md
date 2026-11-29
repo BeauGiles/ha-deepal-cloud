@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **Four more diagnostics-only probes, found in the official app's binary (v1.12.0).** `charge/validity` and `departure-plans/validity` look like feature flags for whether charge-schedule and departure plans are supported at all on this car - separate from the plans themselves, and might explain why `departure_plans` reports an empty list. `ota/check-latest-version` and `ota/current-version` sit next to `ota/get-upgrade-status`, which this integration already uses for the OTA sensor block; `check-latest-version` is read-only, unlike `control/fota-plan`, so more likely to actually return data. All four are query-style endpoints, not actions - nothing in the integration acts on any of their results.
+
 ## [0.4.6-beta2] - 2026-11-29
 
 Two more speculative, read-only additions on top of beta1's country expansion - no changes to anything already working.

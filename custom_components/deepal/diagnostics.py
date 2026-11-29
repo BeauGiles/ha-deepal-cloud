@@ -80,6 +80,10 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str) -> dict[str,
         "condition_v2": lambda: client.probe_condition_v2(vehicle_id),
         "departure_plans": lambda: client.probe_departure_plans(vehicle_id),
         "fota_plan": lambda: client.probe_fota_plan(vehicle_id),
+        "charge_validity": lambda: client.probe_charge_validity(vehicle_id),
+        "departure_plans_validity": lambda: client.probe_departure_plans_validity(vehicle_id),
+        "ota_check_latest_version": lambda: client.probe_ota_check_latest_version(vehicle_id),
+        "ota_current_version": lambda: client.probe_ota_current_version(vehicle_id),
     }
     results: dict[str, Any] = {}
     for name, call in probes.items():

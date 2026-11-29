@@ -1742,6 +1742,57 @@ class DeepalClient:
         }
         return await self._post("/intl-app-gw/intl-app-car-condition/api/v2/vehicle/condition", payload)
 
+    async def probe_charge_validity(self, vehicle_id: str) -> Any:
+        """Read-only probe of whether charge-schedule plans are supported (diagnostics only).
+
+        The official app (v1.12.0) calls ``charge/validity`` next to the
+        charge-plan endpoints this integration already uses - likely a feature
+        flag for whether charge scheduling is available on this car, separate
+        from the plans themselves. The request body is a best guess (same
+        ``vehicleId`` the other intl endpoints take) and the response shape is
+        unconfirmed, so the result is only reported in the diagnostics
+        download and nothing in the integration acts on it.
+        """
+        path = "/intl-app-gw/intl-app-car-control/api/charge/validity"
+        return await self._post(path, {"vehicleId": vehicle_id})
+
+    async def probe_departure_plans_validity(self, vehicle_id: str) -> Any:
+        """Read-only probe of whether departure plans are supported (diagnostics only).
+
+        Same idea as ``probe_charge_validity``, for ``departure-plans/validity``
+        next to ``departure-plans/plan-list``. Might explain why
+        ``probe_departure_plans`` reports an empty list - feature unsupported
+        versus just unused. The response shape is unconfirmed, so the result
+        is only reported in the diagnostics download and nothing in the
+        integration acts on it.
+        """
+        path = "/intl-app-gw/intl-app-car-control/api/departure-plans/validity"
+        return await self._post(path, {"vehicleId": vehicle_id})
+
+    async def probe_ota_check_latest_version(self, vehicle_id: str) -> Any:
+        """Read-only probe of whether a firmware update is available (diagnostics only).
+
+        The official app (v1.12.0) calls ``ota/check-latest-version`` next to
+        ``ota/get-upgrade-status``, which this integration already uses for
+        the OTA sensor block. Read-only, unlike ``control/fota-plan``, so more
+        likely to actually return data. The response shape is unconfirmed, so
+        the result is only reported in the diagnostics download and nothing
+        in the integration acts on it.
+        """
+        path = "/intl-app-gw/intl-app-user/api/ota/check-latest-version"
+        return await self._post(path, {"vehicleId": int(vehicle_id)})
+
+    async def probe_ota_current_version(self, vehicle_id: str) -> Any:
+        """Read-only probe of the car's current firmware version (diagnostics only).
+
+        The official app (v1.12.0) calls ``ota/current-version`` next to
+        ``ota/get-upgrade-status``. The response shape is unconfirmed, so the
+        result is only reported in the diagnostics download and nothing in
+        the integration acts on it.
+        """
+        path = "/intl-app-gw/intl-app-user/api/ota/current-version"
+        return await self._post(path, {"vehicleId": int(vehicle_id)})
+
     async def ota_status(self, vehicle_id: str) -> dict[str, Any]:
         """Fetch OTA (over-the-air) firmware update status. Ported from the
         original BeauGiles/ha-deepal repo's get_ota_status."""
