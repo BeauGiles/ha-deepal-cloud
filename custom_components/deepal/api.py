@@ -1714,6 +1714,21 @@ class DeepalClient:
         path = "/intl-app-gw/intl-app-car-control/api/departure-plans/plan-list"
         return await self._post(path, {"vehicleId": vehicle_id})
 
+    async def probe_fota_plan(self, vehicle_id: str) -> Any:
+        """Read-only probe of the app's firmware-update (FOTA) plan (diagnostics only).
+
+        The official app (v1.12.0)'s compiled client method table lists
+        ``controlFotaPlan`` in the same group as the other car-control methods this
+        integration already uses (seats, steering-wheel heat, charge plans), but no
+        screen in the app itself appears to call it - it may be scaffolded but
+        dormant. The request body is a best guess (same ``vehicleId`` the other
+        intl endpoints take) and the response shape is unconfirmed, so the result
+        is only reported in the diagnostics download and nothing in the
+        integration acts on it.
+        """
+        path = "/intl-app-gw/intl-app-car-control/api/control/fota-plan"
+        return await self._post(path, {"vehicleId": vehicle_id})
+
     async def probe_condition_v2(self, vehicle_id: str) -> Any:
         """Read-only probe of ``vehicle/condition`` v2 (diagnostics only).
 
