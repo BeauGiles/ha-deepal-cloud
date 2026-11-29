@@ -2,7 +2,9 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
-## [Unreleased]
+## [0.4.6-beta1] - 2026-11-29
+
+A big expansion of the login country list, grounded in Changan's own API rather than guesswork, plus one new speculative diagnostics probe. Released as a prerelease since the country-list expansion is large and almost entirely unverified end-to-end - please report back if login works (or doesn't) for a country new to this release.
 
 ### Added
 
