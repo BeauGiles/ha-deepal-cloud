@@ -70,8 +70,7 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
 
     _attr_translation_key = "charge_schedule_control"
     _attr_name = "Charging schedule"
-    # Config: the Polestar C3 fork's equivalent ("Charging schedule") is a
-    # Configuration-card entity, not a plain Sensors/Controls one.
+    # Config: a schedule toggle is a setting, not a plain Sensors/Controls one.
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:

@@ -58,8 +58,8 @@ def _format_hhmm(value: time) -> str:
 class DeepalChargeScheduleTime(DeepalEntity, TimeEntity):
     """Start or end time for the charging schedule."""
 
-    # Config: the Polestar C3 fork's equivalent ("Charging schedule start/end")
-    # is a Configuration-card entity, matching the Charging schedule switch.
+    # Config: a schedule start/end time is a setting, not a readout - matching
+    # the Charging schedule switch's own category.
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
