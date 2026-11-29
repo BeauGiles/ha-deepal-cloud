@@ -83,7 +83,6 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str) -> dict[str,
         "charge_validity": lambda: client.probe_charge_validity(vehicle_id),
         "departure_plans_validity": lambda: client.probe_departure_plans_validity(vehicle_id),
         "ota_check_latest_version": lambda: client.probe_ota_check_latest_version(vehicle_id),
-        "ota_current_version": lambda: client.probe_ota_current_version(vehicle_id),
     }
     results: dict[str, Any] = {}
     for name, call in probes.items():
@@ -174,6 +173,7 @@ async def async_get_config_entry_diagnostics(
         ),
         "mqtt_topics": client.last_mqtt_topics,
         "ota": data.get("ota"),
+        "firmware_version": data.get("firmware_version"),
         # Read-only calls to endpoints the official app has but this integration
         # does not use yet. Reported only, to learn what real cars return.
         "endpoint_probes": (

@@ -26,13 +26,17 @@ class DeepalEntity(CoordinatorEntity[DeepalDataUpdateCoordinator]):
 
     @property
     def device_info(self) -> DeviceInfo:
-        vehicle = self.coordinator.data.get("vehicle", {}) if self.coordinator.data else {}
+        data = self.coordinator.data or {}
+        vehicle = data.get("vehicle", {})
         return DeviceInfo(
             identifiers={(DOMAIN, self.coordinator.vehicle_id)},
             manufacturer="Changan Deepal",
             model=vehicle.get("modelName") or vehicle.get("modelCode"),
             name=vehicle.get("carName") or vehicle.get("vin") or f"Deepal {self.coordinator.vehicle_id}",
             serial_number=vehicle.get("vin"),
+            # REST (S07) only - confirmed via ota/current-version; not fetched
+            # for MQTT (S05) or SDA (E07) vehicles, so always None there.
+            sw_version=data.get("firmware_version"),
         )
 
     @property
