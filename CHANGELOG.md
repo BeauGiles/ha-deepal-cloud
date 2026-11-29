@@ -6,6 +6,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Added
 
+- **New diagnostics-only probe: `departure-plans/plan-list`.** Reports whether your car has any scheduled cabin pre-conditioning plans - separate from the charge-schedule plans already used elsewhere. Found in the official app binary (v1.12.0); nothing in the integration acts on the result yet. If your car actually has plans configured, this is the first step toward exposing them as a real feature - please share a diagnostics download if you see data here.
 - **53 more login countries added, across three brand-new clusters.** Every country and cluster below was confirmed by calling Changan's own `intl-app-auth/api/country/register-list/v2` endpoint directly (no account needed) against each cluster's host, and cross-checking the host URLs against the official app binary - not just copied from another integration's guesswork.
   - **European cluster (+22):** Albania, Bosnia and Herzegovina, Bulgaria, Croatia, Cyprus, Czechia, Denmark, Estonia, Finland, Hungary, Iceland, Latvia, Lithuania, Malta, Montenegro, North Macedonia, Poland, Romania, Serbia, Slovakia, Slovenia, Sweden and Turkey. Norway (`NO`, +47) was already added, ported from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT).
   - **Singapore cluster (+5):** Cambodia, Laos, Nepal, Pakistan and Sri Lanka.

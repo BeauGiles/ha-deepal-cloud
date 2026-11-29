@@ -1700,6 +1700,20 @@ class DeepalClient:
         path = "/intl-app-gw/intl-app-user/api/vehicle/function-config" + ("/v2" if v2 else "")
         return await self._post(path, {"vehicleId": vehicle_id})
 
+    async def probe_departure_plans(self, vehicle_id: str) -> Any:
+        """Read-only probe of the app's departure-plan list (diagnostics only).
+
+        The official app (v1.12.0) calls ``departure-plans/plan-list`` - scheduled
+        cabin pre-conditioning, separate from the charge-schedule endpoints already
+        used elsewhere. The request body is a best guess (same ``vehicleId`` the
+        other intl endpoints take) and the response shape is unconfirmed, so the
+        result is only reported in the diagnostics download and nothing in the
+        integration acts on it. Sunek0/ha-deepal-alternative (MIT) defines the same
+        path as a constant but never calls it either.
+        """
+        path = "/intl-app-gw/intl-app-car-control/api/departure-plans/plan-list"
+        return await self._post(path, {"vehicleId": vehicle_id})
+
     async def probe_condition_v2(self, vehicle_id: str) -> Any:
         """Read-only probe of ``vehicle/condition`` v2 (diagnostics only).
 
