@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.components.climate import (
     ClimateEntity,
     ClimateEntityFeature,
@@ -13,6 +14,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
@@ -28,6 +31,24 @@ def _tenths_c(value: Any) -> float | None:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
     async_add_entities([DeepalClimate(coordinator)])
+    _async_register_send_test_ac_command()
+
+
+def _async_register_send_test_ac_command() -> None:
+    """Register ``deepal.send_test_ac_command`` - experimental, see services.yaml."""
+    try:
+        platform = entity_platform.async_get_current_platform()
+        platform.async_register_entity_service(
+            "send_test_ac_command",
+            {vol.Required("command"): cv.string},
+            "async_send_test_ac_command",
+        )
+    except (RuntimeError, AttributeError):
+        # Unit tests call async_setup_entry with no entity platform active.
+        # Real Home Assistant raises RuntimeError for that; this repo's test
+        # stub instead returns a stub object with no matching method, which
+        # surfaces as an AttributeError.
+        return
 
 
 class _NativeTemperatures:
@@ -186,3 +207,29 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, ClimateEntity):
             self.raise_command_reauth_required(err)
         except (DeepalApiError, DeepalCommandNotReady) as err:
             raise HomeAssistantError(f"Deepal AC command failed: {err}") from err
+
+    async def async_send_test_ac_command(self, command: str) -> None:
+        """Experimental: send a raw, guessed ``command`` value to the
+        air-conditioner endpoint, keeping every other field the same as a normal
+        AC-on command. For testing undocumented vendor command strings found in
+        the official app's code (e.g. rapid cooling/warming, pre-defrost, air
+        purification) - unconfirmed to do anything, and never sent by this
+        integration on its own. REST (S07) only: the MQTT (S05) command shape
+        is unrelated.
+        """
+        self._raise_if_read_only()
+        if self.coordinator.vehicle_uses_mqtt:
+            raise HomeAssistantError("send_test_ac_command only supports REST (S07) vehicles")
+        try:
+            await self.async_execute_command(
+                lambda: self.coordinator.client.control_air_conditioner(
+                    vehicle_id=self.coordinator.vehicle_id,
+                    enabled=True,
+                    target_temp_c=self._target_temperature_c() or 21,
+                    command=command,
+                )
+            )
+        except DeepalCommandAuthError as err:
+            self.raise_command_reauth_required(err)
+        except (DeepalApiError, DeepalCommandNotReady) as err:
+            raise HomeAssistantError(f"Deepal test AC command failed: {err}") from err

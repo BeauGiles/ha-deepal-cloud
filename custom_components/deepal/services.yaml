@@ -48,3 +48,27 @@ set_charge_window:
       example: "07:00:00"
       selector:
         time:
+
+send_test_ac_command:
+  name: Send test AC command (experimental)
+  description: >-
+    Sends a raw, guessed "command" value to the air-conditioner control
+    endpoint, keeping everything else the same as a normal AC-on command.
+    For testing undocumented vendor command strings found in the official
+    app's code (for example rapid cooling/warming, pre-defrost, air
+    purification) - unconfirmed to do anything, not used by the integration
+    itself, and the car may just reject or ignore it. REST (S07) only.
+  target:
+    entity:
+      domain: climate
+      integration: deepal
+  fields:
+    command:
+      name: Command
+      description: >-
+        The raw command string to send, e.g. "defrost", "rapid_cool",
+        "air_purification". Unconfirmed - try anything you want to test.
+      required: true
+      example: "defrost"
+      selector:
+        text:

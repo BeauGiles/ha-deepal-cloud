@@ -2,6 +2,12 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [Unreleased]
+
+### Added
+
+- **New experimental service: `deepal.send_test_ac_command` (REST/S07 only).** Sends a raw, guessed `command` value to the air-conditioner control endpoint - keeping everything else the same as a normal AC-on command - so undocumented command strings found in the official app's code (rapid cooling/warming, pre-defrost, air purification) can actually be tried against a real car. Nothing in the integration sends anything but the proven `"air"` command on its own; this is purely an investigation tool, target it from Developer Tools the same way as any other service.
+
 ## [0.4.6-beta1] - 2026-11-29
 
 A big expansion of the login country list, grounded in Changan's own API rather than guesswork, plus one new speculative diagnostics probe. Released as a prerelease since the country-list expansion is large and almost entirely unverified end-to-end - please report back if login works (or doesn't) for a country new to this release.

@@ -2838,13 +2838,20 @@ class DeepalClient:
         target_temp_c: float,
         run_time: int = 30,
         wind_mode: int = 1,
+        command: str = "air",
     ) -> str:
-        """Send the captured car-wide HVAC command."""
+        """Send the captured car-wide HVAC command.
+
+        ``command`` defaults to the only value this integration has confirmed
+        working ("air"). The ``send_test_ac_command`` service overrides it to try
+        other raw command strings found in the official app's code (e.g. rapid
+        cooling/warming, pre-defrost) - unconfirmed, and never used automatically.
+        """
         return await self._signed_command(
             path="/intl-app-gw/intl-app-car-control/api/control/air-conditioner",
             vehicle_id=vehicle_id,
             payload={
-                "command": "air",
+                "command": command,
                 "enabled": enabled,
                 "runTime": run_time,
                 "targetTemp": int(round(clamp_ac_temperature(target_temp_c) * 10)),
