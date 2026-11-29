@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-11-29
+
+Stabilizes the `0.4.6-beta1`/`beta2`/`beta3` prerelease series as a normal release - the 53-country login expansion, several new diagnostics-only probes, the `power_status` label fix, and the legacy `token_invalid` cleanup below are all unchanged from those betas. This release adds one more thing on top:
+
 ### Added
 
 - **The car's firmware version now shows on the device's "Device info" card, as "Firmware".** Promoted from the `ota_current_version` diagnostics probe added in 0.4.6-beta3, now confirmed on a real S07 (`ota/current-version` returns `{"prettyVersion": "Deepal OS 2.5.2.1"}`). Fetched alongside the existing OTA status call, REST (S07) only - closes the gap noted since 0.4.5 that nothing exposed an explicit version number. Not fetched for MQTT (S05) or SDA (E07) vehicles.
