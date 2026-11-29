@@ -6,6 +6,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import DeepalApiError, DeepalClient
@@ -48,6 +49,7 @@ _AUTHORIZE_QR_SCHEMA = vol.Schema(
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Deepal from a config entry."""
+    _async_clear_legacy_token_invalid_issue(hass)
     session = async_get_clientsession(hass)
     data = entry.data | entry.options
     client = DeepalClient(
@@ -106,6 +108,18 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok:
         _async_remove_authorize_qr_service_if_unused(hass, entry)
     return unload_ok
+
+
+def _async_clear_legacy_token_invalid_issue(hass: HomeAssistant) -> None:
+    """Delete the "token_invalid" repair issue left behind by the old BeauGiles/ha-deepal.
+
+    That integration (a different, earlier repo than this one, sharing the
+    same "deepal" domain) created this issue on a token failure but never
+    deleted it again on success, so it could linger forever for anyone
+    migrating from it. This integration never creates that issue itself;
+    deleting it is a no-op if it isn't there.
+    """
+    ir.async_delete_issue(hass, DOMAIN, "token_invalid")
 
 
 def _async_register_authorize_qr_service(hass: HomeAssistant) -> None:
