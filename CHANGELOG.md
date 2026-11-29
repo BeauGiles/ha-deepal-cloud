@@ -8,6 +8,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 - **A stale "token_invalid" repair issue left over from the old `BeauGiles/ha-deepal` (a different, earlier repo, sharing this same `deepal` domain) is now cleared on startup.** That integration created the issue on a token failure but never deleted it again on success, so anyone who migrated from it could be stuck with it forever. This integration never creates that issue itself; clearing it is a no-op for everyone else.
 
+### Added
+
+- **Four more diagnostics-only probes, found in the official app's binary (v1.12.0).** `charge/validity` and `departure-plans/validity` look like feature flags for whether charge-schedule and departure plans are supported at all on this car - separate from the plans themselves, and might explain why `departure_plans` reports an empty list. `ota/check-latest-version` and `ota/current-version` sit next to `ota/get-upgrade-status`, which this integration already uses for the OTA sensor block; `check-latest-version` is read-only, unlike `control/fota-plan`, so more likely to actually return data. All four are query-style endpoints, not actions - nothing in the integration acts on any of their results.
+
 ## [0.4.6-beta2] - 2026-11-29
 
 Two more speculative, read-only additions on top of beta1's country expansion - no changes to anything already working.

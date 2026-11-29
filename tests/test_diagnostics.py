@@ -170,12 +170,28 @@ def test_probes_report_data_and_failures_without_leaking(monkeypatch):
     async def fota_plan(vehicle_id):
         raise RuntimeError("Deepal HTTP error 404 for /intl-app-gw/intl-app-car-control/api/control/fota-plan")
 
+    async def charge_validity(vehicle_id):
+        return {"valid": True}
+
+    async def departure_plans_validity(vehicle_id):
+        return {"valid": False}
+
+    async def ota_check_latest_version(vehicle_id):
+        return {"hasNewVersion": False}
+
+    async def ota_current_version(vehicle_id):
+        return {"version": "1.2.3", "vin": SECRETS["vin"]}
+
     entry = _rest_entry(
         {
             "probe_function_config": function_config,
             "probe_condition_v2": condition_v2,
             "probe_departure_plans": departure_plans,
             "probe_fota_plan": fota_plan,
+            "probe_charge_validity": charge_validity,
+            "probe_departure_plans_validity": departure_plans_validity,
+            "probe_ota_check_latest_version": ota_check_latest_version,
+            "probe_ota_current_version": ota_current_version,
         }
     )
     report = _run(monkeypatch, entry)
@@ -189,6 +205,12 @@ def test_probes_report_data_and_failures_without_leaking(monkeypatch):
     assert probes["departure_plans"]["data"]["planList"] == []
     assert probes["fota_plan"]["ok"] is False
     assert "404" in probes["fota_plan"]["error"]
+    assert probes["charge_validity"]["ok"] is True
+    assert probes["charge_validity"]["data"]["valid"] is True
+    assert probes["departure_plans_validity"]["ok"] is True
+    assert probes["departure_plans_validity"]["data"]["valid"] is False
+    assert probes["ota_check_latest_version"]["ok"] is True
+    assert probes["ota_current_version"]["ok"] is True
     text = json.dumps(report, default=str)
     assert SECRETS["vin"] not in text
     assert SECRETS["vehicle"] not in text
