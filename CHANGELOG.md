@@ -4,6 +4,11 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **Several more read-only diagnostics probes, found in the official app's binary (v1.12.0).** For REST (S07): `charge/plans`, `car/detail`, `car/get-vehicle-model`, `car/setting`, `shares/vehicle-permissions`. For SDA (E07): `vin-charge/list` and `vin-charge/status` (the E07 currently has no charge-schedule visibility at all - these look like the equivalent of the S07's `chargePlanList`), `my-car-list`, `my-device-list`, `car-auth/get-car-auth-list`, `pin/get-pin-status`, and `res/ota/list`. All query-style endpoints, not actions - nothing in the integration acts on any of their results.
+- **Diagnostics probes now also run for S05 (MQTT) vehicles, not just REST (S07) and SDA (E07).** These REST endpoints look account/vehicle-level, independent of the live MQTT telemetry transport - but this was never actually confirmed on a real S05, since nobody has tested this fork on one. This is the only way to find out.
+
 ### Removed
 
 - **The `fota_plan`, `charge_validity`, and `departure_plans_validity` diagnostics probes.** They looked like reads but turned out to be unsigned attempts at real car-control commands - [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT)'s independently reverse-engineered SDK shows `charge/validity` and `departure-plans/validity` enable/disable a plan by ID, and `control/fota-plan` schedules an OTA install appointment, all through the same signed-command path this integration's real control methods use. They always failed (missing required fields, no signature), so nothing changes for anyone - but a "Download diagnostics" button shouldn't be silently attempting car-control commands, even malformed ones. See [issue #74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74) for the confirmed payload shapes, kept on file in case these become real, explicit services later.

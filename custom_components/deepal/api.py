@@ -567,9 +567,20 @@ SDA_PROBE_PATHS = {
     "ota_task": "/app-apigw/car-info-api/api/v1/sda-app/ota/get-task",
     "ota_progress": "/app-apigw/car-info-api/api/v1/sda-app/ota/get-progress",
     "ota_history": "/app-apigw/car-info-api/api/v1/sda-app/ota/get-upgrade-history",
+    "ota_resource_list": "/app-apigw/content-center-api/api/v1/sda-app/res/ota/list",
+    # The E07 currently has no charge-schedule visibility at all - these look
+    # like the equivalent of the S07's chargePlanList/charge-plan endpoints.
+    "vin_charge_list": "/app-apigw/car-info-api/api/v1/sda-app/vin-charge/list",
+    "vin_charge_status": "/app-apigw/car-info-api/api/v1/sda-app/vin-charge/status",
+    "my_car_list": "/app-apigw/car-info-api/api/v1/sda-app/car/my-car-list",
+    "my_device_list": "/app-apigw/car-info-api/api/v1/sda-app/car/my-device-list",
+    "car_auth_list": "/app-apigw/car-permission-api/api/v1/sda-app/car-auth/get-car-auth-list",
+    "pin_status": "/app-apigw/car-permission-api/api/v1/sda-app/pin/get-pin-status",
 }
 # Probes whose values could hold credentials or location: report structure only.
-SDA_SHAPE_ONLY_PROBES = frozenset({"last_event", "mqtt_server_config"})
+SDA_SHAPE_ONLY_PROBES = frozenset(
+    {"last_event", "mqtt_server_config", "my_car_list", "my_device_list", "car_auth_list"}
+)
 # Probes that can return a long history: keep the first few entries only.
 SDA_TRIMMED_PROBES = frozenset({"ota_history"})
 
@@ -1726,6 +1737,50 @@ class DeepalClient:
             "vehicleId": vehicle_id,
         }
         return await self._post("/intl-app-gw/intl-app-car-condition/api/v2/vehicle/condition", payload)
+
+    async def probe_charge_plans(self, vehicle_id: str) -> Any:
+        """Read-only probe of the charge-plan list (diagnostics only).
+
+        Sits next to ``charge/add-plan``/``modify-plan``/``delete-plan`` (all
+        writes, already used) as a plain list read. ``condition()`` already
+        returns a ``chargePlanList``, so this may just duplicate that - but
+        it's untested, and might return more than the single plan
+        ``condition()`` reports. Response shape unconfirmed.
+        """
+        path = "/intl-app-gw/intl-app-car-control/api/charge/plans"
+        return await self._post(path, {"vehicleId": vehicle_id})
+
+    async def probe_car_detail(self, vehicle_id: str) -> Any:
+        """Read-only probe of per-vehicle detail, beyond ``car/vehicles`` (diagnostics only).
+
+        Response shape unconfirmed.
+        """
+        path = "/intl-app-gw/intl-app-user/api/car/detail"
+        return await self._post(path, {"vehicleId": vehicle_id})
+
+    async def probe_car_vehicle_model(self, vehicle_id: str) -> Any:
+        """Read-only probe of model-specific metadata (diagnostics only).
+
+        Response shape unconfirmed.
+        """
+        path = "/intl-app-gw/intl-app-user/api/car/get-vehicle-model"
+        return await self._post(path, {"vehicleId": vehicle_id})
+
+    async def probe_car_setting(self, vehicle_id: str) -> Any:
+        """Read-only probe of per-car settings/feature toggles (diagnostics only).
+
+        Response shape unconfirmed.
+        """
+        path = "/intl-app-gw/intl-app-user/api/car/setting"
+        return await self._post(path, {"vehicleId": vehicle_id})
+
+    async def probe_shares_vehicle_permissions(self, vehicle_id: str) -> Any:
+        """Read-only probe of sharing/permission info for this vehicle (diagnostics only).
+
+        Response shape unconfirmed.
+        """
+        path = "/intl-app-gw/intl-app-user/api/shares/vehicle-permissions"
+        return await self._post(path, {"vehicleId": vehicle_id})
 
     async def probe_ota_check_latest_version(self, vehicle_id: str) -> Any:
         """Read-only probe of whether a firmware update is available (diagnostics only).
