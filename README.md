@@ -154,6 +154,47 @@ VIN is used as the device serial number. The car's firmware version shows as the
 
 **`deepal.send_test_ac_command` service (experimental, REST/S07 only).** Sends a raw, guessed `command` value to the air-conditioner control endpoint, keeping everything else the same as a normal AC-on command. For testing undocumented command strings found in the official app's code - `rapid_cool`/`rapid_warm`-style rapid cooling/warming, pre-defrost, air purification - that this integration has not confirmed do anything. Target the Cabin climate entity. Nothing in the integration sends anything other than the proven `"air"` command on its own; this is purely a tool for finding out what else the endpoint accepts. Please share what you find (or don't) in an issue.
 
+### Diagnostics probes
+
+Beyond the regular telemetry sensors, every **Download diagnostics** click also tries a handful of read-only endpoints found in the official app (v1.12.0) that this integration doesn't otherwise use, under `endpoint_probes` in the file. They're reported for visibility only - nothing in the integration acts on the result, and none of them ever change what you see in Home Assistant. This is the only way anything here gets upgraded from "found in the app binary" to "confirmed real data" - if you're on an S05 or E07 and willing to share a download, it directly helps close these gaps.
+
+✅ confirmed to return data · ⚠️ confirmed to fail (reported why, harmless) · 🆕 untested, never tried against a real car
+
+**REST (S07) and MQTT (S05) - same set, called the same way:**
+
+| Probe | S07 | S05 |
+| --- | :---: | :---: |
+| `function-config` (v1) | ✅ | 🆕 |
+| `function-config` (v2) | ⚠️ 404 - doesn't exist | 🆕 |
+| `vehicle/condition` (v2) | ⚠️ generic server error | 🆕 |
+| `departure-plans/plan-list` | ✅ (empty on every car seen so far) | 🆕 |
+| `ota/check-latest-version` | ✅ | 🆕 |
+| `charge/plans` | 🆕 | 🆕 |
+| `car/detail` | 🆕 | 🆕 |
+| `car/get-vehicle-model` | 🆕 | 🆕 |
+| `car/setting` | 🆕 | 🆕 |
+| `shares/vehicle-permissions` | 🆕 | 🆕 |
+
+S05 probing is itself new - previously skipped entirely, since nobody had ever confirmed this fork works on a real S05 at all.
+
+**SDA (E07) - a separate set, over the SDA gateway instead:**
+
+| Probe | E07 |
+| --- | :---: |
+| `app-func/get-function` | 🆕 |
+| `car-event/last` | 🆕 |
+| `car-ctrl/get-mqtt-server-config` | 🆕 |
+| `ota/get-task`, `ota/get-progress`, `ota/get-upgrade-history` | 🆕 |
+| `res/ota/list` | 🆕 |
+| `vin-charge/list`, `vin-charge/status` | 🆕 |
+| `car/my-car-list`, `car/my-device-list` | 🆕 |
+| `car-auth/get-car-auth-list` | 🆕 |
+| `pin/get-pin-status` | 🆕 |
+
+Every single E07 probe is untested - no diagnostics download with any of them has ever been shared (see [issue #5](https://github.com/BeauGiles/ha-deepal-cloud/issues/5)). The `ota/*` ones on both sides are of particular interest: the device's Firmware/software version only works on REST (S07) today (see [Entities by platform](#entities-by-platform) above), because that's the only vehicle type where an OTA version string has actually been confirmed. If `ota/check-latest-version` (S05) or any of the E07 OTA probes turn out to return a usable version too, that's the path to adding it there as well.
+
+**Live, not just in a download:** the "SDA data" (E07) and "MQTT data" (S05) sensors list every raw signal the car reports that no entity reads yet, live and continuously - not just once per diagnostics download. Created automatically and enabled by default while S05/E07 support is this early-stage.
+
 ## Known Limitations
 
 - **E07:** No remote controls. The app sends them over a separate MQTT broker that is not implemented. Tyre pressures, outside temperature and humidity are not mapped yet, and the charging-state mapping is inferred from one car's report.
