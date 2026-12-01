@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Removed
+
+- **The "Max charge limit", "Charging schedule start time" and "Charging schedule end time" Diagnostic sensors.** Each was a read-only mirror of a Config entity you already have (the Charge limit number, and the Charging schedule start/end Time entities) - the same value, just duplicated onto a plain `sensor.*` entity. The Charging schedule switch's own equivalent mirror was already removed for the same reason back in 0.4.5. **If you used one of these three in a dashboard or automation**, point it at the Config entity's own state instead (`number.*_charge_limit`, `time.*_charging_schedule_start_time`/`_end_time`) - orphaned entities can be removed from Settings → Devices & services → Entities.
+
 ## [0.4.7-beta1] - 2026-12-01
 
 A prerelease since most of this bundle is untested on a real S05 or E07: several new diagnostics probes for both (plus S05 probing being extended there at all), a removal of three probes that turned out to be malformed command attempts rather than reads, a new "MQTT data" sensor for S05 matching the E07's existing "SDA data" one (both now enabled by default), and a README section documenting exactly what's confirmed vs. still untested per vehicle type.

@@ -46,5 +46,3 @@ def test_cabin_climate():
     assert _path_value(CONDITION, BY_KEY["inside_humidity"].path) == 43.0
 
 
-def test_charge_limit_and_level():
-    assert _path_value(CONDITION, BY_KEY["max_soc_percent"].path) == 90
