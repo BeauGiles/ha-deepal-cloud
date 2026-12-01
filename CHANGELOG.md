@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.4.7-beta1] - 2026-12-01
+
+A prerelease since most of this bundle is untested on a real S05 or E07: several new diagnostics probes for both (plus S05 probing being extended there at all), a removal of three probes that turned out to be malformed command attempts rather than reads, a new "MQTT data" sensor for S05 matching the E07's existing "SDA data" one (both now enabled by default), and a README section documenting exactly what's confirmed vs. still untested per vehicle type.
+
 ### Added
 
 - **Several more read-only diagnostics probes, found in the official app's binary (v1.12.0).** For REST (S07): `charge/plans`, `car/detail`, `car/get-vehicle-model`, `car/setting`, `shares/vehicle-permissions`. For SDA (E07): `vin-charge/list` and `vin-charge/status` (the E07 currently has no charge-schedule visibility at all - these look like the equivalent of the S07's `chargePlanList`), `my-car-list`, `my-device-list`, `car-auth/get-car-auth-list`, `pin/get-pin-status`, and `res/ota/list`. All query-style endpoints, not actions - nothing in the integration acts on any of their results.
