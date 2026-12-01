@@ -18,8 +18,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .api import sda_unmapped_attributes
-from .const import vehicle_uses_sda
+from .api import mqtt_unmapped_attributes, sda_unmapped_attributes
+from .const import vehicle_uses_mqtt, vehicle_uses_sda
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 from .gating import async_add_supported
@@ -521,8 +521,11 @@ def _sensor_supported(description: DeepalSensorDescription):
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
     async_add_entities([DeepalRawConditionSensor(coordinator)])
-    if vehicle_uses_sda((coordinator.data or {}).get("vehicle") or {}):
+    vehicle = (coordinator.data or {}).get("vehicle") or {}
+    if vehicle_uses_sda(vehicle):
         async_add_entities([DeepalSdaDataSensor(coordinator)])
+    elif vehicle_uses_mqtt(vehicle):
+        async_add_entities([DeepalMqttDataSensor(coordinator)])
     await async_add_supported(
         hass,
         entry,
@@ -662,13 +665,14 @@ class DeepalSdaDataSensor(DeepalEntity, SensorEntity):
 
     The state is how many such signals the car reported. The attributes change
     with every report and can be large, so they are kept out of the recorder
-    (they show live but are not written to the database history).
+    (they show live but are not written to the database history). Enabled by
+    default while E07 support is this early-stage - revisit once it's
+    confirmed working and more owners are running this normally.
     """
 
     _attr_translation_key = "sda_data"
     _attr_name = "SDA data"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_entity_registry_enabled_default = False
     _unrecorded_attributes = frozenset({MATCH_ALL})
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
@@ -681,6 +685,41 @@ class DeepalSdaDataSensor(DeepalEntity, SensorEntity):
     @property
     def native_value(self) -> int | None:
         if not isinstance(self.condition.get("rawSda"), dict):
+            return None
+        return len(self._signals)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self._signals
+
+
+class DeepalMqttDataSensor(DeepalEntity, SensorEntity):
+    """S05 signals no entity reads yet, one flat attribute per signal.
+
+    Same idea as ``DeepalSdaDataSensor`` for the E07, for the S05's MQTT
+    signals instead. The state is how many such signals the car reported. The
+    attributes change with every report and can be large, so they are kept
+    out of the recorder (they show live but are not written to the database
+    history). Enabled by default while S05 support is this early-stage -
+    revisit once it's confirmed working and more owners are running this
+    normally.
+    """
+
+    _attr_translation_key = "mqtt_data"
+    _attr_name = "MQTT data"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _unrecorded_attributes = frozenset({MATCH_ALL})
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "mqtt_data")
+
+    @property
+    def _signals(self) -> dict[str, Any]:
+        return mqtt_unmapped_attributes(self.condition.get("rawMqtt"))
+
+    @property
+    def native_value(self) -> int | None:
+        if not isinstance(self.condition.get("rawMqtt"), dict):
             return None
         return len(self._signals)
 

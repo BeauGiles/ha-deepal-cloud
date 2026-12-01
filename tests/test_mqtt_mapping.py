@@ -117,3 +117,16 @@ class TestReportTimestamp:
 def test_charge_time_sentinel_is_unknown():
     assert mqtt({"chargDeltMins": 8191})["charge"]["remainChargeTime"] is None
     assert mqtt({"chargDeltMins": 95})["charge"]["remainChargeTime"] == 95
+
+
+def test_mqtt_unmapped_attributes_are_flat_redacted_and_exclude_mapped():
+    from custom_components.deepal.api import mqtt_unmapped_attributes
+
+    attrs = mqtt_unmapped_attributes(
+        {"ChrgSts": 1, "SomeUnknownMqttSignal": 42, "vin": "LDP0000VINSECRET1", "icon": "x", "friendly_name": "y"}
+    )
+    assert attrs["SomeUnknownMqttSignal"] == 42
+    assert "ChrgSts" not in attrs  # already mapped to an entity
+    assert "icon" not in attrs and "friendly_name" not in attrs  # would overwrite HA's own attributes
+    assert "LDP0000VINSECRET1" not in str(attrs)
+    assert mqtt_unmapped_attributes(None) == {}

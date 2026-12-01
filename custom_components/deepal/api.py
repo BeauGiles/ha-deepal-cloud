@@ -876,20 +876,38 @@ def _sda_mapped_keys() -> frozenset[str]:
     return _signal_keys_used(_sda_condition_from_params)
 
 
+@functools.cache
+def _mqtt_mapped_keys() -> frozenset[str]:
+    return _signal_keys_used(_mqtt_condition_from_params)
+
+
+def _unmapped_attributes(raw: Any, mapped_keys: frozenset[str]) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return {}
+    redacted = _redact_signals(raw)
+    return {
+        str(key): redacted[key]
+        for key in sorted(set(raw) - mapped_keys, key=str)
+        if str(key) not in _RESERVED_ATTRIBUTES
+    }
+
+
 def sda_unmapped_attributes(raw: Any) -> dict[str, Any]:
     """Return the raw SDA signals no entity reads yet, as flat name -> value pairs.
 
     VIN, plate, location and ids are redacted. Used by the "SDA Data" sensor so
     signals that are not mapped yet are still visible in Home Assistant.
     """
-    if not isinstance(raw, dict):
-        return {}
-    redacted = _redact_signals(raw)
-    return {
-        str(key): redacted[key]
-        for key in sorted(set(raw) - _sda_mapped_keys(), key=str)
-        if str(key) not in _RESERVED_ATTRIBUTES
-    }
+    return _unmapped_attributes(raw, _sda_mapped_keys())
+
+
+def mqtt_unmapped_attributes(raw: Any) -> dict[str, Any]:
+    """Return the raw MQTT (S05) signals no entity reads yet, as flat name -> value pairs.
+
+    Same idea as ``sda_unmapped_attributes``, for the S05's MQTT signals - VIN,
+    plate, location and ids are redacted. Used by the "MQTT data" sensor.
+    """
+    return _unmapped_attributes(raw, _mqtt_mapped_keys())
 
 
 def unmapped_signal_keys(raw: dict[str, Any], *, sda: bool) -> list[str]:
