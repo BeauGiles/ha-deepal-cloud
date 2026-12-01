@@ -1714,21 +1714,6 @@ class DeepalClient:
         path = "/intl-app-gw/intl-app-car-control/api/departure-plans/plan-list"
         return await self._post(path, {"vehicleId": vehicle_id})
 
-    async def probe_fota_plan(self, vehicle_id: str) -> Any:
-        """Read-only probe of the app's firmware-update (FOTA) plan (diagnostics only).
-
-        The official app (v1.12.0)'s compiled client method table lists
-        ``controlFotaPlan`` in the same group as the other car-control methods this
-        integration already uses (seats, steering-wheel heat, charge plans), but no
-        screen in the app itself appears to call it - it may be scaffolded but
-        dormant. The request body is a best guess (same ``vehicleId`` the other
-        intl endpoints take) and the response shape is unconfirmed, so the result
-        is only reported in the diagnostics download and nothing in the
-        integration acts on it.
-        """
-        path = "/intl-app-gw/intl-app-car-control/api/control/fota-plan"
-        return await self._post(path, {"vehicleId": vehicle_id})
-
     async def probe_condition_v2(self, vehicle_id: str) -> Any:
         """Read-only probe of ``vehicle/condition`` v2 (diagnostics only).
 
@@ -1741,33 +1726,6 @@ class DeepalClient:
             "vehicleId": vehicle_id,
         }
         return await self._post("/intl-app-gw/intl-app-car-condition/api/v2/vehicle/condition", payload)
-
-    async def probe_charge_validity(self, vehicle_id: str) -> Any:
-        """Read-only probe of whether charge-schedule plans are supported (diagnostics only).
-
-        The official app (v1.12.0) calls ``charge/validity`` next to the
-        charge-plan endpoints this integration already uses - likely a feature
-        flag for whether charge scheduling is available on this car, separate
-        from the plans themselves. The request body is a best guess (same
-        ``vehicleId`` the other intl endpoints take) and the response shape is
-        unconfirmed, so the result is only reported in the diagnostics
-        download and nothing in the integration acts on it.
-        """
-        path = "/intl-app-gw/intl-app-car-control/api/charge/validity"
-        return await self._post(path, {"vehicleId": vehicle_id})
-
-    async def probe_departure_plans_validity(self, vehicle_id: str) -> Any:
-        """Read-only probe of whether departure plans are supported (diagnostics only).
-
-        Same idea as ``probe_charge_validity``, for ``departure-plans/validity``
-        next to ``departure-plans/plan-list``. Might explain why
-        ``probe_departure_plans`` reports an empty list - feature unsupported
-        versus just unused. The response shape is unconfirmed, so the result
-        is only reported in the diagnostics download and nothing in the
-        integration acts on it.
-        """
-        path = "/intl-app-gw/intl-app-car-control/api/departure-plans/validity"
-        return await self._post(path, {"vehicleId": vehicle_id})
 
     async def probe_ota_check_latest_version(self, vehicle_id: str) -> Any:
         """Read-only probe of whether a firmware update is available (diagnostics only).

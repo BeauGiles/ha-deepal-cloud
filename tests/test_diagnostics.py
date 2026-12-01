@@ -167,15 +167,6 @@ def test_probes_report_data_and_failures_without_leaking(monkeypatch):
     async def departure_plans(vehicle_id):
         return {"planList": [], "vehicleId": SECRETS["vehicle"]}
 
-    async def fota_plan(vehicle_id):
-        raise RuntimeError("Deepal HTTP error 404 for /intl-app-gw/intl-app-car-control/api/control/fota-plan")
-
-    async def charge_validity(vehicle_id):
-        return {"valid": True}
-
-    async def departure_plans_validity(vehicle_id):
-        return {"valid": False}
-
     async def ota_check_latest_version(vehicle_id):
         return {"hasNewVersion": False}
 
@@ -184,9 +175,6 @@ def test_probes_report_data_and_failures_without_leaking(monkeypatch):
             "probe_function_config": function_config,
             "probe_condition_v2": condition_v2,
             "probe_departure_plans": departure_plans,
-            "probe_fota_plan": fota_plan,
-            "probe_charge_validity": charge_validity,
-            "probe_departure_plans_validity": departure_plans_validity,
             "probe_ota_check_latest_version": ota_check_latest_version,
         }
     )
@@ -199,13 +187,12 @@ def test_probes_report_data_and_failures_without_leaking(monkeypatch):
     assert probes["condition_v2"]["ok"] is True
     assert probes["departure_plans"]["ok"] is True
     assert probes["departure_plans"]["data"]["planList"] == []
-    assert probes["fota_plan"]["ok"] is False
-    assert "404" in probes["fota_plan"]["error"]
-    assert probes["charge_validity"]["ok"] is True
-    assert probes["charge_validity"]["data"]["valid"] is True
-    assert probes["departure_plans_validity"]["ok"] is True
-    assert probes["departure_plans_validity"]["data"]["valid"] is False
     assert probes["ota_check_latest_version"]["ok"] is True
+    # These three looked like reads but turned out to be unsigned attempts at
+    # real car-control commands (see issue #74) - removed, not just failing.
+    assert "fota_plan" not in probes
+    assert "charge_validity" not in probes
+    assert "departure_plans_validity" not in probes
     assert "ota_current_version" not in probes  # promoted out of the probe dict
     text = json.dumps(report, default=str)
     assert SECRETS["vin"] not in text

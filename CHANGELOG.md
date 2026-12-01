@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Removed
+
+- **The `fota_plan`, `charge_validity`, and `departure_plans_validity` diagnostics probes.** They looked like reads but turned out to be unsigned attempts at real car-control commands - [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT)'s independently reverse-engineered SDK shows `charge/validity` and `departure-plans/validity` enable/disable a plan by ID, and `control/fota-plan` schedules an OTA install appointment, all through the same signed-command path this integration's real control methods use. They always failed (missing required fields, no signature), so nothing changes for anyone - but a "Download diagnostics" button shouldn't be silently attempting car-control commands, even malformed ones. See [issue #74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74) for the confirmed payload shapes, kept on file in case these become real, explicit services later.
+
 ## [0.4.6] - 2026-11-29
 
 Stabilizes the `0.4.6-beta1`/`beta2`/`beta3` prerelease series as a normal release - the 53-country login expansion, several new diagnostics-only probes, the `power_status` label fix, and the legacy `token_invalid` cleanup below are all unchanged from those betas. This release adds one more thing on top:
