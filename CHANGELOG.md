@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.4.7-beta2] - 2026-12-01
+
+A new experimental control (Front defrost), plus removing three sensors that only ever duplicated a Config entity's own state - both unrelated to the diagnostics-probe work in 0.4.7-beta1.
+
 ### Added
 
 - **New experimental `Front defrost` switch (REST/S07 only).** Sends a `defrost`/`enabled` command to the captured `control/defrost` endpoint - a real path in the official app (v1.12.0), next to a real `frontDefrostWithIsOn:` toggle method in its UI layer, so (unlike `control/fota-plan`) not believed to be dormant. The exact request shape is ported from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT), built on the same signed-command pattern already proven for doors/windows/trunk - but unconfirmed end-to-end on a real car, same as that fork's own note. The switch's state reads the existing `hvac.defrostStatus` telemetry field. Please report back either way once you've tried it.
