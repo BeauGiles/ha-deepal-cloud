@@ -52,14 +52,6 @@ def _millis_to_datetime(value: Any) -> datetime | None:
     return datetime.fromtimestamp(millis / 1000, UTC)
 
 
-def _charge_schedule(data: dict[str, Any]) -> dict[str, Any]:
-    plans = _path_value(data, ("charge", "chargePlanList"))
-    if not isinstance(plans, list) or not plans:
-        return {}
-    first_plan = plans[0]
-    return first_plan if isinstance(first_plan, dict) else {}
-
-
 def _derived_charge_current(data: dict[str, Any]) -> float | None:
     """Fall back to whichever of AC/DC charge current is actually reporting.
 
@@ -94,15 +86,6 @@ def _format_hours_minutes(minutes: Any) -> str | None:
     return f"{total // 60}:{total % 60:02d}"
 
 
-def _format_hhmm(value: Any) -> str | None:
-    if value is None:
-        return None
-    raw = str(value).zfill(4)
-    if len(raw) != 4 or not raw.isdigit():
-        return str(value)
-    return f"{raw[:2]}:{raw[2:]}"
-
-
 @dataclass(frozen=True, kw_only=True)
 class DeepalSensorDescription(SensorEntityDescription):
     path: tuple[str | int, ...]
@@ -130,9 +113,6 @@ SENSOR_NAMES = {
     "dc_charge_current": "DC charging current",
     "remain_charge_time": "Remaining charge time",
     "remain_charge_time_hhmm": "Remaining charge time (H:MM)",
-    "max_soc_percent": "Max charge limit",
-    "charge_plan_start_time": "Charging schedule start time",
-    "charge_plan_end_time": "Charging schedule end time",
     "tire_front_left_pressure": "Front left tyre pressure",
     "tire_front_right_pressure": "Front right tyre pressure",
     "tire_rear_left_pressure": "Rear left tyre pressure",
@@ -293,30 +273,6 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         translation_key="remain_charge_time_hhmm",
         icon="mdi:timer-outline",
         path=("charge", "remainChargeTime"),
-    ),
-    DeepalSensorDescription(
-        key="max_soc_percent",
-        translation_key="max_soc_percent",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        # Diagnostic: a read-only mirror of the Charge Limit number control,
-        # same treatment as a config-echo value.
-        entity_category=EntityCategory.DIAGNOSTIC,
-        path=("charge", "maxSocPercent"),
-    ),
-    DeepalSensorDescription(
-        key="charge_plan_start_time",
-        translation_key="charge_plan_start_time",
-        # Diagnostic: a read-only mirror of the Charging Schedule Start time
-        # entity, same reasoning as max_soc_percent above.
-        entity_category=EntityCategory.DIAGNOSTIC,
-        path=(),
-    ),
-    DeepalSensorDescription(
-        key="charge_plan_end_time",
-        translation_key="charge_plan_end_time",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        path=(),
     ),
     DeepalSensorDescription(
         key="tire_front_left_pressure",
@@ -500,9 +456,6 @@ def _sensor_supported(description: DeepalSensorDescription):
         return lambda data: True
     if key == "ota_status":
         return lambda data: bool(data.get("ota"))
-    if key in ("charge_plan_start_time", "charge_plan_end_time"):
-        field = "startTime" if key == "charge_plan_start_time" else "endTime"
-        return lambda data: _charge_schedule(_condition(data)).get(field) is not None
     if key == "ac_status":
         return lambda data: _path_value(_condition(data), ("hvac", "acStatus")) is not None
     if key == "steering_wheel_heater":
@@ -566,10 +519,6 @@ class DeepalSensor(DeepalEntity, SensorEntity):
             return None if minutes == 8191 else minutes
         if self.entity_description.key == "remain_charge_time_hhmm":
             return _format_hours_minutes(_path_value(self.condition, self.entity_description.path))
-        if self.entity_description.key == "charge_plan_start_time":
-            return _format_hhmm(_charge_schedule(self.condition).get("startTime"))
-        if self.entity_description.key == "charge_plan_end_time":
-            return _format_hhmm(_charge_schedule(self.condition).get("endTime"))
         if self.entity_description.key == "steering_wheel_heater":
             return _steering_wheel_heater_state(self.condition)
         if self.entity_description.key == "tire_lowest_pressure":
@@ -627,8 +576,6 @@ class DeepalSensor(DeepalEntity, SensorEntity):
                 "raw_ac_status": hvac.get("acStatus"),
                 "target_temperature": _temp_value(self.condition, ("hvac", "remoteTemp")),
             }
-        if self.entity_description.key in ("charge_plan_start_time", "charge_plan_end_time"):
-            return _charge_schedule_attributes(self.condition)
         if self.entity_description.key == "steering_wheel_heater":
             vehicle_status = self.condition.get("vehicleStatus") or {}
             return {
@@ -750,18 +697,3 @@ def _cabin_climate_mode_state(data: dict[str, Any]) -> str | None:
     if ac_status is None:
         return None
     return "off" if ac_status == 0 else "heat_cool"
-
-
-def _charge_schedule_attributes(data: dict[str, Any]) -> dict[str, Any]:
-    plan = _charge_schedule(data)
-    return {
-        "plan_id": plan.get("planId"),
-        "start_switch": plan.get("startSwitch"),
-        "end_switch": plan.get("endSwitch"),
-        "is_valid": plan.get("isValid"),
-        "weeks": plan.get("weeks"),
-        "time_zone": plan.get("timeZone"),
-        "time_format": plan.get("timeFormat"),
-        "plan_type": plan.get("planType"),
-        "send_time": plan.get("sendTime"),
-    }

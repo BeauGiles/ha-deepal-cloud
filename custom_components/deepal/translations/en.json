@@ -160,15 +160,6 @@
       "remain_charge_time_hhmm": {
         "name": "Remaining charge time (H:MM)"
       },
-      "max_soc_percent": {
-        "name": "Max charge limit"
-      },
-      "charge_plan_start_time": {
-        "name": "Charging schedule start time"
-      },
-      "charge_plan_end_time": {
-        "name": "Charging schedule end time"
-      },
       "tire_front_left_pressure": {
         "name": "Front left tyre pressure"
       },
