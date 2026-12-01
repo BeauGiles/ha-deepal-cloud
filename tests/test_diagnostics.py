@@ -206,6 +206,57 @@ def test_firmware_version_is_reported_directly_not_as_a_probe(monkeypatch):
     assert report["firmware_version"] == "Deepal OS 2.5.2.1"
 
 
+def test_new_read_probes_are_wired_up(monkeypatch):
+    async def function_config(vehicle_id, v2=False):
+        return {"functions": []}
+
+    async def charge_plans(vehicle_id):
+        return {"plans": []}
+
+    async def car_detail(vehicle_id):
+        return {"trim": "Long Range"}
+
+    entry = _rest_entry(
+        {
+            "probe_function_config": function_config,
+            "probe_charge_plans": charge_plans,
+            "probe_car_detail": car_detail,
+        }
+    )
+    probes = _run(monkeypatch, entry)["endpoint_probes"]
+    assert probes["charge_plans"]["ok"] is True
+    assert probes["charge_plans"]["data"] == {"plans": []}
+    assert probes["car_detail"]["ok"] is True
+    # Guessed payload, unconfirmed shape - missing client methods just fail cleanly.
+    assert probes["car_vehicle_model"]["ok"] is False
+    assert probes["car_setting"]["ok"] is False
+    assert probes["shares_vehicle_permissions"]["ok"] is False
+
+
+def _mqtt_entry(client_extra):
+    """A plain S05 (MQTT, not SDA-MQTT) config entry."""
+    entry = _entry()
+    coordinator = entry.runtime_data
+    coordinator.vehicle_id = SECRETS["vehicle"]
+    coordinator.data["vehicle"] = {"protocolType": "MQTT", "carId": SECRETS["car_id"], "vin": SECRETS["vin"]}
+    coordinator.data["condition"] = {"vehicleStatus": {"soc": 61}}
+    for name, value in client_extra.items():
+        setattr(coordinator.client, name, value)
+    return entry
+
+
+def test_probes_now_run_for_s05_too(monkeypatch):
+    """S05 used to be skipped entirely; these REST endpoints look account/vehicle-level,
+    not tied to the live MQTT transport, but nobody has confirmed that on a real S05."""
+
+    async def function_config(vehicle_id, v2=False):
+        return {"functions": []}
+
+    entry = _mqtt_entry({"probe_function_config": function_config})
+    probes = _run(monkeypatch, entry)["endpoint_probes"]
+    assert probes["function_config"]["ok"] is True
+
+
 def _sda_entry(client_extra):
     entry = _entry()
     entry.runtime_data.vehicle_id = SECRETS["vehicle"]
@@ -229,6 +280,13 @@ def test_s07_probes_not_run_for_e07(monkeypatch):
         "ota_task",
         "ota_progress",
         "ota_history",
+        "ota_resource_list",
+        "vin_charge_list",
+        "vin_charge_status",
+        "my_car_list",
+        "my_device_list",
+        "car_auth_list",
+        "pin_status",
     }
 
 

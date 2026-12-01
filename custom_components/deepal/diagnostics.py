@@ -69,17 +69,28 @@ _RAW_KEYS = ("rawMqtt", "rawSda")
 
 
 async def _run_probes(client: Any, vehicle_id: str, *, source: str) -> dict[str, Any]:
-    """Run the read-only endpoint probes. Never raises; failures are reported as text."""
+    """Run the read-only endpoint probes. Never raises; failures are reported as text.
+
+    Also run for S05 (``source`` "mqtt"/"rest (mqtt fallback)"): these REST
+    endpoints look account/vehicle-level, not tied to the live MQTT telemetry
+    transport, but nobody has ever confirmed that on a real S05 - this is the
+    only way to find out.
+    """
     if source == "sda-rest":
         return await _run_sda_probes(client, vehicle_id)
-    if source != "rest":
-        return {"skipped": "only run for REST (S07) and SDA (E07) vehicles"}
+    if source not in ("rest", "mqtt", "rest (mqtt fallback)"):
+        return {"skipped": "only run for REST (S07), MQTT (S05) and SDA (E07) vehicles"}
     probes = {
         "function_config": lambda: client.probe_function_config(vehicle_id),
         "function_config_v2": lambda: client.probe_function_config(vehicle_id, v2=True),
         "condition_v2": lambda: client.probe_condition_v2(vehicle_id),
         "departure_plans": lambda: client.probe_departure_plans(vehicle_id),
         "ota_check_latest_version": lambda: client.probe_ota_check_latest_version(vehicle_id),
+        "charge_plans": lambda: client.probe_charge_plans(vehicle_id),
+        "car_detail": lambda: client.probe_car_detail(vehicle_id),
+        "car_vehicle_model": lambda: client.probe_car_vehicle_model(vehicle_id),
+        "car_setting": lambda: client.probe_car_setting(vehicle_id),
+        "shares_vehicle_permissions": lambda: client.probe_shares_vehicle_permissions(vehicle_id),
     }
     results: dict[str, Any] = {}
     for name, call in probes.items():
