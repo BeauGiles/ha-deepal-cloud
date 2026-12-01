@@ -10,15 +10,6 @@
       "remain_charge_time": {
         "default": "mdi:timer-sand"
       },
-      "max_soc_percent": {
-        "default": "mdi:battery-charging-high"
-      },
-      "charge_plan_start_time": {
-        "default": "mdi:clock-start"
-      },
-      "charge_plan_end_time": {
-        "default": "mdi:clock-end"
-      },
       "driver_seat_heater_level": {
         "default": "mdi:car-seat-heater"
       },
