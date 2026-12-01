@@ -387,6 +387,9 @@
       },
       "steering_wheel_heating_control": {
         "name": "Steering wheel heating"
+      },
+      "front_defrost_control": {
+        "name": "Front defrost"
       }
     },
     "time": {

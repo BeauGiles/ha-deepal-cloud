@@ -122,11 +122,13 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Charge limit | ✅ | ➖ | ➖ |
 | Charging schedule | ✅ | 🧪¹ ² | ➖ |
 | Seat heating/ventilation level, steering wheel heater | ✅ | 🧪¹ | ➖ |
+| Front defrost | 🧪⁴ | ➖ | ➖ |
 | Manual refresh (wakes a stale car) | ✅ | ✅ | ➖³ |
 
 ¹ Opt-in, and untested on a real S05.
 ² BEV only; not implemented for the S05 PHEV, whose charging-schedule plan behaves differently.
 ³ The E07 uses a REST endpoint, which doesn't need a wake request.
+⁴ Experimental: request shape ported from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT), unconfirmed end-to-end on a real car - built on the same signed-command pattern already proven for doors/windows/trunk, with only the exact field names being a guess. Please report back (an issue, either way) once you've tried it.
 
 > [!CAUTION]
 > Commands act on a real car. You are responsible for how you use them and for any automations you build on them.
@@ -140,7 +142,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Lock | Door lock (S07, opt-in S05) |
 | Climate | Cabin climate (control on S07, read-only elsewhere) |
 | Number | Charge limit, Seat heater/ventilation level (S07 only) |
-| Switch | Charging schedule enabled, Steering wheel heater (S07 only) |
+| Switch | Charging schedule enabled, Steering wheel heater (S07 only), Front defrost (S07 only, experimental) |
 | Time | Charging schedule start/end (S07 only) |
 | Button | Refresh vehicle data, Flash lights, Honk horn, Lower/Raise windows, Open/Close boot |
 | Image | Vehicle image (falls back to the Deepal logo when the picture is unavailable) |

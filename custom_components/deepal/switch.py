@@ -37,6 +37,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         coordinator.mqtt_commands_supported and coordinator.client.commands_enabled
     ):
         entities.append(DeepalSteeringWheelHeatSwitch(coordinator))
+    # Front defrost: REST (S07) only - no confirmed MQTT (S05) command shape,
+    # unlike steering wheel heat above, so not offered there.
+    if not coordinator.vehicle_uses_mqtt:
+        entities.append(DeepalFrontDefrostSwitch(coordinator))
     async_add_entities(entities)
 
 
@@ -199,3 +203,44 @@ class DeepalSteeringWheelHeatSwitch(DeepalEntity, SwitchEntity):
             self.raise_command_reauth_required(err)
         except (DeepalApiError, DeepalCommandNotReady) as err:
             raise HomeAssistantError(f"Deepal steering wheel heating command failed: {err}") from err
+
+
+class DeepalFrontDefrostSwitch(DeepalEntity, SwitchEntity):
+    """Turn the front windshield defrost on or off (experimental, REST/S07 only).
+
+    Request shape ported from Sunek0/ha-deepal-alternative (MIT) - unconfirmed
+    end-to-end on a real car, same as that fork's own note, but built on the
+    same signed-command pattern already proven for doors/windows/trunk.
+    """
+
+    _attr_translation_key = "front_defrost_control"
+    _attr_name = "Front defrost"
+    _attr_icon = "mdi:car-defrost-front"
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "front_defrost_control")
+
+    @property
+    def is_on(self) -> bool | None:
+        value = (self.condition.get("hvac") or {}).get("defrostStatus")
+        return bool(value) if value is not None else None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_control(enabled=True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_control(enabled=False)
+
+    async def _async_control(self, *, enabled: bool) -> None:
+        try:
+            await self.async_execute_command(
+                lambda: self.coordinator.client.control_defrost(
+                    vehicle_id=self.coordinator.vehicle_id,
+                    enabled=enabled,
+                ),
+                is_done=lambda: self.is_on is enabled,
+            )
+        except DeepalCommandAuthError as err:
+            self.raise_command_reauth_required(err)
+        except (DeepalApiError, DeepalCommandNotReady) as err:
+            raise HomeAssistantError(f"Deepal front defrost command failed: {err}") from err
