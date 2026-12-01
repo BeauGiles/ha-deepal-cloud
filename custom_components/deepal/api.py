@@ -3048,6 +3048,24 @@ class DeepalClient:
             sign_omit_keys={"command", "rcToken"},
         )
 
+    async def control_defrost(self, *, vehicle_id: str, enabled: bool) -> str:
+        """Turn the front defrost on or off.
+
+        Request shape ported from [Sunek0/ha-deepal-alternative](MIT), which
+        defines it but has not confirmed it end-to-end on a real car either -
+        same signed-command pattern already proven for doors/windows/trunk,
+        with only the ``command``/field names being a guess. ``control/defrost``
+        itself is a real path in the official app (v1.12.0)'s API, next to a
+        real ``frontDefrostWithIsOn:`` toggle method in its UI layer - not
+        confirmed dormant the way ``control/fota-plan`` was.
+        """
+        return await self._signed_command(
+            path="/intl-app-gw/intl-app-car-control/api/control/defrost",
+            vehicle_id=vehicle_id,
+            payload={"command": "defrost", "enabled": enabled},
+            sign_omit_keys={"command", "rcToken"},
+        )
+
     async def control_condition_inquiry(self, *, vehicle_id: str) -> str:
         """Ask the vehicle/cloud to fetch fresh condition data."""
         return await self._signed_command(

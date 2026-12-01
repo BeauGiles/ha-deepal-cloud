@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **New experimental `Front defrost` switch (REST/S07 only).** Sends a `defrost`/`enabled` command to the captured `control/defrost` endpoint - a real path in the official app (v1.12.0), next to a real `frontDefrostWithIsOn:` toggle method in its UI layer, so (unlike `control/fota-plan`) not believed to be dormant. The exact request shape is ported from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT), built on the same signed-command pattern already proven for doors/windows/trunk - but unconfirmed end-to-end on a real car, same as that fork's own note. The switch's state reads the existing `hvac.defrostStatus` telemetry field. Please report back either way once you've tried it.
+
 ## [0.4.7-beta1] - 2026-12-01
 
 A prerelease since most of this bundle is untested on a real S05 or E07: several new diagnostics probes for both (plus S05 probing being extended there at all), a removal of three probes that turned out to be malformed command attempts rather than reads, a new "MQTT data" sensor for S05 matching the E07's existing "SDA data" one (both now enabled by default), and a README section documenting exactly what's confirmed vs. still untested per vehicle type.
