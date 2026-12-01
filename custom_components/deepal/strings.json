@@ -253,6 +253,9 @@
       "sda_data": {
         "name": "SDA data"
       },
+      "mqtt_data": {
+        "name": "MQTT data"
+      },
       "fuel_level": {
         "name": "Fuel level"
       },
