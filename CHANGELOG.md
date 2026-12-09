@@ -2,6 +2,28 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.4.7-beta5] - 2026-12-10
+
+A location tracker for the S07, a tidier Configure dialog with a proper Reconfigure option, and fixes found from a night of beta4 on a real S07.
+
+### Added
+
+- **Location tracker for the S07.** The S07 (`protocolType: TLV`) reports its GPS position in its REST condition, confirmed on an Australian S07 with location sharing on. It now gets the same Location device tracker as the S05, updated with each poll. The live MQTT pushes also carry a position, but its encoding hasn't been checked against REST yet, so it isn't used. The "location permission is off" repair and the **Location permission QR URL** option now apply to the S07 too. The E07 reports no location and still gets no tracker.
+- **Reconfigure.** Logging in again is now **Reconfigure** in the integration's three-dot menu, using the same login steps as setup. It registers a fresh session and command-signing key for the same car and keeps the entities and settings.
+
+### Changed
+
+- **Configure only shows settings that apply to the car.** On an E07, the vehicle refresh interval, control PIN, remote commands, live MQTT and location QR settings are hidden, since they do nothing there. Hidden settings keep their stored values. If the integration isn't loaded, every setting is shown.
+- **The "Reauthenticate now" tickbox is gone** from Configure. Use Reconfigure instead.
+- **Shorter Configure text.** The remote commands and live MQTT descriptions no longer list what each model supports, and the live MQTT option is now just "Keep a live MQTT connection". Updated in all five languages.
+
+### Fixed
+
+- **S07 live values no longer flip back every 5 minutes.** The vehicle refresh (and the follow-up after a command) replaced the car's data with the plain REST copy, dropping the live MQTT values and raw signals until the next push. The MQTT data sensor went Unknown for a second each time, and overnight the odometer switched between 18333 and 18333.3 km 83 times. Every update now goes through the same merge as the regular poll.
+- **The S07 odometer keeps its decimal.** REST reports whole kilometres while MQTT has tenths, so a newer REST poll swapped 18333.3 for 18333 until the next push. When REST has the same reading rounded down, the live decimal is kept. A real change from REST still wins.
+- **Live MQTT recovers straight away when the login session expires.** When the app login expired overnight, the live session kept retrying with the dead token (about 18 rejected calls in 40 seconds, all `APIGW_-1_7_01_004`) until the next REST poll refreshed it. It now refreshes the login itself (at most once an hour) and reconnects.
+- **The diagnostics endpoint checks now run on an S07 with live MQTT on.** They were skipped whenever the data source was "rest + live mqtt".
+
 ## [0.4.7-beta4] - 2026-12-09
 
 Fixes found running beta3 on a real S07 in Home Assistant, plus less history noise from two diagnostic sensors.

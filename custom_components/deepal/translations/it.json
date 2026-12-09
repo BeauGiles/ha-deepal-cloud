@@ -68,43 +68,39 @@
       "pin_required": "Inserisci il tuo PIN di controllo oppure lascia disattivati i comandi remoti."
     },
     "abort": {
-      "reauth_successful": "Deepal è di nuovo connesso. Home Assistant riprenderà ad aggiornare i dati del tuo veicolo."
+      "reauth_successful": "Deepal è di nuovo connesso. Home Assistant riprenderà ad aggiornare i dati del tuo veicolo.",
+      "reconfigure_successful": "Accesso effettuato di nuovo. Home Assistant ha ricaricato l'integrazione con la nuova sessione e la nuova chiave di firma dei comandi."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Opzioni di Changan Deepal Cloud",
-        "description": "Regola la frequenza con cui Home Assistant legge i dati nella cache del cloud e con cui chiede dati aggiornati al veicolo. I comandi remoti richiedono il PIN di controllo dell'app Deepal. Per consentire la posizione del veicolo, incolla l'URL del codice QR dalla schermata Privacy → Autorizzazione posizione dell'unità centrale. Quell'URL viene usato una sola volta e non viene salvato.",
+        "description": "Regola la frequenza con cui Home Assistant legge i dati dal cloud e chiede dati aggiornati all'auto. Le impostazioni che non si applicano a quest'auto non vengono mostrate. Per accedere di nuovo, usa Riconfigura nel menu dell'integrazione.",
         "data": {
           "scan_interval": "Intervallo di polling dello stato",
           "active_refresh_interval": "Intervallo di aggiornamento del veicolo",
           "control_pin": "PIN di controllo",
           "enable_commands": "Attiva i comandi remoti",
           "enable_api_logging": "Attiva il log API oscurato",
-          "enable_live_mqtt": "Mantieni una connessione MQTT live (S05, S07)",
+          "enable_live_mqtt": "Mantieni una connessione MQTT live",
           "low_tyre_pressure_kpa": "Soglia di avviso per pressione pneumatici bassa",
-          "qr_auth_url": "URL autorizzazione posizione QR",
-          "reauthenticate": "Riautentica ora"
+          "qr_auth_url": "URL autorizzazione posizione QR"
         },
         "data_description": {
           "scan_interval": "Con quale frequenza Home Assistant interroga lo stato nella cache del cloud. È un'operazione leggera e non risveglia né interroga attivamente l'auto.",
           "active_refresh_interval": "Con quale frequenza Home Assistant invia il comando di aggiornamento firmato che chiede al cloud o all'auto dati più recenti. Viene usato solo quando i comandi remoti sono attivi.",
           "control_pin": "Lo stesso PIN usato per i controlli remoti nell'app Deepal ufficiale. Obbligatorio quando i comandi remoti sono attivi.",
-          "enable_commands": "Consente a Home Assistant di inviare comandi firmati come aggiornamento, blocco, clima, ricarica, finestrini, bagagliaio, riscaldamento di sedili e volante, luci e clacson. I veicoli MQTT (ad es. S05) supportano solo serrature, finestrini e bagagliaio.",
+          "enable_commands": "Consente a Home Assistant di inviare comandi firmati all'auto, come blocco, clima, ricarica e finestrini. I controlli disponibili dipendono dall'auto.",
           "enable_api_logging": "Scrive nel log di Home Assistant le richieste e le risposte dell'API Deepal con i dati oscurati, per la risoluzione dei problemi. Token, PIN, firme, chiavi e identificativi dell'account vengono filtrati, ma i dati del veicolo potrebbero comunque comparire. Lascialo disattivato se non stai eseguendo il debug.",
-          "enable_live_mqtt": "Sperimentale. Mantiene aperta una connessione MQTT per inviare aggiornamenti di telemetria tra i normali sondaggi, invece di aspettare il successivo. Ha effetto solo su un S05 che segnala il protocollo MQTT, o su un S07 che segnala il protocollo TLV (non l'SDA-MQTT dell'E07, con cui non è noto che funzioni ancora). Su un S07 aggiorna solo porte, serrature anteriori, luci, pressione pneumatici, autonomia, contachilometri, stato di accensione e posizione dei finestrini; il resto arriva ancora dal sondaggio. Confermato su un S07 australiano. Il sondaggio normale continua comunque a funzionare, quindi disattivare questa opzione (o un errore di connessione) non rende mai i dati obsoleti oltre il normale intervallo di sondaggio. Non testato su un S05 reale.",
+          "enable_live_mqtt": "Sperimentale. Mantiene una connessione aperta così alcuni valori, come porte, serrature, pressione degli pneumatici e contachilometri, si aggiornano tra un'interrogazione e l'altra. L'interrogazione periodica continua comunque, quindi disattivarla o perdere la connessione non lascia mai dati più vecchi dell'intervallo di interrogazione.",
           "low_tyre_pressure_kpa": "Avvisa quando uno pneumatico scende sotto questa pressione (usato dal sensore Pressione pneumatici bassa). Predefinito 230 kPa; alzalo o abbassalo per adattarlo alla targhetta minima di questa auto.",
-          "qr_auth_url": "Incolla il link del codice QR dall'unità centrale dell'auto (Privacy → Autorizzazione posizione), oppure il semplice token qrCode. Lascia vuoto per saltare. Non viene salvato.",
-          "reauthenticate": "Esegue di nuovo l'accesso per ottenere una nuova chiave di firma dei comandi, senza eliminare né riaggiungere l'integrazione. Usalo se i comandi remoti (serrature, finestrini, bagagliaio, clima, ricarica, luci, clacson) falliscono del tutto mentre i dati del veicolo si aggiornano normalmente. Qualsiasi altra modifica fatta nello stesso invio viene ignorata: riapri questa finestra dopo per applicarle."
+          "qr_auth_url": "Incolla il link del codice QR dall'unità centrale dell'auto (Privacy → Autorizzazione posizione), oppure il semplice token qrCode. Lascia vuoto per saltare. Non viene salvato."
         }
       }
     },
     "error": {
       "qr_auth_failed": "Non è stato possibile autorizzare quel codice QR. Apri di nuovo la schermata di autorizzazione posizione sull'auto e incolla il nuovo URL."
-    },
-    "abort": {
-      "reauth_triggered": "Avvio della riautenticazione. Home Assistant mostrerà una notifica per completare di nuovo l'accesso: completala per registrare la nuova chiave di firma dei comandi."
     }
   },
   "issues": {

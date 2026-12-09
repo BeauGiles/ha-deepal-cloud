@@ -68,43 +68,39 @@
       "pin_required": "Enter your control PIN, or leave remote commands disabled."
     },
     "abort": {
-      "reauth_successful": "Deepal is connected again. Home Assistant will resume refreshing your vehicle data."
+      "reauth_successful": "Deepal is connected again. Home Assistant will resume refreshing your vehicle data.",
+      "reconfigure_successful": "Logged in again. Home Assistant has reloaded the integration with the fresh session and command-signing key."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Changan Deepal Cloud options",
-        "description": "Tune how often Home Assistant reads cached cloud data and how often it asks the vehicle for fresh data. Remote commands require the control PIN from the Deepal app. To allow vehicle location, paste the QR URL from the head unit's Privacy → Location permission screen. That URL is used once and is not saved.",
+        "description": "Tune how often Home Assistant reads cloud data and asks the car for fresh data. Settings that don't apply to this car are not shown. To log in again, use Reconfigure in the integration's menu.",
         "data": {
           "scan_interval": "Status poll interval",
           "active_refresh_interval": "Vehicle refresh interval",
           "control_pin": "Control PIN",
           "enable_commands": "Enable remote commands",
           "enable_api_logging": "Enable redacted API logging",
-          "enable_live_mqtt": "Keep a live MQTT connection (S05, S07)",
+          "enable_live_mqtt": "Keep a live MQTT connection",
           "low_tyre_pressure_kpa": "Low tyre pressure warning threshold",
-          "qr_auth_url": "Location permission QR URL",
-          "reauthenticate": "Reauthenticate now"
+          "qr_auth_url": "Location permission QR URL"
         },
         "data_description": {
           "scan_interval": "How often Home Assistant polls the cached cloud status. This is lightweight and does not wake or actively query the car.",
           "active_refresh_interval": "How often Home Assistant sends the signed refresh command that asks the cloud/car for newer vehicle data. Only used when remote commands are enabled.",
           "control_pin": "The same PIN used for remote controls in the official Deepal app. Required when remote commands are enabled.",
-          "enable_commands": "Allow Home Assistant to send signed commands such as refresh, lock, climate, charging, windows, boot, seat and steering wheel heating, lights, and horn. MQTT vehicles (e.g. S05) support lock, windows and boot only.",
+          "enable_commands": "Allow Home Assistant to send signed commands to the car, such as lock, climate, charging and windows. Which controls appear depends on the car.",
           "enable_api_logging": "Write redacted Deepal API requests and responses to the Home Assistant log for troubleshooting. Tokens, PINs, signatures, keys, and account identifiers are filtered, but vehicle data may still appear. Leave disabled unless debugging.",
-          "enable_live_mqtt": "Experimental. Keeps one MQTT connection open to push telemetry updates between the normal polls, instead of waiting for the next one. Only has an effect on an S05 reporting protocol MQTT, or an S07 reporting protocol TLV (not the E07's SDA-MQTT, which this is not known to work with yet). On an S07 it only updates doors, front locks, lights, tyre pressures, range, odometer, power status and window positions; everything else still comes from the poll. Confirmed on an Australian S07. The regular poll keeps running underneath this either way, so turning this off (or a connection failure) never makes data go stale beyond the usual poll interval. Untested on a real S05.",
+          "enable_live_mqtt": "Experimental. Keeps one connection open so some values, such as doors, locks, tyre pressures and the odometer, update between polls. The regular poll keeps running either way, so turning this off or a dropped connection never leaves data older than the poll interval.",
           "low_tyre_pressure_kpa": "Warn when any tyre is below this pressure (used by the Low tyre pressure sensor). Default 230 kPa; lower or raise it to match this car's own placard minimum.",
-          "qr_auth_url": "Paste the QR link from the car head unit (Privacy → Location permission), or the bare qrCode token. Leave blank to skip. This is not stored.",
-          "reauthenticate": "Logs in again to get a fresh command-signing key, without deleting or re-adding the integration. Use this if remote commands (lock, windows, boot, climate, charging, lights, horn) fail outright while vehicle data still updates normally. Any other changes made in this same submission are ignored - reopen this dialog afterward for those."
+          "qr_auth_url": "Paste the QR link from the car head unit (Privacy → Location permission), or the bare qrCode token. Leave blank to skip. This is not stored."
         }
       }
     },
     "error": {
       "qr_auth_failed": "Could not authorise that QR code. Open the location permission screen on the car again and paste the new URL."
-    },
-    "abort": {
-      "reauth_triggered": "Starting reauthentication. Home Assistant will show a notification to finish logging in again - complete that to register the fresh command-signing key."
     }
   },
   "entity": {

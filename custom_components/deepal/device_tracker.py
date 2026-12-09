@@ -1,11 +1,12 @@
 """GPS device tracker for a Deepal vehicle.
 
-Ported from danperks/ha-deepal. S05 (literal MQTT) only: ``locationGeo``
-is mapped from MQTT telemetry in ``api.py``'s ``_mqtt_condition_from_params``.
-The entity itself is gated to S05 in ``async_setup_entry`` below - a real S07's
-raw REST condition response turns out to carry its own top-level
-``locationGeo`` block too (confirmed from a user's diagnostics download), so
-checking the data alone isn't enough to keep this S07/E07-only.
+Ported from danperks/ha-deepal. On the S05 (literal MQTT) ``locationGeo`` is
+mapped from MQTT telemetry in ``api.py``'s ``_mqtt_condition_from_params``.
+The S07 (TLV) REST condition carries its own top-level ``locationGeo`` block
+with the same keys (confirmed on an Australian S07 with location sharing on).
+Its live MQTT pushes carry ``lat``/``lng`` too, but those aren't mapped until
+their encoding is checked against REST. The E07
+(SDA-MQTT) condition has no location, so it gets no tracker.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import _as_int
-from .const import vehicle_uses_mqtt, vehicle_uses_sda
+from .const import vehicle_reports_location
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 
@@ -69,9 +70,7 @@ def _gps_coordinates(condition: dict[str, Any]) -> tuple[float | None, float | N
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
     vehicle = (coordinator.data or {}).get("vehicle") or {}
-    # S05 (literal MQTT) only - see the module docstring for why the data
-    # itself (locationGeo being present) isn't a safe enough check.
-    if not vehicle_uses_mqtt(vehicle) or vehicle_uses_sda(vehicle):
+    if not vehicle_reports_location(vehicle):
         return
     async_add_entities([DeepalLocationTracker(coordinator)])
 

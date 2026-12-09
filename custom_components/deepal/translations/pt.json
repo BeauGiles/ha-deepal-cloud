@@ -68,43 +68,39 @@
       "pin_required": "Introduza o seu PIN de controlo ou deixe os comandos remotos desativados."
     },
     "abort": {
-      "reauth_successful": "A Deepal está ligada novamente. O Home Assistant vai retomar a atualização dos dados do seu veículo."
+      "reauth_successful": "A Deepal está ligada novamente. O Home Assistant vai retomar a atualização dos dados do seu veículo.",
+      "reconfigure_successful": "Sessão iniciada novamente. O Home Assistant recarregou a integração com a nova sessão e a nova chave de assinatura de comandos."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Opções do Changan Deepal Cloud",
-        "description": "Ajuste a frequência com que o Home Assistant lê os dados em cache da nuvem e com que pede dados novos ao veículo. Os comandos remotos requerem o PIN de controlo da app da Deepal. Para permitir a localização do veículo, cole o URL do código QR do ecrã Privacidade → Permissão de localização da unidade principal. Esse URL é usado uma vez e não é guardado.",
+        "description": "Ajuste a frequência com que o Home Assistant lê os dados da nuvem e pede dados novos ao carro. As definições que não se aplicam a este carro não são mostradas. Para iniciar sessão novamente, use Reconfigurar no menu da integração.",
         "data": {
           "scan_interval": "Intervalo de consulta do estado",
           "active_refresh_interval": "Intervalo de atualização do veículo",
           "control_pin": "PIN de controlo",
           "enable_commands": "Ativar comandos remotos",
           "enable_api_logging": "Ativar o registo da API com dados ocultados",
-          "enable_live_mqtt": "Manter uma ligação MQTT em direto (S05, S07)",
+          "enable_live_mqtt": "Manter uma ligação MQTT em direto",
           "low_tyre_pressure_kpa": "Limite de aviso de pressão baixa dos pneus",
-          "qr_auth_url": "URL de permissão de localização QR",
-          "reauthenticate": "Autenticar novamente agora"
+          "qr_auth_url": "URL de permissão de localização QR"
         },
         "data_description": {
           "scan_interval": "Com que frequência o Home Assistant consulta o estado em cache da nuvem. É uma operação leve e não acorda nem consulta ativamente o carro.",
           "active_refresh_interval": "Com que frequência o Home Assistant envia o comando de atualização assinado que pede à nuvem ou ao carro dados mais recentes. Só é usado quando os comandos remotos estão ativados.",
           "control_pin": "O mesmo PIN usado para os controlos remotos na app oficial da Deepal. Obrigatório quando os comandos remotos estão ativados.",
-          "enable_commands": "Permite que o Home Assistant envie comandos assinados como atualizar, trancar, clima, carregamento, vidros, mala, aquecimento dos bancos e do volante, luzes e buzina. Os veículos MQTT (p. ex., S05) só suportam fechadura, vidros e mala.",
+          "enable_commands": "Permite que o Home Assistant envie comandos assinados ao carro, como trancar, clima, carregamento e vidros. Os controlos disponíveis dependem do carro.",
           "enable_api_logging": "Escreve no registo do Home Assistant os pedidos e as respostas da API da Deepal com dados ocultados, para resolução de problemas. Tokens, PIN, assinaturas, chaves e identificadores de conta são filtrados, mas podem ainda aparecer dados do veículo. Deixe desativado, a menos que esteja a depurar.",
-          "enable_live_mqtt": "Experimental. Mantém uma ligação MQTT aberta para enviar atualizações de telemetria entre as sondagens normais, em vez de esperar pela seguinte. Só tem efeito num S05 que reporta o protocolo MQTT, ou num S07 que reporta o protocolo TLV (não o SDA-MQTT do E07, que não se sabe ainda que funcione). Num S07 só atualiza portas, fechos dianteiros, luzes, pressão dos pneus, autonomia, conta-quilómetros, estado de ligação e posição dos vidros; o resto continua a vir da sondagem. Confirmado num S07 australiano. A sondagem normal continua a funcionar de qualquer forma, por isso desativar isto (ou uma falha de ligação) nunca torna os dados desatualizados para além do intervalo de sondagem habitual. Não testado num S05 real.",
+          "enable_live_mqtt": "Experimental. Mantém uma ligação aberta para que alguns valores, como portas, fechos, pressão dos pneus e conta-quilómetros, sejam atualizados entre consultas. A consulta periódica continua a funcionar de qualquer forma, por isso desligar isto ou perder a ligação nunca deixa dados mais antigos do que o intervalo de consulta.",
           "low_tyre_pressure_kpa": "Avisa quando um pneu desce abaixo desta pressão (usado pelo sensor Pressão baixa dos pneus). Padrão 230 kPa; aumente ou diminua para corresponder ao mínimo da placa deste carro.",
-          "qr_auth_url": "Cole a hiperligação do código QR da unidade principal do carro (Privacidade → Permissão de localização), ou apenas o token qrCode. Deixe em branco para ignorar. Não é guardado.",
-          "reauthenticate": "Volta a iniciar sessão para obter uma nova chave de assinatura de comandos, sem eliminar nem voltar a adicionar a integração. Use isto se os comandos remotos (fechadura, vidros, mala, clima, carregamento, luzes, buzina) falharem por completo enquanto os dados do veículo continuam a atualizar normalmente. Quaisquer outras alterações feitas neste mesmo envio são ignoradas; volte a abrir esta caixa depois para as aplicar."
+          "qr_auth_url": "Cole a hiperligação do código QR da unidade principal do carro (Privacidade → Permissão de localização), ou apenas o token qrCode. Deixe em branco para ignorar. Não é guardado."
         }
       }
     },
     "error": {
       "qr_auth_failed": "Não foi possível autorizar esse código QR. Abra novamente o ecrã de permissão de localização no carro e cole o novo URL."
-    },
-    "abort": {
-      "reauth_triggered": "A iniciar a reautenticação. O Home Assistant vai mostrar uma notificação para terminar o novo início de sessão; conclua-o para registar a nova chave de assinatura de comandos."
     }
   },
   "issues": {

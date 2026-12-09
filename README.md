@@ -148,7 +148,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Time | Charging schedule start/end (S07 only) |
 | Button | Refresh vehicle data, Flash lights, Honk horn, Lower/Raise windows, Open/Close boot |
 | Image | Vehicle image (falls back to the Deepal logo when the picture is unavailable) |
-| Device tracker | Location (S05 only, after location permission is authorised - see [Location](#location)) |
+| Device tracker | Location (S05 and S07, after location permission is authorised - see [Location](#location)) |
 
 VIN is used as the device serial number. The car's firmware version shows as the device's Firmware/software version (REST/S07 only). An OTA status sensor is created where the car provides one. Remaining charge time is available both as minutes and as an `H:MM` sensor for dashboards. Entity names follow Home Assistant's sentence-case convention.
 
@@ -216,7 +216,7 @@ On an S07, changing the option reloads the integration, so the sensor appears or
 - **S07 live MQTT updates (opt-in, off by default):** confirmed on an Australian S07 only. The car pushes a report about every 30 seconds while it's awake, and nothing while it sleeps, so the normal poll keeps running underneath. Only doors, front locks, lights, tyre pressures, range, odometer, power status and window positions are updated live, because those were checked against the REST data. Everything else (SOC, charging, climate, seats, boot) still comes from the poll. S07s on other clusters may not have a broker, and the CA hosts for the Latin American, Middle Eastern, Saudi and CIS clusters are unknown (they still use the European one).
 - **S05 charge schedule (BEV only, opt-in):** also untested on a real S05. Needs a plan already set in the official app before Home Assistant can read or change it, same limitation as the S07. Not implemented for the S05 PHEV, whose schedule plan behaves differently (reverse-engineered by [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative), MIT).
 - **S05 cabin climate, seat heating/ventilation and steering-wheel heating (opt-in):** also untested on a real S05. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal), who describe it as "limited live use" on their side too.
-- **S05 location device tracker (opt-in, requires authorising the head unit's QR):** also untested on a real S05. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal). S05 only - nothing maps an equivalent GPS field for the S07 or E07.
+- **Location device tracker (requires location sharing on the head unit):** confirmed on an Australian S07, untested on a real S05. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal). The E07 does not report location.
 - **The Lower/Raise windows and Open/Close boot buttons** are confirmed working on an S07. They are untested on the S05, and the command queue (several commands in quick succession) is covered by unit tests but has not been checked on a real car.
 - **Other regions and models** are unverified (see above).
 - Only the data the cloud provides is available; some cars report only while awake.
@@ -266,9 +266,11 @@ You can also configure it manually from **Settings -> Devices & services -> Add 
 
 During setup, choose the same login method you use in the official Deepal app. If phone/SMS login says the account is not registered, try email-code login instead. If no SMS code ever arrives (Spanish testers report Deepal stopped delivering them in September 2026), cancel and start again with email-code login. You can choose whether to enable remote commands; they require the same control PIN used by the official Deepal app.
 
+After setup, **Configure** holds the poll intervals and options, and only shows the settings that apply to your car (for example, an E07 has no remote command or live MQTT settings). To log in again without removing the integration, use **Reconfigure** in the integration's three-dot menu.
+
 ## Location
 
-**S05 only** (literal `MQTT`, not the E07's `SDA-MQTT`) - the head unit's GPS position is only mapped from MQTT telemetry; nothing maps an equivalent field for the S07's REST condition or the E07's SDA condition, so the device tracker stays unavailable on those. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal), untested on a real S05 here.
+**S05 and S07.** The S05 reports its GPS position over MQTT. The S07 (`TLV`) reports it in its REST condition, so the tracker updates with each poll. Confirmed on an Australian S07; untested on a real S05. The E07 (`SDA-MQTT`) does not report location, so it has no tracker. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
 
 The head unit shares vehicle location only after you allow it under **Privacy → Location permission**. That screen shows a QR code. Paste the QR URL, or the bare `qrCode` value, into any of these:
 
@@ -286,7 +288,7 @@ No control PIN is required. Home Assistant then exposes a device tracker with th
 - **"The Deepal API rate limited the request":** the cloud asked the integration to slow down. It stops calling the API for the time the gateway asks (at least a minute) and carries on by itself; no action is needed.
 - **`APP_1_1_02_005 ... logged in on another device`:** the official app or another client signed in with the same account. Use a separate Deepal account for Home Assistant, shared from your main account, and avoid repeated login attempts, which can trigger a rate limit.
 - **"Power is not off" (result code 1032):** the car is powered on and refuses the remote command. Check the Power status entity; switch the car off, or wait for it to power down, and try again.
-- **Commands fail while data still updates:** use *Reauthenticate now* under **Configure** to register a fresh command-signing key.
+- **Commands fail while data still updates:** open the integration's three-dot menu, choose **Reconfigure** and log in again. That registers a fresh command-signing key and keeps your entities and settings.
 - **Reporting a new model or region:** please attach the diagnostics file (while the car is charging if it is a charging problem) to a GitHub issue.
 
 ## Notes

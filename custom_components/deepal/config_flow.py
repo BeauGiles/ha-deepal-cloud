@@ -45,6 +45,9 @@ from .const import (
     DEFAULT_LOW_TYRE_PRESSURE_KPA,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    vehicle_reports_location,
+    vehicle_supports_commands,
+    vehicle_supports_live_mqtt,
     vehicle_supports_mqtt_commands,
     vehicle_uses_mqtt,
 )
@@ -71,6 +74,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     _phone_login: dict[str, Any]
     _login_result: dict[str, Any]
     _reauth_entry: config_entries.ConfigEntry | None = None
+    _reconfiguring: bool = False
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         """Choose the app-compatible login flow."""
@@ -88,12 +92,24 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reauth(self, entry_data: dict[str, Any]):
         """Repair an existing entry whose app session has been invalidated."""
-        entry_id = self.context.get("entry_id")
-        self._reauth_entry = self.hass.config_entries.async_get_entry(entry_id) if entry_id else None
+        if self._reconfiguring:
+            self._reauth_entry = self._get_reconfigure_entry()
+        else:
+            entry_id = self.context.get("entry_id")
+            self._reauth_entry = self.hass.config_entries.async_get_entry(entry_id) if entry_id else None
         for name in ("_email_login", "_phone_login", "_login_result"):
             if hasattr(self, name):
                 delattr(self, name)
         return await self.async_step_user()
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None):
+        """Log in again from the entry's Reconfigure menu item.
+
+        Runs the same login as a reauth: a fresh session and command-signing
+        key for the same vehicle, keeping the entry, its entities and options.
+        """
+        self._reconfiguring = True
+        return await self.async_step_reauth(dict(self._get_reconfigure_entry().data))
 
     async def async_step_phone(self, user_input: dict[str, Any] | None = None):
         """Start the app-compatible phone/SMS login flow."""
@@ -439,7 +455,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_update_reload_and_abort(
             self._reauth_entry,
             data_updates=new_data,
-            reason="reauth_successful",
+            reason="reconfigure_successful" if self._reconfiguring else "reauth_successful",
         )
 
     @staticmethod
@@ -450,19 +466,25 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class DeepalOptionsFlow(config_entries.OptionsFlow):
-    """Options flow for Deepal."""
+    """Options flow for Deepal.
+
+    Fields that do nothing for the configured vehicle are left out of the
+    form (for example remote commands and live MQTT on an E07), and their
+    stored values are kept as they are.
+    """
+
+    def _vehicle(self) -> dict[str, Any] | None:
+        """Return the loaded vehicle, or None when the entry is not loaded."""
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        vehicle = ((getattr(coordinator, "data", None) or {}).get("vehicle")) if coordinator else None
+        return vehicle if isinstance(vehicle, dict) and vehicle else None
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         errors: dict[str, str] = {}
         if user_input is not None:
-            if user_input.pop("reauthenticate", False):
-                # Login again to get a fresh command-signing keypair, without
-                # touching any other setting in this same submission - the
-                # user can reopen Configure afterward for anything else.
-                self.config_entry.async_start_reauth(self.hass)
-                return self.async_abort(reason="reauth_triggered")
             qr_auth_url = str(user_input.pop(CONF_QR_AUTH_URL, "") or "").strip()
-            if user_input.get(CONF_ENABLE_COMMANDS) and not str(user_input.get(CONF_CONTROL_PIN) or "").strip():
+            options = {**self.config_entry.options, **user_input}
+            if options.get(CONF_ENABLE_COMMANDS) and not str(options.get(CONF_CONTROL_PIN) or "").strip():
                 errors[CONF_CONTROL_PIN] = "pin_required"
             elif qr_auth_url:
                 coordinator = getattr(self.config_entry, "runtime_data", None)
@@ -473,49 +495,62 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
                 except (DeepalApiError, HomeAssistantError):
                     errors[CONF_QR_AUTH_URL] = "qr_auth_failed"
                 else:
-                    return self.async_create_entry(title="", data=user_input)
+                    return self.async_create_entry(title="", data=options)
             else:
-                return self.async_create_entry(title="", data=user_input)
+                return self.async_create_entry(title="", data=options)
 
         data = self.config_entry.data | self.config_entry.options
-        schema = vol.Schema(
-            {
-                vol.Optional(CONF_SCAN_INTERVAL, default=data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)): selector.NumberSelector(
-                    selector.NumberSelectorConfig(
-                        min=30,
-                        max=3600,
-                        mode=selector.NumberSelectorMode.BOX,
-                        step=1,
-                        unit_of_measurement="s",
-                    )
-                ),
-                vol.Optional(CONF_ACTIVE_REFRESH_INTERVAL, default=data.get(CONF_ACTIVE_REFRESH_INTERVAL, DEFAULT_ACTIVE_REFRESH_INTERVAL)): selector.NumberSelector(
-                    selector.NumberSelectorConfig(
-                        min=60,
-                        max=3600,
-                        mode=selector.NumberSelectorMode.BOX,
-                        step=1,
-                        unit_of_measurement="s",
-                    )
-                ),
-                vol.Optional(CONF_CONTROL_PIN, default=data.get(CONF_CONTROL_PIN, "")): str,
-                vol.Optional(CONF_ENABLE_COMMANDS, default=data.get(CONF_ENABLE_COMMANDS, False)): bool,
-                vol.Optional(CONF_ENABLE_API_LOGGING, default=data.get(CONF_ENABLE_API_LOGGING, False)): bool,
-                vol.Optional(CONF_ENABLE_LIVE_MQTT, default=data.get(CONF_ENABLE_LIVE_MQTT, False)): bool,
+        vehicle = self._vehicle()
+        # Unknown vehicle (entry not loaded): show everything rather than guess.
+        commands = vehicle is None or vehicle_supports_commands(vehicle)
+        live_mqtt = vehicle is None or vehicle_supports_live_mqtt(vehicle)
+        location = vehicle is None or vehicle_reports_location(vehicle)
+
+        fields: dict[Any, Any] = {
+            vol.Optional(CONF_SCAN_INTERVAL, default=data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=30,
+                    max=3600,
+                    mode=selector.NumberSelectorMode.BOX,
+                    step=1,
+                    unit_of_measurement="s",
+                )
+            ),
+        }
+        if commands:
+            fields[
                 vol.Optional(
-                    CONF_LOW_TYRE_PRESSURE_KPA,
-                    default=data.get(CONF_LOW_TYRE_PRESSURE_KPA, DEFAULT_LOW_TYRE_PRESSURE_KPA),
-                ): selector.NumberSelector(
-                    selector.NumberSelectorConfig(
-                        min=150,
-                        max=350,
-                        mode=selector.NumberSelectorMode.BOX,
-                        step=1,
-                        unit_of_measurement="kPa",
-                    )
-                ),
-                vol.Optional(CONF_QR_AUTH_URL, default=""): str,
-                vol.Optional("reauthenticate", default=False): bool,
-            }
+                    CONF_ACTIVE_REFRESH_INTERVAL,
+                    default=data.get(CONF_ACTIVE_REFRESH_INTERVAL, DEFAULT_ACTIVE_REFRESH_INTERVAL),
+                )
+            ] = selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=60,
+                    max=3600,
+                    mode=selector.NumberSelectorMode.BOX,
+                    step=1,
+                    unit_of_measurement="s",
+                )
+            )
+            fields[vol.Optional(CONF_CONTROL_PIN, default=data.get(CONF_CONTROL_PIN, ""))] = str
+            fields[vol.Optional(CONF_ENABLE_COMMANDS, default=data.get(CONF_ENABLE_COMMANDS, False))] = bool
+        fields[vol.Optional(CONF_ENABLE_API_LOGGING, default=data.get(CONF_ENABLE_API_LOGGING, False))] = bool
+        if live_mqtt:
+            fields[vol.Optional(CONF_ENABLE_LIVE_MQTT, default=data.get(CONF_ENABLE_LIVE_MQTT, False))] = bool
+        fields[
+            vol.Optional(
+                CONF_LOW_TYRE_PRESSURE_KPA,
+                default=data.get(CONF_LOW_TYRE_PRESSURE_KPA, DEFAULT_LOW_TYRE_PRESSURE_KPA),
+            )
+        ] = selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=150,
+                max=350,
+                mode=selector.NumberSelectorMode.BOX,
+                step=1,
+                unit_of_measurement="kPa",
+            )
         )
-        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
+        if location:
+            fields[vol.Optional(CONF_QR_AUTH_URL, default="")] = str
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(fields), errors=errors)

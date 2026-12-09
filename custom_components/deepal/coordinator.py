@@ -49,6 +49,7 @@ from .const import (
     WAKE_POLL_INTERVAL,
     WAKE_REPORT_TIMEOUT,
     WAKE_STALE_AFTER,
+    vehicle_reports_location,
     vehicle_supports_mqtt_commands,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
@@ -174,6 +175,12 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception as err:  # noqa: BLE001 - any failure just retries with backoff
                 failures += 1
                 delay = min(MQTT_LIVE_ERROR_BACKOFF_MAX, MQTT_LIVE_ERROR_BACKOFF_BASE * 2 ** (failures - 1))
+                if isinstance(err, DeepalSessionInvalidated) and await self._async_refresh_session_once():
+                    # The login session expired mid-run (seen at a fixed hour
+                    # overnight): refresh it here and reconnect straight away,
+                    # instead of retrying with the dead token until the next
+                    # REST poll happens to refresh it.
+                    delay = MQTT_LIVE_RECONNECT_DELAY
                 _LOGGER.debug("Deepal live MQTT session error (%s); retrying in %s s", err, delay)
                 status = self.live_mqtt_status
                 status["consecutive_failures"] = failures
@@ -231,13 +238,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # A REST poll older than the last live push would otherwise roll
             # the pushed fields back until the next push.
             return self._apply_live_overlay(condition)
-        raw = (self._live_overlay or {}).get("rawMqtt")
+        overlay = self._live_overlay or {}
+        raw = overlay.get("rawMqtt")
         if isinstance(raw, dict):
             # A newer REST poll wins for the mapped fields, but REST never has
             # the raw MQTT signals: keep the latest ones so the MQTT data
             # sensor doesn't drop to unknown until the next push.
-            return {**condition, "rawMqtt": raw}
-        return condition
+            condition = {**condition, "rawMqtt": raw}
+        return _keep_precise_odometer(condition, overlay)
 
     def _overlay_is_newer(self, condition: dict[str, Any]) -> bool:
         """Return whether the live overlay arrived after the REST condition's own timestamp."""
@@ -358,14 +366,11 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _async_sync_location_permission_issue(self, condition: dict[str, Any], vehicle: dict[str, Any]) -> None:
         """Warn while the head unit is not sharing location, and clear it when it is.
 
-        S05 (literal MQTT) only - the location tracker is S05-only (see
-        device_tracker.py), but the cloud's raw S07 REST condition response
-        has its own top-level ``locationGeo`` key too (not something this
-        integration maps there itself), which previously made this issue
-        fire for every vehicle, not just the S05 it's meant for.
+        Only for vehicles that get a location tracker (S05 and S07, see
+        ``vehicle_reports_location``); never for the E07.
         """
         issue_id = f"{self.entry.entry_id}_location_permission"
-        if not vehicle_uses_mqtt(vehicle) or vehicle_uses_sda(vehicle):
+        if not vehicle_reports_location(vehicle):
             # Clear a mistaken issue from before this gate existed.
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             return
@@ -733,6 +738,10 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _async_set_condition(self, condition: dict[str, Any]) -> None:
         """Update coordinator data with a freshly fetched condition payload."""
         data = dict(self.data or {})
+        if vehicle_uses_tlv(data.get("vehicle") or {}):
+            # Same merge as the regular poll, so the active refresh and command
+            # follow-ups don't drop the live S07 values every few minutes.
+            condition = self._merge_live_into_rest(condition)
         side = (data.get("vehicle") or {}).get("driveSeatPosition")
         data["condition"] = add_seat_roles(condition, side)
         self.async_set_updated_data(data)
@@ -756,3 +765,22 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.refresh_failure_count,
             err,
         )
+
+
+def _keep_precise_odometer(condition: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+    """Keep the live odometer when REST only has the same reading rounded down.
+
+    S07 REST reports the odometer in whole km (18333) while MQTT has a decimal
+    (18333.3). Without this, every newer REST poll swaps the decimal for the
+    whole number until the next push, so the sensor flaps between the two.
+    """
+    status = condition.get("vehicleStatus")
+    live = (overlay.get("vehicleStatus") or {}).get("totalMileage")
+    if not isinstance(status, dict) or isinstance(live, bool) or not isinstance(live, int | float):
+        return condition
+    rest = status.get("totalMileage")
+    if isinstance(rest, bool) or not isinstance(rest, int | float):
+        return condition
+    if rest == int(live) and live != rest:
+        return {**condition, "vehicleStatus": {**status, "totalMileage": live}}
+    return condition

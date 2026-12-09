@@ -66,6 +66,27 @@ def vehicle_supports_mqtt_commands(vehicle: dict[str, Any]) -> bool:
     return str(vehicle.get("protocolType") or "").upper() == "MQTT"
 
 
+def vehicle_supports_live_mqtt(vehicle: dict[str, Any]) -> bool:
+    """Return whether the opt-in live MQTT session works for this vehicle (S05 or S07)."""
+    return vehicle_supports_mqtt_commands(vehicle) or vehicle_uses_tlv(vehicle)
+
+
+def vehicle_reports_location(vehicle: dict[str, Any]) -> bool:
+    """Return whether the vehicle reports GPS location: S05 (MQTT) or S07 (TLV REST).
+
+    The E07 (SDA-MQTT) condition has no location block.
+    """
+    return vehicle_supports_mqtt_commands(vehicle) or vehicle_uses_tlv(vehicle)
+
+
+def vehicle_supports_commands(vehicle: dict[str, Any]) -> bool:
+    """Return whether any remote command path exists for this vehicle.
+
+    REST vehicles (S07) and literal MQTT (S05) do; SDA-MQTT (E07) does not yet.
+    """
+    return not vehicle_uses_mqtt(vehicle) or vehicle_supports_mqtt_commands(vehicle)
+
+
 CONF_ACCESS_TOKEN = "access_token"
 CONF_REFRESH_TOKEN = "refresh_token"
 CONF_VEHICLE_ID = "vehicle_id"
