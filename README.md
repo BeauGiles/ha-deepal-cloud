@@ -296,7 +296,7 @@ No control PIN is required. Home Assistant then exposes a device tracker with th
 - After a command is accepted, the integration polls for the command result and refreshed vehicle state. It stops waiting once the cloud reports success, asking the car for fresh data once.
 - If the account is used elsewhere, Home Assistant may need reauthentication.
 - Developer notes on what the official app reveals about the E07 (SDA) interface: [docs/sda-app-findings.md](docs/sda-app-findings.md). Names only, unverified.
-- Developer notes on live MQTT (S05 and S07): what a real S07 sends, which signals the app knows that it didn't, and which endpoints were tried: [docs/mqtt-app-findings.md](docs/mqtt-app-findings.md).
+- Developer notes on MQTT for every car: what a real S07 sends, how the S05 differs (encryption, condition requests, commands), where the E07 stands, and which endpoints were tried: [docs/mqtt-app-findings.md](docs/mqtt-app-findings.md).
 - Want your charging status on your Lock Screen (iOS Live Activities or Android Live Updates)? [docs/live-activities.md](docs/live-activities.md) has an automation that does it with just the official Home Assistant Companion app, no other integration needed.
 - Looking for ideas for alerts (low tyre pressure, a door left open, lights left on, lost cloud connection...)? [docs/example-automations.md](docs/example-automations.md) has several, built on this integration's own entities.
 
