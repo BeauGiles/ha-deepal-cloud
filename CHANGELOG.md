@@ -2,6 +2,14 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.4.7-beta6] - 2026-12-10
+
+One diagnostics addition, to find out whether the S07's live MQTT position can drive the location tracker between polls.
+
+### Added
+
+- **S07 location check in the diagnostics download.** With live MQTT on, a new `location_check` section compares the position the car pushes over MQTT with the one in its REST data, without including either: only the distance between them in metres, the distance under a few common alternative encodings (scaled integers, swapped latitude and longitude), the GPS time difference and the format of each value. Distances over 50 km show only as "over 50 km", so the section can't hint at where the car is. If the pushed position matches REST to within a few metres, a later release can update the tracker between polls.
+
 ## [0.4.7-beta5] - 2026-12-10
 
 A location tracker for the S07, a tidier Configure dialog with a proper Reconfigure option, and fixes found from a night of beta4 on a real S07.

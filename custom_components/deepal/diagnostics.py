@@ -9,6 +9,7 @@ Sunek0/ha-deepal-alternative (MIT).
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -68,6 +69,100 @@ TO_REDACT = {
 
 # Large raw blobs are reported separately, not duplicated in the mapped view.
 _RAW_KEYS = ("rawMqtt", "rawSda")
+
+
+# Distances above this are reported only as "over", never as a number: a
+# distance from a bogus point such as (0, 0) would otherwise hint at where
+# the car is.
+_LOCATION_CHECK_CAP_M = 50_000
+
+# Ways a platform might encode a coordinate differently from REST degrees.
+_LOCATION_CANDIDATES = {
+    "as_is": (1, False),
+    "divided_by_1e5": (1e5, False),
+    "divided_by_1e6": (1e6, False),
+    "divided_by_1e7": (1e7, False),
+    "lat_lng_swapped": (1, True),
+}
+
+
+def _coordinate(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _decimals(value: Any) -> int | None:
+    """Return how many decimal places a coordinate was sent with (format only, not the value)."""
+    text = str(value) if isinstance(value, int | float | str) and not isinstance(value, bool) else None
+    if text is None or _coordinate(text) is None:
+        return None
+    return len(text.split(".", 1)[1]) if "." in text else 0
+
+
+def _distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float | None:
+    if not (-90 <= lat1 <= 90 and -90 <= lat2 <= 90 and -180 <= lng1 <= 180 and -180 <= lng2 <= 180):
+        return None
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lng2 - lng1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * 6_371_000 * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _capped(distance: float | None) -> float | str | None:
+    if distance is None:
+        return None
+    return round(distance, 1) if distance <= _LOCATION_CHECK_CAP_M else f"over {_LOCATION_CHECK_CAP_M // 1000} km"
+
+
+def location_check(condition: dict[str, Any]) -> dict[str, Any] | None:
+    """Compare the S07's live MQTT position with its REST position, without revealing either.
+
+    Reports only the distance between them (capped), the distance under a few
+    common alternative encodings, the GPS time difference, and the format of
+    each value (type and decimal places). If ``as_is`` is a few metres, the
+    MQTT position uses the same format as REST and can be mapped as it is.
+    """
+    raw = condition.get("rawMqtt")
+    rest = condition.get("locationGeo")
+    if not isinstance(raw, dict) or not isinstance(rest, dict):
+        return None
+    mqtt_lat, mqtt_lng = raw.get("lat"), raw.get("lng")
+    rest_lat, rest_lng = rest.get("lat"), rest.get("lng")
+    report: dict[str, Any] = {
+        "mqtt_format": {
+            "type": type(mqtt_lat).__name__,
+            "lat_decimals": _decimals(mqtt_lat),
+            "lng_decimals": _decimals(mqtt_lng),
+        },
+        "rest_format": {
+            "type": type(rest_lat).__name__,
+            "lat_decimals": _decimals(rest_lat),
+            "lng_decimals": _decimals(rest_lng),
+        },
+    }
+    m_lat, m_lng, r_lat, r_lng = (_coordinate(v) for v in (mqtt_lat, mqtt_lng, rest_lat, rest_lng))
+    if None in (m_lat, m_lng, r_lat, r_lng):
+        report["result"] = "missing or non-numeric position"
+        return report
+    if m_lat == 0 and m_lng == 0:
+        report["result"] = "mqtt position is 0,0 (no fix)"
+        return report
+    distances: dict[str, float | str | None] = {}
+    for name, (scale, swapped) in _LOCATION_CANDIDATES.items():
+        lat, lng = (m_lng, m_lat) if swapped else (m_lat, m_lng)
+        distances[name] = _capped(_distance_m(lat / scale, lng / scale, r_lat, r_lng))
+    report["distance_m"] = distances
+    numeric = {name: d for name, d in distances.items() if isinstance(d, float)}
+    report["closest"] = min(numeric, key=numeric.get) if numeric else None
+    mqtt_time, rest_time = _coordinate(raw.get("gpsTime")), _coordinate(rest.get("gpsTime"))
+    report["gps_time_difference"] = None if mqtt_time is None or rest_time is None else mqtt_time - rest_time
+    report["location_switch"] = rest.get("locationSwitch")
+    return report
 
 
 async def _run_probes(client: Any, vehicle_id: str, *, source: str) -> dict[str, Any]:
@@ -191,6 +286,9 @@ async def async_get_config_entry_diagnostics(
             if isinstance(raw_mqtt, dict)
             else None
         ),
+        # S07 only: how far the live MQTT position is from the REST one,
+        # without either position (see location_check).
+        "location_check": location_check(condition) if vehicle_uses_tlv(vehicle) else None,
         "mqtt_topics": client.last_mqtt_topics,
         "ota": data.get("ota"),
         "firmware_version": data.get("firmware_version"),
