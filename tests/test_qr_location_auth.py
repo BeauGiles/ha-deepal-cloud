@@ -304,10 +304,9 @@ class TestDeviceTrackerSetup:
         assert len(entities) == 1
         assert isinstance(entities[0], DeepalLocationTracker)
 
-    def test_no_tracker_for_an_s07(self):
-        # A real S07's raw REST condition response carries its own top-level
-        # locationGeo block (confirmed from a user's diagnostics download),
-        # so the entity must be gated by vehicle type, not by the data alone.
+    def test_adds_one_tracker_for_an_s07(self):
+        # The S07 (TLV) REST condition carries a real locationGeo block,
+        # confirmed on an Australian S07 with location sharing on.
         entities = []
         entry = types.SimpleNamespace(
             runtime_data=_FakeCoordinator(
@@ -316,7 +315,8 @@ class TestDeviceTrackerSetup:
             )
         )
         asyncio.run(device_tracker.async_setup_entry(None, entry, entities.extend))
-        assert entities == []
+        assert len(entities) == 1
+        assert isinstance(entities[0], DeepalLocationTracker)
 
     def test_no_tracker_for_an_e07(self):
         entities = []
@@ -412,6 +412,7 @@ class TestAsyncAuthorizeQrCode:
 _S05 = {"protocolType": "MQTT"}
 _S07 = {"protocolType": "REST"}
 _E07 = {"protocolType": "SDA-MQTT"}
+_S07_TLV = {"protocolType": "TLV"}
 
 
 class TestSyncLocationPermissionIssue:
@@ -426,6 +427,12 @@ class TestSyncLocationPermissionIssue:
         coordinator = _coordinator(monkeypatch, client=None, fake_ir=fake_ir)
         coordinator._async_sync_location_permission_issue({"locationGeo": {"locationSwitch": 1}}, _S05)
         assert fake_ir.deleted == ["entry-1_location_permission"]
+
+    def test_tlv_s07_gets_the_issue_too(self, monkeypatch):
+        fake_ir = _FakeIssueRegistry()
+        coordinator = _coordinator(monkeypatch, client=None, fake_ir=fake_ir)
+        coordinator._async_sync_location_permission_issue({"locationGeo": {"locationSwitch": 0}}, _S07_TLV)
+        assert fake_ir.created == ["entry-1_location_permission"]
 
     def test_no_locationgeo_does_nothing(self, monkeypatch):
         fake_ir = _FakeIssueRegistry()

@@ -49,6 +49,10 @@ class _Stub(metaclass=_Meta):
     def __class_getitem__(cls, item):
         return cls
 
+    def __init_subclass__(cls, **kwargs):
+        # Accept class keywords such as ConfigFlow's ``domain=``.
+        super().__init_subclass__()
+
     def __call__(self, *args, **kwargs):
         return _Stub()
 

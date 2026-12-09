@@ -80,7 +80,7 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str) -> dict[str,
     """
     if source == "sda-rest":
         return await _run_sda_probes(client, vehicle_id)
-    if source not in ("rest", "mqtt", "rest (mqtt fallback)"):
+    if source not in ("rest", "rest + live mqtt", "mqtt", "rest (mqtt fallback)"):
         return {"skipped": "only run for REST (S07), MQTT (S05) and SDA (E07) vehicles"}
     probes = {
         "function_config": lambda: client.probe_function_config(vehicle_id),
