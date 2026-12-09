@@ -97,7 +97,7 @@ Mostly the same names the S07 sends: doors (`driverDoor` …), locks, `…Window
 - `ChrgSts`: charging state, 0 not charging, 1 AC plugged in, 2 DC plugged in, 3 AC charging, 4 DC charging, 5 charge stopped (observed by Sunek0 by moving the gun through each state). Any other value is treated as unknown.
 - `BattACChrgInCurr` / `BattDCChrgInCurr`: charge current. The S05 has reported nonsense values here when parked (2538 A after a DC session), so these are range-checked.
 - `remainedOilMile`, `remainingFuel`, `fuelLeftover`: PHEV fuel range and level.
-- Location (`lat`, `lng`, `locationGeo`): used for the S05-only device tracker, after location permission is authorised.
+- Location (`lat`, `lng`, `locationGeo`): used for the S05 device tracker, after location permission is authorised. The S07 tracker uses the REST `locationGeo` instead.
 
 Placeholder values the S05 uses for "no reading" (a state of charge outside 0 to 100, an 8191-minute charge estimate, a -400 A wake current) are shown as unknown.
 
@@ -122,7 +122,7 @@ What is known about its MQTT side comes from app strings and Sunek0's SDA probe,
 ## How to help
 
 - Turn on **Keep a live MQTT connection** in the integration options and look at the **MQTT data** sensor. Its attributes are the signals your car sends that no entity reads yet. Sentry mode, power save and warning-light values are the most useful to report.
-- Download diagnostics (Settings → Devices & services → Deepal → ⋮ → Download diagnostics). The `live_mqtt` section says whether the session reached a broker, how many pushes arrived and the last error, and `raw_mqtt` has the latest signals. Credentials, VIN, ids and location are redacted, but check it before sharing.
+- Download diagnostics (Settings → Devices & services → Deepal → ⋮ → Download diagnostics). The `live_mqtt` section says whether the session reached a broker, how many pushes arrived and the last error, and `raw_mqtt` has the latest signals. On an S07, `location_check` shows how far the pushed position is from the REST one (no coordinates, distances over 50 km shown only as "over"): if `closest` is `as_is` and its distance is a few metres, the pushed position can be used for live location. Credentials, VIN, ids and location are redacted, but check it before sharing.
 - **S05 owners:** a diagnostics download would confirm or correct the whole S05 section above. It includes `raw_mqtt` (redacted) and the `live_mqtt` section.
 - **E07 owners:** a diagnostics download fills in the `endpoint_probes` and the SDA data sensor; see [issue #5](https://github.com/BeauGiles/ha-deepal-cloud/issues/5).
 - Please open an issue with what you find, including your model and region.
