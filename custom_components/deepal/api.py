@@ -117,7 +117,11 @@ _SENSITIVE_EXACT_KEYS = {
     # Licence plate and location values (exact match only: "lat" must not catch
     # keys such as "latestDate").
     "address",
+    "alti",
+    "altitude",
     "gps",
+    "gpstime",
+    "heading",
     "lat",
     "latitude",
     "licenseplate",
