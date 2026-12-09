@@ -119,7 +119,7 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, ClimateEntity):
 
         Always true for an S07. For an MQTT vehicle, true only for literal
         "MQTT" (S05) with commands enabled - not the E07 (SDA-MQTT), which
-        has no evidence this works. Ported from danperks/ha-deepal (MIT);
+        has no evidence this works. Ported from danperks/ha-deepal;
         "limited live use" there, not verified here.
         """
         if not self.coordinator.vehicle_uses_mqtt:

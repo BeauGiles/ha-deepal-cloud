@@ -1,6 +1,6 @@
 """The deepal.set_charge_window service, and the api.py change it needed.
 
-Ported from danperks/ha-deepal (MIT). Sets the schedule's start and end times
+Ported from danperks/ha-deepal. Sets the schedule's start and end times
 in one command without disturbing the existing start/end switch state, which
 the plain on/off switch always sets together.
 """

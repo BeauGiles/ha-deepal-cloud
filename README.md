@@ -13,14 +13,16 @@ It supports the **Deepal S07** (telemetry and remote controls), the **Deepal S05
 > [!IMPORTANT]
 > **Upgrading from 0.3.x?** Windows and Boot are now buttons instead of covers, and sensors are only created for data your car reports. See the [0.4.0 upgrade notes](CHANGELOG.md#040---2026-10-25) before updating.
 
-## About This Fork
+## About This Integration
 
-This repo is rebased on [danperks/ha-deepal](https://github.com/danperks/ha-deepal), which brought account-based login, full remote vehicle control, and Deepal S05 support — a big step up from the earlier version of this integration, which was read-only and required manually capturing tokens with a proxy tool.
+This is the **second version** of my original Deepal integration, [BeauGiles/ha-deepal](https://github.com/BeauGiles/ha-deepal) (now archived). Version 1 was read-only: you captured the app's tokens yourself with a proxy tool and pasted them in. It already had the vehicle image, the VIN as the device serial number and the OTA firmware status.
 
-On top of that base, this fork:
+For version 2 I wanted account login and remote control instead of hand-captured tokens, and [danperks/ha-deepal](https://github.com/danperks/ha-deepal) had already built both, plus Deepal S05 support. So rather than redo that work, I rebuilt this version on top of it (by way of [DylanTusler's fork](https://github.com/DylanTusler/ha-deepal), which added Australia). That's why GitHub shows this repository as a fork of danperks/ha-deepal. Everyone whose work is included is listed under [Credits](#credits) and in [NOTICE.md](NOTICE.md).
+
+On top of that base, this version:
 
 - Fixes incorrect logic for charge-gun connection status, the "Charging" binary sensor, and "Charging schedule enabled" (all three were reading the wrong values)
-- Restores features from the original version of this integration that the upstream fork didn't carry over: the vehicle image entity, VIN as the device serial number, and the OTA firmware status sensor
+- Brings back features from version 1 that the upstream fork didn't have: the vehicle image entity, VIN as the device serial number, and the OTA firmware status sensor
 - Renames entities to AU/UK conventions throughout (Odometer, Tyre, Boot) with keys aligned to the real Deepal API fields
 - Adds icons and consistent sentence-case naming across every entity, matching current Home Assistant style guidance
 - Disables a couple of noisy diagnostic-only entities by default
@@ -28,7 +30,7 @@ On top of that base, this fork:
 Full details are in [CHANGELOG.md](CHANGELOG.md).
 
 > [!NOTE]
-> Because entity keys changed from the upstream fork, upgrading will create new entities rather than renaming existing ones in place — you'll want to re-add any dashboard cards or automations that reference the old entity IDs, and remove the old (orphaned) entities from the entity registry.
+> Because entity keys changed from the upstream fork, upgrading will create new entities rather than renaming existing ones in place, so you'll want to re-add any dashboard cards or automations that reference the old entity IDs, and remove the old (orphaned) entities from the entity registry.
 
 ## Important Warnings
 
@@ -44,7 +46,7 @@ See the full [Disclaimer](#disclaimer) at the bottom of this page.
 
 | Vehicle | Telemetry | Remote controls | Tested |
 | --- | --- | --- | --- |
-| **Deepal S07** | REST cloud API | Lock, windows, boot, climate, charging, lights, horn, seat and steering-wheel heating | UK and AU S07 |
+| **Deepal S07** | REST cloud API, plus opt-in live MQTT updates | Lock, windows, boot, climate, charging, lights, horn, seat and steering-wheel heating | UK and AU S07 |
 | **Deepal S05** | MQTT | Lock, windows and boot only; off until you enable commands with the control PIN | Telemetry by upstream authors (Portugal, Israel). The MQTT commands, wake and changes in this fork have **not** been tested on an S05 |
 | **Deepal E07** | SDA REST endpoint (`protocolType: SDA-MQTT`) | **None** | Telemetry confirmed on an AU E07 |
 
@@ -152,7 +154,7 @@ VIN is used as the device serial number. The car's firmware version shows as the
 
 **Low tyre pressure.** The Lowest tyre pressure sensor and Low tyre pressure binary sensor are built in on every vehicle that reports any tyre pressure (not just the per-wheel warning flags, which are S05 MQTT only) - the same thing a `min_max` + `threshold` helper pair would do by hand. The warning threshold defaults to 230 kPa and is configurable per vehicle under **Configure**.
 
-**`deepal.set_charge_window` service.** Sets the Charging schedule start and end times in one call, without disturbing whether each is currently on or off (the plain switch and the Time entities always set both together). Target the Charging schedule switch entity. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (MIT).
+**`deepal.set_charge_window` service.** Sets the Charging schedule start and end times in one call, without disturbing whether each is currently on or off (the plain switch and the Time entities always set both together). Target the Charging schedule switch entity. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
 
 **`deepal.send_test_ac_command` service (experimental, REST/S07 only).** Sends a raw, guessed `command` value to the air-conditioner control endpoint, keeping everything else the same as a normal AC-on command. For testing undocumented command strings found in the official app's code - `rapid_cool`/`rapid_warm`-style rapid cooling/warming, pre-defrost, air purification - that this integration has not confirmed do anything. Target the Cabin climate entity. Nothing in the integration sends anything other than the proven `"air"` command on its own; this is purely a tool for finding out what else the endpoint accepts. Please share what you find (or don't) in an issue.
 
@@ -195,16 +197,26 @@ S05 probing is itself new - previously skipped entirely, since nobody had ever c
 
 Every single E07 probe is untested - no diagnostics download with any of them has ever been shared (see [issue #5](https://github.com/BeauGiles/ha-deepal-cloud/issues/5)). The `ota/*` ones on both sides are of particular interest: the device's Firmware/software version only works on REST (S07) today (see [Entities by platform](#entities-by-platform) above), because that's the only vehicle type where an OTA version string has actually been confirmed. If `ota/check-latest-version` (S05) or any of the E07 OTA probes turn out to return a usable version too, that's the path to adding it there as well.
 
-**Live, not just in a download:** the "SDA data" (E07) and "MQTT data" (S05) sensors list every raw signal the car reports that no entity reads yet, live and continuously - not just once per diagnostics download. Created automatically and enabled by default while S05/E07 support is this early-stage.
+**Live, not just in a download:** the "SDA data" and "MQTT data" diagnostic sensors list every raw signal the car reports that no entity reads yet, live and continuously - not just once per diagnostics download. They're enabled by default while support for these cars is this early-stage.
+
+| Car | Protocol | Raw-signal sensor | When it's created |
+|---|---|---|---|
+| S05 | `MQTT` | MQTT data | Always: the S05 gets its condition over MQTT on every poll |
+| S07 | `TLV` | MQTT data | Only with **Keep a live MQTT connection** on, since the S07 otherwise polls over REST |
+| E07 | `SDA-MQTT` | SDA data | Always: its condition comes from the SDA endpoint. The live option doesn't apply yet |
+| Other cars | REST | None | Only the Raw condition data sensor (disabled by default) |
+
+On an S07, changing the option reloads the integration, so the sensor appears or goes away straight away. It fills in after the first push (about 30 seconds while the car is awake) and stays unknown while the car sleeps. The diagnostics download's `live_mqtt` section tells a sleeping car apart from an error.
 
 ## Known Limitations
 
 - **E07:** No remote controls. The app sends them over a separate MQTT broker that is not implemented. Tyre pressures, outside temperature and humidity are not mapped yet, and the charging-state mapping is inferred from one car's report.
 - **S05:** The MQTT telemetry changes (including the charging-state mapping), the wake and the lock/window/boot commands in this fork have not been tested on a real S05. The command protocol comes from [kobizz/ha-deepal](https://github.com/kobizz/ha-deepal), validated there on an Israel-market S05.
 - **S05 live MQTT session (opt-in, off by default):** also untested on a real S05. Only for a vehicle reporting protocol `MQTT`; excluded for the E07, which is not known to work with it.
+- **S07 live MQTT updates (opt-in, off by default):** confirmed on an Australian S07 only. The car pushes a report about every 30 seconds while it's awake, and nothing while it sleeps, so the normal poll keeps running underneath. Only doors, front locks, lights, tyre pressures, range, odometer, power status and window positions are updated live, because those were checked against the REST data. Everything else (SOC, charging, climate, seats, boot) still comes from the poll. S07s on other clusters may not have a broker, and the CA hosts for the Latin American, Middle Eastern, Saudi and CIS clusters are unknown (they still use the European one).
 - **S05 charge schedule (BEV only, opt-in):** also untested on a real S05. Needs a plan already set in the official app before Home Assistant can read or change it, same limitation as the S07. Not implemented for the S05 PHEV, whose schedule plan behaves differently (reverse-engineered by [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative), MIT).
-- **S05 cabin climate, seat heating/ventilation and steering-wheel heating (opt-in):** also untested on a real S05. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (MIT), who describe it as "limited live use" on their side too.
-- **S05 location device tracker (opt-in, requires authorising the head unit's QR):** also untested on a real S05. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (MIT). S05 only - nothing maps an equivalent GPS field for the S07 or E07.
+- **S05 cabin climate, seat heating/ventilation and steering-wheel heating (opt-in):** also untested on a real S05. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal), who describe it as "limited live use" on their side too.
+- **S05 location device tracker (opt-in, requires authorising the head unit's QR):** also untested on a real S05. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal). S05 only - nothing maps an equivalent GPS field for the S07 or E07.
 - **The Lower/Raise windows and Open/Close boot buttons** are confirmed working on an S07. They are untested on the S05, and the command queue (several commands in quick succession) is covered by unit tests but has not been checked on a real car.
 - **Other regions and models** are unverified (see above).
 - Only the data the cloud provides is available; some cars report only while awake.
@@ -227,7 +239,7 @@ Every single E07 probe is untested - no diagnostics download with any of them ha
 
 ### Coming from danperks/ha-deepal?
 
-This fork is built on [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (see [About This Fork](#about-this-fork)). I started from it because it already had account login, instead of capturing cookies and tokens as my original integration did, and remote commands, instead of read-only data. I kept the same integration name (`deepal`) so anyone already on this fork keeps their setup and history when they upgrade. The catch is that the two cannot be installed side by side. On Home Assistant 2026.11 and newer the Marketplace refuses to install this repository over the original, with a message like "The deepal directory belongs to danperks/ha-deepal".
+This fork is built on [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (see [About This Integration](#about-this-integration)). I started from it because it already had account login, instead of capturing cookies and tokens as my original integration did, and remote commands, instead of read-only data. I kept the same integration name (`deepal`) so anyone already on this fork keeps their setup and history when they upgrade. The catch is that the two cannot be installed side by side. On Home Assistant 2026.11 and newer the Marketplace refuses to install this repository over the original, with a message like "The deepal directory belongs to danperks/ha-deepal".
 
 There are two ways round it.
 
@@ -256,7 +268,7 @@ During setup, choose the same login method you use in the official Deepal app. I
 
 ## Location
 
-**S05 only** (literal `MQTT`, not the E07's `SDA-MQTT`) - the head unit's GPS position is only mapped from MQTT telemetry; nothing maps an equivalent field for the S07's REST condition or the E07's SDA condition, so the device tracker stays unavailable on those. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (MIT), untested on a real S05 here.
+**S05 only** (literal `MQTT`, not the E07's `SDA-MQTT`) - the head unit's GPS position is only mapped from MQTT telemetry; nothing maps an equivalent field for the S07's REST condition or the E07's SDA condition, so the device tracker stays unavailable on those. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal), untested on a real S05 here.
 
 The head unit shares vehicle location only after you allow it under **Privacy → Location permission**. That screen shows a QR code. Paste the QR URL, or the bare `qrCode` value, into any of these:
 
@@ -284,6 +296,7 @@ No control PIN is required. Home Assistant then exposes a device tracker with th
 - After a command is accepted, the integration polls for the command result and refreshed vehicle state. It stops waiting once the cloud reports success, asking the car for fresh data once.
 - If the account is used elsewhere, Home Assistant may need reauthentication.
 - Developer notes on what the official app reveals about the E07 (SDA) interface: [docs/sda-app-findings.md](docs/sda-app-findings.md). Names only, unverified.
+- Developer notes on live MQTT (S05 and S07): what a real S07 sends, which signals the app knows that it didn't, and which endpoints were tried: [docs/mqtt-app-findings.md](docs/mqtt-app-findings.md).
 - Want your charging status on your Lock Screen (iOS Live Activities or Android Live Updates)? [docs/live-activities.md](docs/live-activities.md) has an automation that does it with just the official Home Assistant Companion app, no other integration needed.
 - Looking for ideas for alerts (low tyre pressure, a door left open, lights left on, lost cloud connection...)? [docs/example-automations.md](docs/example-automations.md) has several, built on this integration's own entities.
 
@@ -294,6 +307,8 @@ No control PIN is required. Home Assistant then exposes a device tracker with th
 - [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT) for the E07 SDA request shape and signal mapping, S05 payload key names, and the ideas behind diagnostics, the wake, the image fallback and the `H:MM` sensor. See [NOTICE.md](NOTICE.md).
 - [DylanTusler/ha-deepal](https://github.com/DylanTusler/ha-deepal) for Australia region support.
 - @timalpipo for testing on a live AU E07.
+
+The MIT licence in [LICENSE](LICENSE) covers my own work. danperks/ha-deepal, kobizz/ha-deepal and DylanTusler/ha-deepal don't publish a licence, so the parts that come from them stay their authors'. [NOTICE.md](NOTICE.md) has the details.
 
 ## Disclaimer
 

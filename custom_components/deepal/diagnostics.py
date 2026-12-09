@@ -34,6 +34,7 @@ from .const import (
     CONF_CAC_USER_ID,
     CONF_CONTROL_PIN,
     CONF_DEVICE_ID,
+    CONF_ENABLE_LIVE_MQTT,
     CONF_PRIVATE_KEY,
     CONF_RC_TOKEN,
     CONF_REFRESH_TOKEN,
@@ -43,6 +44,7 @@ from .const import (
     vehicle_supports_mqtt_commands,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
+    vehicle_uses_tlv,
 )
 
 TO_REDACT = {
@@ -136,6 +138,8 @@ async def async_get_config_entry_diagnostics(
         source = "sda-rest"
     elif vehicle_uses_mqtt(vehicle):
         source = "rest (mqtt fallback)" if coordinator.mqtt_fallback_active else "mqtt"
+    elif vehicle_uses_tlv(vehicle) and isinstance(raw_mqtt, dict):
+        source = "rest + live mqtt"
     else:
         source = "rest"
 
@@ -147,15 +151,23 @@ async def async_get_config_entry_diagnostics(
             "condition_source": source,
             "uses_mqtt": vehicle_uses_mqtt(vehicle),
             "uses_sda": vehicle_uses_sda(vehicle),
+            "uses_tlv": vehicle_uses_tlv(vehicle),
             "mqtt_commands_supported": vehicle_supports_mqtt_commands(vehicle),
             "commands_enabled": client.commands_enabled,
             "country": client.country,
             "base_url": client.base_url,
             "sda_base_url": client.sda_base_url,
+            "ca_base_url": getattr(client, "ca_base_url", None),
             "gateway_prefix": client.gateway_prefix,
             # Model code from the MQTT message envelope (diagnostic only). Tells an
             # S05 EV (...BEV) from a PHEV (...HEV); None if the car sends none.
             "mqtt_model_code": getattr(client, "last_mqtt_model_code", None),
+        },
+        # Replaces a separate probe: whether the opt-in live MQTT session
+        # reached a broker, how many pushes arrived and the last error.
+        "live_mqtt": {
+            "enabled": bool(entry.options.get(CONF_ENABLE_LIVE_MQTT, entry.data.get(CONF_ENABLE_LIVE_MQTT, False))),
+            **(getattr(coordinator, "live_mqtt_status", None) or {}),
         },
         "refresh": {
             "last_update_success": coordinator.last_update_success,
@@ -175,7 +187,7 @@ async def async_get_config_entry_diagnostics(
         "unmapped_signals": (
             unmapped_signal_keys(raw_sda, sda=True)
             if isinstance(raw_sda, dict)
-            else unmapped_signal_keys(raw_mqtt, sda=False)
+            else unmapped_signal_keys(raw_mqtt, sda=False, tlv=vehicle_uses_tlv(vehicle))
             if isinstance(raw_mqtt, dict)
             else None
         ),

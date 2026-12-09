@@ -232,7 +232,7 @@ def extract_qr_code(value: str) -> str:
     Head-unit QR codes encode
     ``.../api/qr-code/tmp-auth/scan?qrCode=<uuid>``. Some app links put that
     query in a ``#/...?qrCode=`` fragment instead. Ported from
-    danperks/ha-deepal (MIT).
+    danperks/ha-deepal.
     """
     raw = value.strip()
     if not raw:
@@ -277,9 +277,16 @@ def _mqtt_remaining_length(length: int) -> bytes:
             return bytes(out)
 
 
+#: Keep-alive declared in CONNECT. The broker may drop a client that sends
+#: nothing for 1.5x this, so long sessions must send PINGREQ in between.
+_MQTT_KEEPALIVE_SECONDS = 60
+_MQTT_PING_INTERVAL_SECONDS = 30
+_MQTT_PINGREQ = b"\xc0\x00"
+
+
 def _mqtt_connect_packet(client_id: str, username: str, password: str) -> bytes:
     payload = _mqtt_string(client_id) + _mqtt_string(username) + _mqtt_string(password)
-    variable = _mqtt_string("MQTT") + bytes([4, 0xC2]) + struct.pack("!H", 60)
+    variable = _mqtt_string("MQTT") + bytes([4, 0xC2]) + struct.pack("!H", _MQTT_KEEPALIVE_SECONDS)
     body = variable + payload
     return bytes([0x10]) + _mqtt_remaining_length(len(body)) + body
 
@@ -910,8 +917,19 @@ def mqtt_unmapped_attributes(raw: Any) -> dict[str, Any]:
     return _unmapped_attributes(raw, _mqtt_mapped_keys())
 
 
-def unmapped_signal_keys(raw: dict[str, Any], *, sda: bool) -> list[str]:
+def tlv_unmapped_attributes(raw: Any) -> dict[str, Any]:
+    """Return the raw S07 (TLV) live MQTT signals no entity reads yet.
+
+    Same as ``mqtt_unmapped_attributes``, but against the S07 overlay's much
+    shorter list of mapped signals.
+    """
+    return _unmapped_attributes(raw, _TLV_MAPPED_KEYS)
+
+
+def unmapped_signal_keys(raw: dict[str, Any], *, sda: bool, tlv: bool = False) -> list[str]:
     """Return raw signal names in ``raw`` that the condition mapper ignores."""
+    if tlv:
+        return sorted(set(raw) - _TLV_MAPPED_KEYS)
     mapper = _sda_condition_from_params if sda else _mqtt_condition_from_params
     return sorted(set(raw) - _signal_keys_used(mapper))
 
@@ -1195,6 +1213,120 @@ def _mqtt_condition_from_params(params: dict[str, Any], drive_side: str | None =
     return condition
 
 
+def _drop_none(value: Any) -> Any:
+    """Return a copy of a nested dict without None leaves or emptied dicts."""
+    if not isinstance(value, dict):
+        return value
+    out = {}
+    for key, item in value.items():
+        item = _drop_none(item)
+        if item is None or item == {}:
+            continue
+        out[key] = item
+    return out
+
+
+#: Raw S07 (TLV) signals _tlv_condition_overlay maps. Listed explicitly: the
+#: AST scan used for the other mappers misses keys looked up in loops.
+_TLV_MAPPED_KEYS = frozenset(
+    {
+        "driverDoor",
+        "passengerDoor",
+        "leftRearDoor",
+        "rightRearDoor",
+        "driverDoorLock",
+        "passengerDoorLock",
+        "leftAnteriorWindowDegree",
+        "rightAnteriorWindowDegree",
+        "leftRearWindowDegree",
+        "rightRearWindowDegree",
+        "highBeam",
+        "lowBeam",
+        "positionLamp",
+        "turnLndicatorLeft",
+        "turnLndicatorRight",
+        "lfTyrePressure",
+        "rfTyrePressure",
+        "lrTyrePressure",
+        "rrTyrePressure",
+        "remainedPowerMile",
+        "totalOdometer",
+        "powerStatusFeedBack",
+    }
+)
+
+
+def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None) -> dict[str, Any]:
+    """Map S07 (TLV) live MQTT signals onto the REST condition shape.
+
+    Only fields whose MQTT value was checked against the REST condition on a
+    real AU S07 (2026-12) are mapped; everything else keeps coming from the
+    REST poll. Deliberately left out because the encodings differ from REST:
+    ``trunk`` (MQTT 3 while REST said 0), the seat heat/vent levels (6 vs 0),
+    ``steeringWheelHeating`` (1 vs 0), the rear door locks (3) and every charge
+    field (``chargeStatus`` 3 vs REST 1; ``chargeSoc`` is the charge limit).
+    Signals missing from a report are left out, so a partial delta never
+    blanks a REST value. Every raw signal is also passed on as ``rawMqtt``, so
+    the "MQTT data" sensor and diagnostics show the ones not mapped yet.
+    """
+    door_left, door_right = _front_pair(
+        _as_int(params.get("driverDoor")),
+        _as_int(params.get("passengerDoor")),
+        drive_side,
+        legacy_driver_left=True,
+    )
+    degrees = [
+        _as_int(params.get(key))
+        for key in (
+            "leftAnteriorWindowDegree",
+            "rightAnteriorWindowDegree",
+            "leftRearWindowDegree",
+            "rightRearWindowDegree",
+        )
+    ]
+    doors = [door_left, door_right, _as_int(params.get("leftRearDoor")), _as_int(params.get("rightRearDoor"))]
+    overlay = {
+        "vehicleStatus": {
+            "drvMileage": _as_int(params.get("remainedPowerMile")),
+            "totalMileage": _as_float(params.get("totalOdometer")),
+            "powerStatus": _as_int(params.get("powerStatusFeedBack")),
+        },
+        "door": {
+            "doors": doors if None not in doors else None,
+            "driverLock": _as_int(params.get("driverDoorLock")),
+            "passengerLock": _as_int(params.get("passengerDoorLock")),
+        },
+        "window": {"openDegree": degrees if None not in degrees else None},
+        "lamp": {
+            "highBeam": _as_int(params.get("highBeam")),
+            "lowBeam": _as_int(params.get("lowBeam")),
+            "positionLamp": _as_int(params.get("positionLamp")),
+            "leftTurn": _as_int(params.get("turnLndicatorLeft")),
+            "rightTurn": _as_int(params.get("turnLndicatorRight")),
+        },
+        "tire": {
+            position: {"pressure": _as_float(params.get(key))}
+            for position, key in (
+                ("leftFront", "lfTyrePressure"),
+                ("rightFront", "rfTyrePressure"),
+                ("leftBack", "lrTyrePressure"),
+                ("rightBack", "rrTyrePressure"),
+            )
+        },
+        "rawMqtt": dict(params),
+    }
+    return _drop_none(overlay)
+
+
+def merge_condition(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+    """Return ``base`` with ``overlay`` deep-merged on top (dicts merge, other values replace)."""
+    merged = dict(base)
+    for key, value in overlay.items():
+        current = merged.get(key)
+        merged[key] = merge_condition(current, value) if isinstance(current, dict) and isinstance(value, dict) else value
+    return merged
+
+
 class DeepalApiError(Exception):
     """Base API error."""
 
@@ -1314,6 +1446,7 @@ class DeepalClient:
         region = region_for_country(country)
         self.base_url = region["base_url"]
         self.sda_base_url = region["sda_base_url"]
+        self.ca_base_url = region.get("ca_base_url", CA_BASE_URL)
         self.gateway_prefix = region["gateway"]
         self.language = language
         self.app_version = app_version
@@ -1537,15 +1670,16 @@ class DeepalClient:
         """Tokens that may be accepted as the CA gateway's X-Tsp-User-Token.
 
         Accounts differ: for some the gateway wants the cacToken, for others the
-        access-token half of the login token. The cacToken (what this client has
-        always sent) comes first.
+        access-token half of the login token, and for an AU (ASEAN) account only
+        the full login token exactly as stored (``Bearer <access>|<cac>``) was
+        accepted. The cacToken (what this client has always sent) comes first.
         """
-        access = (self.tokens.access_token or "").removeprefix("Bearer ").partition("|")[0].strip()
+        full = (self.tokens.access_token or "").strip()
+        access = full.removeprefix("Bearer ").partition("|")[0].strip()
         candidates: list[str] = []
-        if self.cac_token:
-            candidates.append(self.cac_token)
-        if access and access not in candidates:
-            candidates.append(access)
+        for token in (self.cac_token, access, full):
+            if token and token not in candidates:
+                candidates.append(token)
         return candidates
 
     async def _post_ca(self, path: str, payload: dict[str, Any] | None = None) -> Any:
@@ -1559,13 +1693,13 @@ class DeepalClient:
         remembered = self._ca_tsp_token
         ordered = ([remembered] if remembered in candidates else []) + [c for c in candidates if c != remembered]
         if not ordered:
-            return await self._post(path, payload, base_url=CA_BASE_URL)
+            return await self._post(path, payload, base_url=self.ca_base_url)
         for index, token in enumerate(ordered):
             try:
                 data = await self._post(
                     path,
                     payload,
-                    base_url=CA_BASE_URL,
+                    base_url=self.ca_base_url,
                     header_overrides={"X-Tsp-User-Token": token, "X-VCS-User-Token": token},
                 )
             except DeepalAuthError:
@@ -1599,7 +1733,7 @@ class DeepalClient:
         The car shows a QR from Privacy -> Location permission. Scanning it in
         the official app is two signed posts and does not use the control
         PIN. ``_post`` rewrites ``/intl-app-gw/`` for regional accounts such
-        as AU. Ported from danperks/ha-deepal (MIT).
+        as AU. Ported from danperks/ha-deepal.
         """
         try:
             qr_code = extract_qr_code(qr_code_or_url)
@@ -1903,6 +2037,7 @@ class DeepalClient:
         on_condition: Callable[[dict[str, Any]], None],
         *,
         duration: float = MQTT_LIVE_SESSION_DURATION,
+        tlv: bool = False,
     ) -> None:
         """Keep one MQTT connection open and push every condition update.
 
@@ -1912,16 +2047,18 @@ class DeepalClient:
         called with a merged condition dict each time the car reports enough
         new data to be worth a push.
 
-        Literal ``MQTT`` vehicles (S05) only; this is not meant to be called
-        for an SDA-MQTT (E07) vehicle, which this integration has no evidence
-        supports it.
+        Literal ``MQTT`` vehicles (S05), and with ``tlv`` the S07: then it only
+        listens (no condition request is published) and ``on_condition`` gets
+        a partial overlay for the REST condition (see _tlv_condition_overlay)
+        rather than a full condition. Not meant for an SDA-MQTT (E07) vehicle,
+        which this integration has no evidence supports it.
         """
         if not self.user_id:
             raise DeepalApiError("MQTT telemetry requires user id; reauthenticate the integration")
         try:
             config = await self._mqtt_config(vehicle_id)
             token = await self._mqtt_token()
-            await self._mqtt_read_condition_stream(config, token, on_condition, duration)
+            await self._mqtt_read_condition_stream(config, token, on_condition, duration, tlv=tlv)
         except DeepalApiError:
             self._invalidate_mqtt_caches()
             raise
@@ -1999,7 +2136,7 @@ class DeepalClient:
 
         Turning it on sends the driver-zone setpoint plus the remote run
         timer; turning it off sends ``Cnr_AllAcOff`` with no parameters.
-        Ported from danperks/ha-deepal (MIT); "limited live use" there, not
+        Ported from danperks/ha-deepal; "limited live use" there, not
         verified on a car here.
         """
         if enabled:
@@ -2016,7 +2153,7 @@ class DeepalClient:
     async def mqtt_control_seat_heat(self, *, vehicle_id: str, driver: bool, level: int) -> str:
         """Set a front seat heater on an MQTT-backed vehicle. Level 0 is off.
 
-        Ported from danperks/ha-deepal (MIT); not verified on a car here.
+        Ported from danperks/ha-deepal; not verified on a car here.
         """
         return await self._mqtt_command(
             vehicle_id,
@@ -2028,7 +2165,7 @@ class DeepalClient:
     async def mqtt_control_seat_vent(self, *, vehicle_id: str, driver: bool, level: int) -> str:
         """Set front seat ventilation on an MQTT-backed vehicle. Level 0 is off.
 
-        Ported from danperks/ha-deepal (MIT); not verified on a car here.
+        Ported from danperks/ha-deepal; not verified on a car here.
         """
         return await self._mqtt_command(
             vehicle_id,
@@ -2040,7 +2177,7 @@ class DeepalClient:
     async def mqtt_control_steering_wheel_heat(self, *, vehicle_id: str, open_value: bool) -> str:
         """Turn steering-wheel heat on or off on an MQTT-backed vehicle.
 
-        Ported from danperks/ha-deepal (MIT); not verified on a car here.
+        Ported from danperks/ha-deepal; not verified on a car here.
         """
         return await self._mqtt_command(
             vehicle_id,
@@ -2507,6 +2644,8 @@ class DeepalClient:
         token: str,
         on_condition: Callable[[dict[str, Any]], None],
         duration: float,
+        *,
+        tlv: bool = False,
     ) -> None:
         """Connect/login/subscribe once (same flow as _mqtt_read_condition),
         then keep reading for ``duration`` seconds, pushing a merged condition
@@ -2541,7 +2680,14 @@ class DeepalClient:
                     device_did = self._mqtt_topic_did(topic)
 
         self.last_mqtt_topics = self._mqtt_topic_summary(info)
-        if not host or not login_pub_topic or not login_did or not properties_get_topic or not device_did:
+        # A TLV (S07) session only listens, so it needs no condition-request topic.
+        needs_request = not tlv
+        if (
+            not host
+            or not login_pub_topic
+            or not login_did
+            or (needs_request and (not properties_get_topic or not device_did))
+        ):
             raise DeepalApiError("MQTT config did not include required topics")
 
         async with self._mqtt_connection_lock:
@@ -2573,8 +2719,15 @@ class DeepalClient:
                 secret_key: str | None = None
                 accumulated: dict[str, Any] = {}
                 deadline = time.monotonic() + duration
+                last_ping = time.monotonic()
 
                 while time.monotonic() < deadline:
+                    if time.monotonic() - last_ping >= _MQTT_PING_INTERVAL_SECONDS:
+                        # Without this the broker drops the session after about
+                        # 90 s of client silence, long before the cycle ends.
+                        writer.write(_MQTT_PINGREQ)
+                        await writer.drain()
+                        last_ping = time.monotonic()
                     if self._mqtt_exclusive_requested.is_set():
                         # The periodic poll or a command needs the one
                         # connection the broker allows right now: end this
@@ -2610,6 +2763,20 @@ class DeepalClient:
                         await writer.drain()
 
                     self.last_mqtt_model_code = _mqtt_model_code(payload) or self.last_mqtt_model_code
+
+                    if tlv:
+                        # Plain JSON reports; the car pushes them on its own
+                        # (about every 30 s while awake), so nothing is requested.
+                        params = self._mqtt_condition_params_from_payload(payload, secret_key or "")
+                        params.pop("secretKey", None)  # the login reply, not telemetry
+                        if not params:
+                            secret_key = secret_key or self._mqtt_secret_from_payload(payload)
+                            continue
+                        accumulated.update(params)
+                        overlay = _tlv_condition_overlay(accumulated, self.drive_side)
+                        if overlay:
+                            on_condition(overlay)
+                        continue
 
                     if not secret_key:
                         secret_key = self._mqtt_secret_from_payload(payload)
@@ -2755,13 +2922,18 @@ class DeepalClient:
         params: dict[str, Any] = {}
         for field in ("rs", "sers"):
             encrypted = payload.get(field)
-            if not isinstance(encrypted, str) or not encrypted:
+            if isinstance(encrypted, list):
+                # Unencrypted envelope ("e": 0, "z": "unzip"), as sent to the
+                # S07 (TLV): the service items are already plain JSON.
+                items = encrypted
+            elif not isinstance(encrypted, str) or not encrypted:
                 continue
-            try:
-                items = _mqtt_aes_decrypt(encrypted, secret_key, req_id)
-            except (ValueError, json.JSONDecodeError, gzip.BadGzipFile) as err:
-                _LOGGER.debug("Failed to decrypt MQTT %s payload: %s", field, err)
-                continue
+            else:
+                try:
+                    items = _mqtt_aes_decrypt(encrypted, secret_key, req_id)
+                except (ValueError, json.JSONDecodeError, gzip.BadGzipFile) as err:
+                    _LOGGER.debug("Failed to decrypt MQTT %s payload: %s", field, err)
+                    continue
             for item in items:
                 if not isinstance(item, dict):
                     continue

@@ -102,6 +102,8 @@ All sit under the gateway prefix `/app-apigw/`. Login, PIN, digital-key, key-sha
 - `/app-apigw/user-info-api/api/v1/sda-app/user-default-car/set`
 - `/app-apigw/user-info-api/api/v1/sda-hu/user-address-info/get`
 
+The `vot-*` paths below belong to the app's MQTT module, shared with the S05 and S07. [mqtt-app-findings.md](mqtt-app-findings.md) has what was found when they were tried on a real S07.
+
 **vot-api-server**
 
 - `/app-apigw/vot-api-server/api/product/getProtocolTypeByCarId`
