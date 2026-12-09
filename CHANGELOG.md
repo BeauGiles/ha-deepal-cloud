@@ -2,7 +2,36 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
-## [Unreleased]
+## [0.4.7-beta3] - 2026-12-09
+
+Live MQTT updates for the S07, confirmed on an Australian car, plus a keepalive fix that stopped every live MQTT session (S05 included) from dropping after about 90 seconds. To try it on an S07, turn on **Keep a live MQTT connection** under the integration's Configure options. It's off by default, and nothing changes for S07 owners who leave it off.
+
+### Added
+
+- **Live MQTT updates for the S07 (opt-in).** The "Keep a live MQTT connection" option now also works on an S07 (`protocolType: TLV`), not just the S05. Confirmed on an Australian S07: the CA broker pushes a condition report about every 30 seconds while the car is awake, as plain JSON in the same envelope the S05 uses (not binary TLV, despite the name). Only the fields whose values were checked against the REST condition on that car are updated live: doors, front locks, lights, tyre pressures, range, odometer, power status and window positions. They're merged on top of the REST data, so SOC, charging, climate, seats and the boot still come from the normal poll, which keeps running underneath. Signals with different encodings over MQTT (boot `3`, seats `6`, steering-wheel heat, rear locks, charge status) are deliberately left out. The session only listens: it never sends a condition request, wake or command to the car. Prompted by the TLV probe in [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) v1.9.2-b2.
+- **"MQTT data" sensor for the S07.** With live MQTT on, every signal the S07 pushes that no entity reads yet (vehicle speed, pack voltage and current, cabin temperature and humidity, and any sentry-mode, power-save or warning-light signals your car sends) shows on this diagnostic sensor and in the diagnostics download, same as on the S05. The diagnostics download also says whether the car is a TLV car and which CA gateway it uses.
+- **New developer notes, [docs/mqtt-app-findings.md](docs/mqtt-app-findings.md).** What the S07 sends over MQTT and how it compares with REST, the 90 signals in the app's MQTT model that the AU S07 didn't send (sentry mode, power save, warning lights and more), and the endpoints tried.
+- **Live MQTT health in the diagnostics download.** A new `live_mqtt` section shows whether the option is on, how many sessions completed, how many pushes arrived and when, and the last error (for example `APIGW_-1_7_01_004` if the CA gateway rejects the token). On an S07 in another region, turning the option on and downloading diagnostics after a few minutes answers whether that region has a broker, without a separate probe.
+
+Which raw-signal sensor each car gets, as of this release:
+
+| Car | Protocol | Raw-signal sensor | When it's created |
+|---|---|---|---|
+| S05 | `MQTT` | MQTT data | Always: the S05 gets its condition over MQTT on every poll |
+| S07 | `TLV` | MQTT data | Only with **Keep a live MQTT connection** on, since the S07 otherwise polls over REST |
+| E07 | `SDA-MQTT` | SDA data | Always: its condition comes from the SDA endpoint. The live option doesn't apply yet |
+| Other cars | REST | None | Only the Raw condition data sensor (disabled by default) |
+
+### Fixed
+
+- **MQTT setup on APAC accounts now uses the Singapore CA gateway.** `getConnConf` and `getAuthTokenByUserId` always went to the European CA host, which rejects an Australian account's tokens with `APIGW_-1_7_01_004 invalided token`. APAC accounts now use `ca-m.iov.changanauto.sg`, from the app's ASEAN environment as documented by [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT). The other clusters are unchanged.
+- **The CA gateway now also tries the full login token.** After the cacToken and the access-token half, the full token as stored (`Bearer <access>|<cac>`) is tried too. It was the only one the AU account's CA gateway accepted. Whichever works is remembered, as before.
+- **Live MQTT sessions no longer drop after about 90 seconds.** The connection told the broker to expect a ping every 60 seconds but never sent one, so the broker closed it partway through every 4-minute cycle, which counted as an error and triggered a backoff. It now pings every 30 seconds. This affected the S05 too. Confirmed with a 150-second session on an S07.
+
+### Changed
+
+- **Licence notes corrected.** Credits for danperks/ha-deepal no longer say "(MIT)": that repository has never published a licence. NOTICE.md and the README now say the MIT licence in LICENSE covers this project's own work, and that code from danperks/ha-deepal, kobizz/ha-deepal and DylanTusler/ha-deepal stays its authors'.
+- **The README now explains this is version 2 of [BeauGiles/ha-deepal](https://github.com/BeauGiles/ha-deepal)**, the original read-only, token-based integration, rebuilt on danperks/ha-deepal for account login and remote control.
 
 ## [0.4.7-beta2] - 2026-12-01
 
@@ -111,9 +140,9 @@ More experimental, opt-in S05 features, a new service, a login quality-of-life f
 ### Added
 
 - **Lowest/Low tyre pressure sensor pair, built in.** A `Lowest tyre pressure` sensor and a `Low tyre pressure` binary sensor are now created for every vehicle that reports any tyre pressure (not just the S05-only per-wheel warning flags) - the same thing a `min_max` + `threshold` helper pair would otherwise need, by hand, per vehicle. The warning threshold defaults to 230 kPa and is configurable per vehicle under **Configure** (`Low tyre pressure warning threshold`).
-- **S05 vehicle location device tracker and QR location authorisation (experimental, opt-in).** The head unit only shares GPS location once its Privacy → Location permission QR is authorised - through the integration's Configure dialog, a repair that's raised while sharing is off, or the new `deepal.authorize_qr` service. Once authorised, a Location device tracker exposes the car's coordinates plus altitude, heading, satellite count, GPS time and whether sharing is on; a live latitude is still reported even when longitude happens to be exactly 0. **S05 only** (literal `MQTT`, not the E07's `SDA-MQTT`) - nothing maps an equivalent GPS field for the S07's REST condition or the E07's SDA condition, so the tracker stays unavailable on those. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (MIT). **Completely untested on a real S05** - there is still no S05 owner testing this fork.
-- **`deepal.set_charge_window` service.** Sets the charging schedule's start and end times in one call, keeping the current start/end switches as they are - the existing switch and Time entities always set both switches together, so there was no way to change just the times without also forcing the schedule on. Target the Charge Schedule switch entity. `control_charge_schedule` in `api.py` now accepts `start_enabled`/`end_enabled` independently of `enabled` to support this. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (MIT).
-- **"Start over" checkbox on the email and SMS code steps.** If a code expires or never arrives, you can now tick "Start over" on the code-entry step to go straight back and request a new one, instead of cancelling the whole config flow and starting from scratch. The code field is optional when ticked. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (MIT).
+- **S05 vehicle location device tracker and QR location authorisation (experimental, opt-in).** The head unit only shares GPS location once its Privacy → Location permission QR is authorised - through the integration's Configure dialog, a repair that's raised while sharing is off, or the new `deepal.authorize_qr` service. Once authorised, a Location device tracker exposes the car's coordinates plus altitude, heading, satellite count, GPS time and whether sharing is on; a live latitude is still reported even when longitude happens to be exactly 0. **S05 only** (literal `MQTT`, not the E07's `SDA-MQTT`) - nothing maps an equivalent GPS field for the S07's REST condition or the E07's SDA condition, so the tracker stays unavailable on those. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal). **Completely untested on a real S05** - there is still no S05 owner testing this fork.
+- **`deepal.set_charge_window` service.** Sets the charging schedule's start and end times in one call, keeping the current start/end switches as they are - the existing switch and Time entities always set both switches together, so there was no way to change just the times without also forcing the schedule on. Target the Charge Schedule switch entity. `control_charge_schedule` in `api.py` now accepts `start_enabled`/`end_enabled` independently of `enabled` to support this. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
+- **"Start over" checkbox on the email and SMS code steps.** If a code expires or never arrives, you can now tick "Start over" on the code-entry step to go straight back and request a new one, instead of cancelling the whole config flow and starting from scratch. The code field is optional when ticked. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
 
 ### Changed
 
@@ -135,7 +164,7 @@ More experimental, opt-in S05 features, a new service, a login quality-of-life f
 
 ### Added
 
-- **S05 remote cabin climate, seat heating/ventilation and steering-wheel heating (experimental, opt-in).** Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal) (MIT), who describe it as having had "limited live use" so far. The Cabin Climate entity, the four seat heating/ventilation Number entities and the Steering Wheel Heating switch, previously S07-only, now also appear for an S05 (literal `MQTT`, not the E07's `SDA-MQTT`) once remote commands are enabled - both the BEV and the PHEV, unlike the charge-schedule entities from 0.4.3-beta1. Each uses a different `Cnr_*` MQTT command per function (`Cnr_DrACTemp`/`Cnr_AllAcOff` for climate, `Cnr_DrSeatHeat`/`Cnr_PsgSeatHeat`/`Cnr_DrSeatVent`/`Cnr_PsgSeatVent` for seats, `Cnr_TxSteeringHeat` for the steering wheel) rather than the REST commands the S07 uses. **Completely untested on a real S05 here** - there is still no S05 owner testing this fork.
+- **S05 remote cabin climate, seat heating/ventilation and steering-wheel heating (experimental, opt-in).** Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal), who describe it as having had "limited live use" so far. The Cabin Climate entity, the four seat heating/ventilation Number entities and the Steering Wheel Heating switch, previously S07-only, now also appear for an S05 (literal `MQTT`, not the E07's `SDA-MQTT`) once remote commands are enabled - both the BEV and the PHEV, unlike the charge-schedule entities from 0.4.3-beta1. Each uses a different `Cnr_*` MQTT command per function (`Cnr_DrACTemp`/`Cnr_AllAcOff` for climate, `Cnr_DrSeatHeat`/`Cnr_PsgSeatHeat`/`Cnr_DrSeatVent`/`Cnr_PsgSeatVent` for seats, `Cnr_TxSteeringHeat` for the steering wheel) rather than the REST commands the S07 uses. **Completely untested on a real S05 here** - there is still no S05 owner testing this fork.
 
 ### Fixed
 
@@ -408,7 +437,7 @@ first: some changes break automations.**
   `ModuleNotFoundError: Platform deepal.image not found`. `const.py` has
   declared `Platform.IMAGE` since the rebase onto danperks/ha-deepal, but
   the actual `custom_components/deepal/image.py` implementing it was never
-  committed — it has never existed in this repo's history. Home Assistant
+  committed; it has never existed in this repo's history. Home Assistant
   hard-fails the entire config entry when any declared platform module is
   missing, so every new install (and, on some Home Assistant core versions,
   every reload of an existing one) broke immediately on setup. Reported by
@@ -417,8 +446,8 @@ first: some changes break automations.**
 - Added the missing `image.py`, rendering the vehicle photo Deepal already
   supplies via the `vehicle.imgUrl` field (the same field the existing
   `img_url` diagnostic sensor already uses). Works around the fact that
-  Deepal's CDN doesn't reliably send an `image/*` Content-Type header — which
-  Home Assistant's built-in `ImageEntity.image_url` fetch path requires — by
+  Deepal's CDN doesn't reliably send an `image/*` Content-Type header (which
+  Home Assistant's built-in `ImageEntity.image_url` fetch path requires) by
   fetching the bytes directly and sniffing the image format from its magic
   bytes instead.
 
@@ -508,14 +537,14 @@ same calls.
 
 - Entities periodically going "Unavailable" for a poll cycle or two (roughly
   hourly, in scattered short blips). Root cause: every API call went through a
-  single request path with no retry at all — a single transient network
+  single request path with no retry at all, so a single transient network
   hiccup (timeout, connection reset, brief cloud-gateway blip) would
   immediately fail the whole coordinator update and mark every entity
   unavailable until the next poll succeeded.
 - Added a retry mechanism to the shared request path (`api.py`'s `_post()`,
   which token refresh also routes through): up to 3 attempts per request, with
   a non-blocking 2-second wait between attempts. Only retries transient,
-  network-level failures (timeouts, connection resets) — HTTP-level errors
+  network-level failures (timeouts, connection resets). HTTP-level errors
   (401/403/4xx/5xx) are not retried, since those aren't transient and
   retrying them would only delay correct auth/error handling.
 - Adapted from the retry logic originally added to the pre-rebase version of
@@ -529,7 +558,7 @@ same calls.
 
 - This fix covers the standard S07 cloud request path. The separate S05 MQTT
   condition-fetch path doesn't go through the same request method and wasn't
-  covered by this change — if S05 users see similar "Unavailable" blips, that
+  covered by this change. If S05 users see similar "Unavailable" blips, that
   path would need the same treatment separately.
 
 ## [0.3.1] - 2026-08-21
@@ -551,7 +580,7 @@ same calls.
   distinguish between regional clusters the way this one does, so the
   assumption hasn't been independently verified per-country here. If login
   fails for one of these regions, it likely means that account is actually
-  homed on a different cluster — flag it with the failing country and, if
+  homed on a different cluster. Flag it with the failing country and, if
   possible, a packet capture of the login request/response.
 
 ## [0.3.0] - 2026-08-21
@@ -567,7 +596,7 @@ or fixed on top of it.
 
 ### Added
 
-- Vehicle image entity (`image.py`) showing the car's photo — the upstream fork
+- Vehicle image entity (`image.py`) showing the car's photo. The upstream fork
   only exposed the image URL as a diagnostic sensor string, with no picture
   rendered.
 - VIN reported as the device's serial number in Home Assistant.
@@ -580,21 +609,21 @@ or fixed on top of it.
   over from the original repo (door locks, individual doors, windows, AC/DC
   charge guns).
 - Enum mappings for "Power Status" (`Idle`/`Drive`) and "Charge Status"
-  (`Charge Complete`/`Not Charging`/`Charging`) — previously shown as raw
+  (`Charge Complete`/`Not Charging`/`Charging`), previously shown as raw
   numbers.
 
 ### Changed
 
 - Entity keys renamed to mirror the real Deepal API fields (verified against a
   live captured condition payload), while display names stay in plain English
-  — e.g. the boot sensor's key is `trunk` (matching `door.trunk`) but displays
-  as "Boot"; `total_mileage` displays as "Odometer".
+  (e.g. the boot sensor's key is `trunk`, matching `door.trunk`, but displays
+  as "Boot"; `total_mileage` displays as "Odometer").
 - Renamed entities to AU/UK terminology throughout: Odometer (was "Total
   Mileage"), Tyre (was "Tire"), Boot (was "Trunk"), Charging Cable (was
   "Charge Cable Connected").
 - Consistent Title Case applied to every entity name.
 - Every spatial entity (doors, windows, tyre pressures, seat heaters) now
-  consistently orders **Front/Rear, then Left/Right** — in both keys and
+  consistently orders **Front/Rear, then Left/Right**, in both keys and
   display names (e.g. "Front Left Door", `tire_front_left_pressure`).
 - Dropped redundant words that just repeated the entity's own state, e.g.
   "Boot Open" → "Boot", "High Beam On" → "High Beam", "Defrost On" → "Defrost
@@ -609,7 +638,7 @@ or fixed on top of it.
 - Charge-gun connection status (both the AC "Charging Cable" and DC gun) was
   checking the wrong threshold and reporting connected/disconnected
   incorrectly.
-- The "Charging" binary sensor was inverted — "Not Charging" was being
+- The "Charging" binary sensor was inverted: "Not Charging" was being
   reported as actively charging.
 - The "Charge Schedule Enabled" binary sensor disagreed with the actual
   schedule switch's own on/off logic (it used an OR of two fields where the
@@ -619,7 +648,7 @@ or fixed on top of it.
   `Unknown`. Fixed to read the correct field (`heatStatus`).
 - `strings.json` and `translations/en.json` were out of sync with each other
   and with the actual entity keys in code (missing entries, no `entity`
-  section in `en.json` at all) — a pre-existing gap in the upstream fork, not
+  section in `en.json` at all), a pre-existing gap in the upstream fork, not
   introduced here. Both files are now fully consistent with the code and with
   each other.
 
@@ -627,11 +656,11 @@ or fixed on top of it.
 
 - Setting a maximum AC/DC charge current (amps) isn't implemented. The app
   supports it, so the cloud API almost certainly does too, but it hasn't been
-  reverse-engineered yet — would need a fresh capture of that specific action.
+  reverse-engineered yet. It would need a fresh capture of that specific action.
 - The OTA sensor doesn't expose an explicit firmware version number, only
-  install state/progress — the API response hasn't been observed to include
+  install state/progress. The API response hasn't been observed to include
   one.
-- "Vehicle Status" (`vehicleStatus.status`) still shows a raw numeric value —
+- "Vehicle Status" (`vehicleStatus.status`) still shows a raw numeric value;
   no mapping exists to decode it yet.
 
 ### Upgrade notes
@@ -644,9 +673,9 @@ or fixed on top of it.
   the entity registry.
 - `unique_id` format is `{vehicle_id}_{key}` (no `deepal_` prefix).
 - The DC Charge Gun and Defrost sensors are `binary_sensor` entities (not
-  plain `sensor`, as in the pre-fork version of this integration) — this is
-  intentional, both are genuinely boolean concepts and both have corrected
+  plain `sensor`, as in the pre-fork version of this integration). This is
+  intentional: both are genuinely boolean concepts and both have corrected
   logic as of this release.
 - The old "Remote Temp Setting" sensor doesn't exist as a standalone entity
-  anymore — the target cabin temperature now lives as part of the interactive
+  anymore. The target cabin temperature now lives as part of the interactive
   Cabin Climate entity, since it can actually be controlled.

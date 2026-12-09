@@ -18,6 +18,7 @@ def make_client(*, access="Bearer ACCESS", cac="CAC", script=None):
     client = object.__new__(DeepalClient)
     client.tokens = types.SimpleNamespace(access_token=access)
     client.cac_token = cac
+    client.ca_base_url = "https://ca.example"
     client._ca_tsp_token = None
     client.calls = []
     results = list(script or [{"ok": True}])
@@ -54,12 +55,37 @@ class TestTokenFallback:
         call(client)
         assert client.calls == ["ACCESS"]  # the remembered token goes first, no second attempt
 
-    def test_both_rejected_raises_after_trying_each_once(self):
+    def test_all_rejected_raises_after_trying_each_once(self):
         client = make_client(script=[DeepalApiError(REJECTED)])
         with pytest.raises(DeepalApiError, match="APIGW_"):
             call(client)
-        assert client.calls == ["CAC", "ACCESS"]
+        assert client.calls == ["CAC", "ACCESS", "Bearer ACCESS"]
         assert client._ca_tsp_token is None
+
+    def test_the_full_login_token_is_the_last_resort_and_is_remembered(self):
+        # An AU (ASEAN) account's CA gateway only accepted the login token as stored.
+        client = make_client(
+            access="Bearer JWTA|JWTB",
+            script=[DeepalApiError(REJECTED), DeepalApiError(REJECTED), {"ok": True}],
+        )
+        assert call(client) == {"ok": True}
+        assert client.calls == ["CAC", "JWTA", "Bearer JWTA|JWTB"]
+        assert client._ca_tsp_token == "Bearer JWTA|JWTB"
+        client.calls.clear()
+        call(client)
+        assert client.calls == ["Bearer JWTA|JWTB"]
+
+    def test_requests_go_to_the_clusters_ca_host(self):
+        client = make_client()
+        seen = []
+
+        async def fake_post(path, payload=None, **kwargs):
+            seen.append(kwargs.get("base_url"))
+            return {"ok": True}
+
+        client._post = fake_post
+        call(client)
+        assert seen == ["https://ca.example"]
 
     def test_other_errors_are_not_retried(self):
         client = make_client(script=[DeepalApiError("Deepal HTTP error 500 for /x")])

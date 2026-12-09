@@ -31,7 +31,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         _async_register_set_charge_window()
     # Steering wheel heating: S07 always; S05 (literal MQTT, not the E07's
     # SDA-MQTT) once commands are enabled, via a different (MQTT) command -
-    # ported from danperks/ha-deepal (MIT), "limited live use" there, not
+    # ported from danperks/ha-deepal, "limited live use" there, not
     # verified here.
     if not coordinator.vehicle_uses_mqtt or (
         coordinator.mqtt_commands_supported and coordinator.client.commands_enabled

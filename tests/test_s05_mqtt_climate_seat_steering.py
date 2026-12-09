@@ -1,6 +1,6 @@
 """S05 MQTT climate, seat heat/vent and steering-wheel-heat commands.
 
-Ported from danperks/ha-deepal (MIT); "limited live use" there, not verified
+Ported from danperks/ha-deepal; "limited live use" there, not verified
 on a car here. These tests cover the gating (literal MQTT only, commands
 enabled) and that each entity calls the MQTT command for an S05 and the
 existing REST command for an S07, not that the command shape itself is

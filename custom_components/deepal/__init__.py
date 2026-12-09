@@ -36,6 +36,7 @@ from .const import (
     SERVICE_AUTHORIZE_QR,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
+    vehicle_uses_tlv,
 )
 from .coordinator import DeepalDataUpdateCoordinator
 
@@ -73,12 +74,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Live MQTT session: literal "MQTT" vehicles (S05) only, opt-in. The E07
+    # Live MQTT session, opt-in: literal "MQTT" vehicles (S05) and "TLV" ones
+    # (S07, which overlay the pushed fields onto their REST data). The E07
     # also satisfies vehicle_uses_mqtt (its protocolType is "SDA-MQTT"), so
     # vehicle_uses_sda is checked too, to keep this off it until it's known
     # to work there.
     vehicle = (coordinator.data or {}).get("vehicle") or {}
-    if data.get(CONF_ENABLE_LIVE_MQTT, False) and vehicle_uses_mqtt(vehicle) and not vehicle_uses_sda(vehicle):
+    if data.get(CONF_ENABLE_LIVE_MQTT, False) and (
+        (vehicle_uses_mqtt(vehicle) and not vehicle_uses_sda(vehicle)) or vehicle_uses_tlv(vehicle)
+    ):
         coordinator.start_live_mqtt_session()
         entry.async_on_unload(coordinator.stop_live_mqtt_session)
 
@@ -125,7 +129,7 @@ def _async_clear_legacy_token_invalid_issue(hass: HomeAssistant) -> None:
 def _async_register_authorize_qr_service(hass: HomeAssistant) -> None:
     """Register deepal.authorize_qr once, shared by every loaded entry.
 
-    Ported from danperks/ha-deepal (MIT).
+    Ported from danperks/ha-deepal.
     """
     if hass.services.has_service(DOMAIN, SERVICE_AUTHORIZE_QR):
         return

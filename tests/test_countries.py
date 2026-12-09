@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from custom_components.deepal.const import BASE_URL, DEFAULT_COUNTRY, REGIONS, region_for_country
+from custom_components.deepal.const import BASE_URL, CA_BASE_URL, DEFAULT_COUNTRY, REGIONS, region_for_country
 from custom_components.deepal.countries import (
     COUNTRIES,
     REGION_APAC,
@@ -42,7 +42,7 @@ def test_table_is_well_formed():
 def test_every_region_used_has_hosts():
     assert {c.region for c in COUNTRIES.values()} <= set(REGIONS)
     for region in REGIONS.values():
-        assert set(region) == {"base_url", "sda_base_url", "gateway"}
+        assert set(region) == {"base_url", "sda_base_url", "ca_base_url", "gateway"}
 
 
 def test_routing_follows_the_table():
@@ -51,6 +51,12 @@ def test_routing_follows_the_table():
     assert region_for_country("AU")["gateway"] == "/appgw"
     for code, country in COUNTRIES.items():
         assert region_for_country(code) == REGIONS[country.region]
+
+
+def test_apac_uses_the_singapore_ca_host_and_the_rest_keep_the_european_one():
+    # The European CA host rejects an AU account's tokens; the Singapore one accepts them.
+    assert region_for_country("AU")["ca_base_url"] == "https://ca-m.iov.changanauto.sg"
+    assert region_for_country("GB")["ca_base_url"] == CA_BASE_URL
 
 
 def test_unknown_or_missing_country_uses_the_default_cluster():

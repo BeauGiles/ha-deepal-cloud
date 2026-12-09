@@ -6,7 +6,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -24,6 +24,7 @@ from .api import (
     DeepalSessionInvalidated,
     _as_int,
     add_seat_roles,
+    merge_condition,
 )
 from .const import (
     COMMAND_INQUIRY_WAIT,
@@ -51,6 +52,7 @@ from .const import (
     vehicle_supports_mqtt_commands,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
+    vehicle_uses_tlv,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -100,14 +102,19 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_session_refresh: float | None = None
         self._wake_lock = asyncio.Lock()
         self._live_mqtt_task: asyncio.Task[None] | None = None
+        # S07 (TLV) only: the latest live MQTT overlay and when it arrived (ms),
+        # re-applied over a REST poll that is older than it.
+        self._live_overlay: dict[str, Any] | None = None
+        self._live_overlay_at_ms = 0
+        self._live_status: dict[str, Any] | None = None
 
     def start_live_mqtt_session(self) -> None:
         """Start the live MQTT session as a background task tied to this entry.
 
         Idempotent: does nothing if a session is already running. The caller
-        is responsible for only calling this for a literal "MQTT" vehicle
-        (see vehicle_uses_mqtt/vehicle_uses_sda) with the option enabled -
-        this does not re-check either.
+        is responsible for only calling this for a literal "MQTT" vehicle or a
+        "TLV" one (see vehicle_uses_mqtt/vehicle_uses_sda/vehicle_uses_tlv)
+        with the option enabled - this does not re-check either.
         """
         if self._live_mqtt_task is not None and not self._live_mqtt_task.done():
             return
@@ -115,9 +122,28 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass, self._async_live_mqtt_loop(), name=f"deepal_live_mqtt_{self.entry.entry_id}"
         )
 
+    @property
+    def live_mqtt_status(self) -> dict[str, Any]:
+        """Health of the live MQTT session, for the diagnostics download.
+
+        Counts completed sessions and pushes, and keeps the last error, so a
+        download shows whether a broker was reached and telemetry arrived.
+        """
+        if getattr(self, "_live_status", None) is None:
+            self._live_status = {
+                "sessions_completed": 0,
+                "pushes": 0,
+                "last_push_at": None,
+                "consecutive_failures": 0,
+                "last_error": None,
+                "last_error_at": None,
+            }
+        return self._live_status
+
     async def stop_live_mqtt_session(self) -> None:
         """Cancel the live MQTT session and wait for it to actually stop."""
         task, self._live_mqtt_task = self._live_mqtt_task, None
+        self._live_overlay = None
         if task is None:
             return
         task.cancel()
@@ -137,9 +163,11 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         failures = 0
         while True:
+            # Only passed when set, so the S05 call is exactly as before.
+            extra = {"tlv": True} if self._live_session_is_tlv else {}
             try:
                 await self.client.mqtt_live_condition_stream(
-                    self.vehicle_id, self._on_live_condition, duration=MQTT_LIVE_SESSION_DURATION
+                    self.vehicle_id, self._on_live_condition, duration=MQTT_LIVE_SESSION_DURATION, **extra
                 )
             except asyncio.CancelledError:
                 raise
@@ -147,10 +175,22 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 failures += 1
                 delay = min(MQTT_LIVE_ERROR_BACKOFF_MAX, MQTT_LIVE_ERROR_BACKOFF_BASE * 2 ** (failures - 1))
                 _LOGGER.debug("Deepal live MQTT session error (%s); retrying in %s s", err, delay)
+                status = self.live_mqtt_status
+                status["consecutive_failures"] = failures
+                status["last_error"] = f"{type(err).__name__}: {err}"
+                status["last_error_at"] = datetime.now(UTC).isoformat()
             else:
                 failures = 0
                 delay = MQTT_LIVE_RECONNECT_DELAY
+                status = self.live_mqtt_status
+                status["sessions_completed"] += 1
+                status["consecutive_failures"] = 0
             await asyncio.sleep(delay)
+
+    @property
+    def _live_session_is_tlv(self) -> bool:
+        """Return whether the live session is for an S07 (TLV) vehicle."""
+        return vehicle_uses_tlv((getattr(self, "data", None) or {}).get("vehicle") or {})
 
     def _on_live_condition(self, condition: dict[str, Any]) -> None:
         """Push a live MQTT update between polls, without disturbing the rest
@@ -162,7 +202,37 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         stale beyond the normal poll interval.
         """
         current = self.data or {}
+        status = self.live_mqtt_status
+        status["pushes"] += 1
+        status["last_push_at"] = datetime.now(UTC).isoformat()
+        if self._live_session_is_tlv:
+            # An S07 push is a partial overlay of verified fields: merge it
+            # into the REST condition rather than replacing it.
+            self._live_overlay = condition
+            self._live_overlay_at_ms = int(time.time() * 1000)
+            condition = self._apply_live_overlay(current.get("condition") or {})
         self.async_set_updated_data({**current, "condition": condition})
+
+    def _apply_live_overlay(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Merge the latest S07 live overlay into a REST condition, stamped with its time."""
+        if not self._live_overlay:
+            return condition
+        merged = merge_condition(condition, self._live_overlay)
+        stamp = self._live_overlay_at_ms
+        top = condition.get("lastUpdatedAt")
+        merged["lastUpdatedAt"] = str(stamp) if isinstance(top, str) else stamp
+        if isinstance(merged.get("vehicleStatus"), dict):
+            merged["vehicleStatus"] = {**merged["vehicleStatus"], "lastUpdatedAt": stamp}
+        return merged
+
+    def _overlay_is_newer(self, condition: dict[str, Any]) -> bool:
+        """Return whether the live overlay arrived after the REST condition's own timestamp."""
+        if not self._live_overlay:
+            return False
+        rest_at = _as_int(condition.get("lastUpdatedAt"))
+        if rest_at is None:
+            rest_at = _as_int((condition.get("vehicleStatus") or {}).get("lastUpdatedAt"))
+        return rest_at is None or self._live_overlay_at_ms > rest_at
 
     def _start_rate_limit_backoff(self, err: DeepalRateLimitError) -> float:
         """Stop calling the API for the gateway's Retry-After (bounded); return the delay."""
@@ -241,6 +311,10 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # sw_version, not worth failing the whole update over.
                 _LOGGER.debug("Deepal: failed to fetch firmware version: %s", err)
                 firmware_version = None
+        if vehicle_uses_tlv(vehicle or {}) and self._overlay_is_newer(condition):
+            # A REST poll older than the last live push would otherwise roll
+            # the pushed fields back until the next push.
+            condition = self._apply_live_overlay(condition)
         condition = add_seat_roles(condition, (vehicle or {}).get("driveSeatPosition"))
         return {
             "vehicles": vehicles,
@@ -255,7 +329,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Token refresh matches ``_async_update_data``: one refresh and config-entry
         update on ``DeepalAuthError``, then a single retry. Ported from
-        danperks/ha-deepal (MIT).
+        danperks/ha-deepal.
         """
         try:
             result = await self.client.authorize_qr_code(qr_code_or_url)

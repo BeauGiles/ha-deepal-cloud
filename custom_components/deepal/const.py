@@ -46,6 +46,16 @@ def vehicle_uses_sda(vehicle: dict[str, Any]) -> bool:
     return str(vehicle.get("protocolType") or "").upper() == "SDA-MQTT"
 
 
+def vehicle_uses_tlv(vehicle: dict[str, Any]) -> bool:
+    """Return whether the cloud declares this vehicle as "TLV" (the S07).
+
+    Its telemetry comes from the REST condition, but on the ASEAN cluster the
+    CA broker also pushes S05-style JSON reports (confirmed on an AU S07), which
+    the opt-in live MQTT session overlays onto the REST data.
+    """
+    return str(vehicle.get("protocolType") or "").upper() == "TLV"
+
+
 def vehicle_supports_mqtt_commands(vehicle: dict[str, Any]) -> bool:
     """Return whether MQTT remote commands are available for this vehicle.
 
@@ -162,21 +172,24 @@ DEFAULT_GATEWAY = "/intl-app-gw"
 # original BeauGiles/ha-deepal integration's APAC countries all share the same
 # Singapore cluster/gateway as AU, since that integration worked for them
 # against a single shared endpoint. This is UNTESTED for anything other than
-# AU — flag issues per-country if login fails.
+# AU. Flag issues per-country if login fails.
 # Hosts are the ASEAN ("release_ase") environment of the app. The SDA host is
 # taken from the app's environment table as documented by
 # Sunek0/ha-deepal-alternative (MIT); only the main host is confirmed for AU.
-# The CA host is deliberately not overridden: MQTT (S05) behaviour in APAC is
-# left exactly as it was.
+# The CA (MQTT bootstrap) host is the ASEAN one from the same table. Confirmed
+# on an AU S07 (2026-12): the European CA host rejects an AU account's tokens
+# with APIGW_-1_7_01_004, the Singapore one accepts them.
 _APAC_REGION = {
     "base_url": "https://m.iov.changanauto.sg",
     "sda_base_url": "https://prod-m.sda.changanauto.sg",
+    "ca_base_url": "https://ca-m.iov.changanauto.sg",
     "gateway": "/appgw",
 }
 
 _EUROPE_REGION = {
     "base_url": BASE_URL,
     "sda_base_url": SDA_BASE_URL,
+    "ca_base_url": CA_BASE_URL,
     "gateway": DEFAULT_GATEWAY,
 }
 
@@ -198,24 +211,28 @@ _EUROPE_REGION = {
 _LATAM_REGION = {
     "base_url": "https://m.mx.changanauto.link",
     "sda_base_url": "https://sda-m.mx.changanauto.link",
+    "ca_base_url": CA_BASE_URL,
     "gateway": DEFAULT_GATEWAY,
 }
 
 _MIDEAST_REGION = {
     "base_url": "https://m.ae.changanauto.link",
     "sda_base_url": "https://sda-m.ae.changanauto.link",
+    "ca_base_url": CA_BASE_URL,
     "gateway": DEFAULT_GATEWAY,
 }
 
 _SAUDI_REGION = {
     "base_url": "https://m.sa.changanauto.link",
     "sda_base_url": "https://sda-m.sa.changanauto.link",
+    "ca_base_url": CA_BASE_URL,
     "gateway": DEFAULT_GATEWAY,
 }
 
 _CIS_REGION = {
     "base_url": "https://m.iov.changanauto.ru",
     "sda_base_url": "https://sda-m.iov.changanauto.ru",
+    "ca_base_url": CA_BASE_URL,
     "gateway": DEFAULT_GATEWAY,
 }
 

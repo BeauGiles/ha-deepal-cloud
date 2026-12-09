@@ -18,8 +18,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .api import mqtt_unmapped_attributes, sda_unmapped_attributes
-from .const import vehicle_uses_mqtt, vehicle_uses_sda
+from .api import mqtt_unmapped_attributes, sda_unmapped_attributes, tlv_unmapped_attributes
+from .const import CONF_ENABLE_LIVE_MQTT, vehicle_uses_mqtt, vehicle_uses_sda, vehicle_uses_tlv
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 from .gating import async_add_supported
@@ -479,6 +479,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         async_add_entities([DeepalSdaDataSensor(coordinator)])
     elif vehicle_uses_mqtt(vehicle):
         async_add_entities([DeepalMqttDataSensor(coordinator)])
+    elif vehicle_uses_tlv(vehicle) and (entry.data | entry.options).get(CONF_ENABLE_LIVE_MQTT, False):
+        # S07: only the opt-in live session produces raw MQTT signals.
+        async_add_entities([DeepalMqttDataSensor(coordinator, tlv=True)])
     await async_add_supported(
         hass,
         entry,
@@ -641,7 +644,7 @@ class DeepalSdaDataSensor(DeepalEntity, SensorEntity):
 
 
 class DeepalMqttDataSensor(DeepalEntity, SensorEntity):
-    """S05 signals no entity reads yet, one flat attribute per signal.
+    """S05 (or S07 live MQTT) signals no entity reads yet, one flat attribute per signal.
 
     Same idea as ``DeepalSdaDataSensor`` for the E07, for the S05's MQTT
     signals instead. The state is how many such signals the car reported. The
@@ -656,13 +659,16 @@ class DeepalMqttDataSensor(DeepalEntity, SensorEntity):
     _attr_name = "MQTT data"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _unrecorded_attributes = frozenset({MATCH_ALL})
+    _tlv = False
 
-    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator, *, tlv: bool = False) -> None:
         super().__init__(coordinator, "mqtt_data")
+        self._tlv = tlv
 
     @property
     def _signals(self) -> dict[str, Any]:
-        return mqtt_unmapped_attributes(self.condition.get("rawMqtt"))
+        raw = self.condition.get("rawMqtt")
+        return tlv_unmapped_attributes(raw) if self._tlv else mqtt_unmapped_attributes(raw)
 
     @property
     def native_value(self) -> int | None:

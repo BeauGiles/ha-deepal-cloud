@@ -262,7 +262,7 @@ correctly either way:
 - **Quiet refreshes:** `silent` is iOS only ("an update arrives without a
   sound... has no effect when starting the activity"). Android's equivalent
   is `alert_once` ("plays sound or vibration only once"), not `silent`
-  itself — setting only `silent: true` has no effect on Android, so the
+  itself. Setting only `silent: true` has no effect on Android, so the
   5-minute refreshes could alert every time instead of staying quiet. The
   automation sets both keys together wherever it previously set `silent`
   alone.
@@ -270,7 +270,7 @@ correctly either way:
 > [!IMPORTANT]
 > If you copy pieces of this automation instead of using it whole, keep
 > `silent`/`alert_once` and `notification_icon_color`/`progress_bar_color`/`color`
-> paired together — setting only the iOS-side key of either pair silently
+> paired together. Setting only the iOS-side key of either pair silently
 > does nothing on Android.
 
 Reference: the Companion app's own [Live Activities and Live

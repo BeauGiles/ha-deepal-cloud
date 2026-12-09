@@ -1,6 +1,6 @@
 """GPS device tracker for a Deepal vehicle.
 
-Ported from danperks/ha-deepal (MIT). S05 (literal MQTT) only: ``locationGeo``
+Ported from danperks/ha-deepal. S05 (literal MQTT) only: ``locationGeo``
 is mapped from MQTT telemetry in ``api.py``'s ``_mqtt_condition_from_params``.
 The entity itself is gated to S05 in ``async_setup_entry`` below - a real S07's
 raw REST condition response turns out to carry its own top-level

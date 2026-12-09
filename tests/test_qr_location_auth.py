@@ -1,6 +1,6 @@
 """QR location-permission authorisation and the GPS device tracker.
 
-Ported from danperks/ha-deepal (MIT). The tracker is only ever populated for
+Ported from danperks/ha-deepal. The tracker is only ever populated for
 an S05 (literal MQTT): locationGeo is mapped from MQTT telemetry in api.py's
 _mqtt_condition_from_params, and nothing maps it for the S07 REST condition
 or the E07 SDA condition.
