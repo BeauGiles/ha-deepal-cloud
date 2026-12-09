@@ -1,14 +1,24 @@
-# What the official app and a real S07 show about live MQTT (S05 and S07)
+# MQTT on Deepal cars (S07, S05, E07)
 
-This page covers the MQTT side of the official Deepal app (iOS, overseas build 1.12.0) and what an Australian S07 actually sent. It is the MQTT companion to [sda-app-findings.md](sda-app-findings.md), which covers the E07 (SDA). Reuse it freely.
+This page collects what is known about how Deepal cars use MQTT: what the official app (iOS, overseas build 1.12.0) shows, what an Australian S07 actually sent, and what the integration does for the S05 and E07. Reuse it freely.
+
+## At a glance
+
+| Car | `protocolType` | How the integration gets the condition | MQTT payload | Remote commands | Source of what's known |
+|---|---|---|---|---|---|
+| S07 | `TLV` | REST poll, plus opt-in live MQTT pushes | Plain JSON (`e=0`) | REST | Tested first-hand on an AU S07 |
+| S05 | `MQTT` | MQTT request on every poll, plus opt-in live session | AES-encrypted, gzipped JSON (`e=1`) | MQTT (opt-in) | Upstream captures and code (danperks, Sunek0); not verified on an S05 here |
+| E07 | `SDA-MQTT` | SDA REST endpoint | Not read by the integration | None yet | App strings only, see [sda-app-findings.md](sda-app-findings.md) |
 
 ## Read this first
 
 - **Names come from the app's string table.** Values, units and enums are unknown unless this page says they were seen on a car.
 - **The S07 findings are from one car:** an Australian S07 (model code `C673-ASE`, protocol `TLV`) on the APAC cluster, read-only, December 2026. Other S07s, regions or software versions may differ.
-- **Nothing here sends anything to a car.** The integration only subscribes and listens.
+- **On the S07, nothing is sent to the car.** The integration only subscribes and listens. The S05 is different: see [The S05](#the-s05).
 
-## How it works
+## How it works (S07 and S05)
+
+The broker set-up is the same for both. Only the S07 rows marked APAC were checked first-hand.
 
 | Step | Detail |
 |---|---|
@@ -63,8 +73,54 @@ The app has an `isTLV` flag next to an `#httpRemoteControl` path: TLV cars appea
 | `/app-apigw/…` versions of both | HTTP 404 on the CA host |
 | `/app-apigw/vot-api-server/strategy/list` | Not tried |
 
+## The S05
+
+Everything in this section comes from the upstream projects this integration builds on ([danperks/ha-deepal](https://github.com/danperks/ha-deepal), whose S05 telemetry was used by owners in Portugal and Israel) and from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT), which captured S05 traffic live. **No S05 owner has shared a diagnostics download with this integration yet**, so none of it has been checked here.
+
+### How the S05 differs from the S07
+
+| | S05 | S07 |
+|---|---|---|
+| Getting the condition | The integration asks for it: a `properties/get/req` with `service_code: car_condition` and `fetchPropertyType: 0`, then reads the reply | Pushed by the car every 30 s while awake; the integration never asks |
+| Payload | `e=1`, `z=gzip`. `sers` is AES-CBC encrypted with the `secretKey` from the `loginout` reply; the IV is the MD5 of the message's request id `r`. Inside is gzipped, base64 JSON | `e=0`, `z=unzip`, plain JSON |
+| Service codes | `car_condition`; the integration also reads `BDC_Service`, `BMS_Service`, `OBC_Service` and `THU_Service` blocks if they appear | `car_condition` only |
+| Remote commands | Over MQTT on the `commands` topics, encrypted the same way. Off until enabled with the control PIN | REST |
+| When MQTT fails | Falls back to the REST condition, then retries MQTT after 5, 15 and then every 30 minutes | The REST poll is the normal path anyway |
+| Model code (`b.mc`) | Ends `BEV` or `HEV`, which tells the EV from the PHEV | `SC6471EAHBEV` on the AU car |
+
+### Signals the integration reads on the S05
+
+Mostly the same names the S07 sends: doors (`driverDoor` …), locks, `…WindowDegree`, lamps, `…TyrePressure` and `…PressureWarning`, `remainedPowerMile`, `soc`/`socDsp`, `powerStatusFeedBack`, seat heat and vent, `innerHumidity`, `airStatus` and `airConditioningSetTemperature`. S05-specific ones include:
+
+- `ChrgSts`: charging state, 0 not charging, 1 AC plugged in, 2 DC plugged in, 3 AC charging, 4 DC charging, 5 charge stopped (observed by Sunek0 by moving the gun through each state). Any other value is treated as unknown.
+- `BattACChrgInCurr` / `BattDCChrgInCurr`: charge current. The S05 has reported nonsense values here when parked (2538 A after a DC session), so these are range-checked.
+- `remainedOilMile`, `remainingFuel`, `fuelLeftover`: PHEV fuel range and level.
+- Location (`lat`, `lng`, `locationGeo`): used for the S05-only device tracker, after location permission is authorised.
+
+Placeholder values the S05 uses for "no reading" (a state of charge outside 0 to 100, an 8191-minute charge estimate, a -400 A wake current) are shown as unknown.
+
+### S05 MQTT commands
+
+| Service | Command | Used for | Status |
+|---|---|---|---|
+| `TxWakeup` | `Cnr_ReWakeup` | Waking the car | Live-verified by Sunek0 |
+| `Door_Lock` | `Cnr_RR_ObjDrv` | Lock / unlock | From kobizz/ha-deepal; not verified here |
+| `CarWin` | `Cnr_WinAllCtrl` | All windows | From kobizz/ha-deepal; not verified here |
+| `TailGateDrv` | `Cnr_TailGateDrv_ReqSt` | Boot | From kobizz/ha-deepal; not verified here |
+| `AC` | `Cnr_DrACTemp`, `Cnr_AllAcOff` | Climate | "Limited live use" upstream; not verified here |
+| `Seat` | `Cnr_DrSeatHeat`, `Cnr_PsgSeatHeat`, `Cnr_DrSeatVent`, `Cnr_PsgSeatVent` | Seat heat and vent | Not verified here |
+| `TxSteering` | `Cnr_TxSteeringHeat` | Steering-wheel heat | Not verified here |
+
+## The E07
+
+The E07 reports `protocolType: SDA-MQTT`, but the integration doesn't use MQTT for it. Its condition comes from the SDA REST endpoint `car-ctrl/getCarConditionByCarId`, it has no remote controls yet, and the live MQTT option does nothing on it.
+
+What is known about its MQTT side comes from app strings and Sunek0's SDA probe, and is in [sda-app-findings.md](sda-app-findings.md): broker settings from `car-ctrl/get-mqtt-server-config`, a different message header (`requestID`, `productKey`, `serviceKey`, `methodType`, `encryptFlag`, `timestamp`), 105 `Cnr_*` command names and 35 `Et_*` event names. Nobody has captured an E07 MQTT session yet, so the frame and encryption are unknown.
+
 ## How to help
 
 - Turn on **Keep a live MQTT connection** in the integration options and look at the **MQTT data** sensor. Its attributes are the signals your car sends that no entity reads yet. Sentry mode, power save and warning-light values are the most useful to report.
 - Download diagnostics (Settings → Devices & services → Deepal → ⋮ → Download diagnostics). The `live_mqtt` section says whether the session reached a broker, how many pushes arrived and the last error, and `raw_mqtt` has the latest signals. Credentials, VIN, ids and location are redacted, but check it before sharing.
+- **S05 owners:** a diagnostics download would confirm or correct the whole S05 section above. It includes `raw_mqtt` (redacted) and the `live_mqtt` section.
+- **E07 owners:** a diagnostics download fills in the `endpoint_probes` and the SDA data sensor; see [issue #5](https://github.com/BeauGiles/ha-deepal-cloud/issues/5).
 - Please open an issue with what you find, including your model and region.
