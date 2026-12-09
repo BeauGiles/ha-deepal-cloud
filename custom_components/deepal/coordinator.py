@@ -225,6 +225,20 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             merged["vehicleStatus"] = {**merged["vehicleStatus"], "lastUpdatedAt": stamp}
         return merged
 
+    def _merge_live_into_rest(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Combine a fresh S07 REST condition with the latest live push."""
+        if self._overlay_is_newer(condition):
+            # A REST poll older than the last live push would otherwise roll
+            # the pushed fields back until the next push.
+            return self._apply_live_overlay(condition)
+        raw = (self._live_overlay or {}).get("rawMqtt")
+        if isinstance(raw, dict):
+            # A newer REST poll wins for the mapped fields, but REST never has
+            # the raw MQTT signals: keep the latest ones so the MQTT data
+            # sensor doesn't drop to unknown until the next push.
+            return {**condition, "rawMqtt": raw}
+        return condition
+
     def _overlay_is_newer(self, condition: dict[str, Any]) -> bool:
         """Return whether the live overlay arrived after the REST condition's own timestamp."""
         if not self._live_overlay:
@@ -311,10 +325,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # sw_version, not worth failing the whole update over.
                 _LOGGER.debug("Deepal: failed to fetch firmware version: %s", err)
                 firmware_version = None
-        if vehicle_uses_tlv(vehicle or {}) and self._overlay_is_newer(condition):
-            # A REST poll older than the last live push would otherwise roll
-            # the pushed fields back until the next push.
-            condition = self._apply_live_overlay(condition)
+        if vehicle_uses_tlv(vehicle or {}):
+            condition = self._merge_live_into_rest(condition)
         condition = add_seat_roles(condition, (vehicle or {}).get("driveSeatPosition"))
         return {
             "vehicles": vehicles,

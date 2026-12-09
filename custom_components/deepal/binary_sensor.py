@@ -120,6 +120,27 @@ BINARY_SENSOR_NAMES = {
 }
 
 
+# The car reports 3 for a lamp it has no valid reading for: the AU S07 sends it
+# for every lamp while parked, in REST and MQTT alike. It is not "on".
+_LAMP_NO_READING = 3
+
+
+_LAMP_KEYS = {
+    "high_beam": "highBeam",
+    "low_beam": "lowBeam",
+    "position_lamp": "positionLamp",
+    "left_turn": "leftTurn",
+    "right_turn": "rightTurn",
+}
+
+
+def _lamp_on(data: dict[str, Any], key: str) -> bool | None:
+    value = _path_value(data, ("lamp", key))
+    if value is None or value == _LAMP_NO_READING:
+        return None
+    return value != 0
+
+
 BINARY_SENSORS: tuple[DeepalBinarySensorDescription, ...] = (
     DeepalBinarySensorDescription(
         key="any_door_open",
@@ -248,35 +269,35 @@ BINARY_SENSORS: tuple[DeepalBinarySensorDescription, ...] = (
         translation_key="high_beam",
         device_class=BinarySensorDeviceClass.LIGHT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: _path_value(data, ("lamp", "highBeam")) != 0 if _path_value(data, ("lamp", "highBeam")) is not None else None,
+        value_fn=lambda data: _lamp_on(data, "highBeam"),
     ),
     DeepalBinarySensorDescription(
         key="low_beam",
         translation_key="low_beam",
         device_class=BinarySensorDeviceClass.LIGHT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: _path_value(data, ("lamp", "lowBeam")) != 0 if _path_value(data, ("lamp", "lowBeam")) is not None else None,
+        value_fn=lambda data: _lamp_on(data, "lowBeam"),
     ),
     DeepalBinarySensorDescription(
         key="position_lamp",
         translation_key="position_lamp",
         device_class=BinarySensorDeviceClass.LIGHT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: _path_value(data, ("lamp", "positionLamp")) != 0 if _path_value(data, ("lamp", "positionLamp")) is not None else None,
+        value_fn=lambda data: _lamp_on(data, "positionLamp"),
     ),
     DeepalBinarySensorDescription(
         key="left_turn",
         translation_key="left_turn",
         device_class=BinarySensorDeviceClass.LIGHT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: _path_value(data, ("lamp", "leftTurn")) != 0 if _path_value(data, ("lamp", "leftTurn")) is not None else None,
+        value_fn=lambda data: _lamp_on(data, "leftTurn"),
     ),
     DeepalBinarySensorDescription(
         key="right_turn",
         translation_key="right_turn",
         device_class=BinarySensorDeviceClass.LIGHT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda data: _path_value(data, ("lamp", "rightTurn")) != 0 if _path_value(data, ("lamp", "rightTurn")) is not None else None,
+        value_fn=lambda data: _lamp_on(data, "rightTurn"),
     ),
     DeepalBinarySensorDescription(
         key="driver_seat_heater_on",
@@ -347,6 +368,10 @@ BINARY_SENSORS: tuple[DeepalBinarySensorDescription, ...] = (
 
 def _binary_supported(description: DeepalBinarySensorDescription):
     """Return a predicate telling whether the vehicle reports this sensor's data."""
+    lamp_key = _LAMP_KEYS.get(description.key)
+    if lamp_key is not None:
+        # A lamp reporting 3 ("no reading") is still a lamp this car has.
+        return lambda data: _path_value(data.get("condition") or {}, ("lamp", lamp_key)) is not None
     return lambda data: description.value_fn(data.get("condition") or {}) is not None
 
 

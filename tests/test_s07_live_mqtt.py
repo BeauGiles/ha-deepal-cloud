@@ -338,3 +338,46 @@ class TestLiveStatus:
         assert status["consecutive_failures"] == 0
         assert "APIGW_-1_7_01_004" in status["last_error"]
         assert status["last_error_at"]
+
+
+class TestBeta4Fixes:
+    def test_a_newer_rest_poll_keeps_the_raw_mqtt_signals(self):
+        coordinator, _ = make_coordinator()
+        coordinator._live_overlay = {"door": {"driverLock": 1}, "rawMqtt": {"vehicleSpeed": 0}}
+        coordinator._live_overlay_at_ms = 1
+        rest = {"lastUpdatedAt": "9999999999999", "door": {"driverLock": 0}}
+        assert not coordinator._overlay_is_newer(rest)
+        kept = coordinator._merge_live_into_rest(rest)
+        assert kept["door"] == {"driverLock": 0}
+        assert kept["rawMqtt"] == {"vehicleSpeed": 0}
+        # No push yet: the REST condition is returned untouched.
+        coordinator._live_overlay = None
+        assert coordinator._merge_live_into_rest(rest) is rest
+
+    def test_altitude_heading_and_gps_time_are_redacted(self):
+        from custom_components.deepal.api import tlv_unmapped_attributes
+
+        attrs = tlv_unmapped_attributes({"alti": 68.9, "heading": 0, "gpsTime": "2026-12-09 12:13:19", "satNum": 10})
+        assert attrs["alti"] == "[redacted]"
+        assert attrs["heading"] == "[redacted]"
+        assert attrs["gpsTime"] == "[redacted]"
+        assert attrs["satNum"] == 10
+
+    def test_lamp_value_3_is_unknown_but_the_entity_is_still_created(self):
+        from custom_components.deepal import binary_sensor as bs
+
+        high = next(d for d in bs.BINARY_SENSORS if d.key == "high_beam")
+        assert high.value_fn({"lamp": {"highBeam": 3}}) is None
+        assert high.value_fn({"lamp": {"highBeam": 0}}) is False
+        assert high.value_fn({"lamp": {"highBeam": 1}}) is True
+        assert bs._binary_supported(high)({"condition": {"lamp": {"highBeam": 3}}})
+        assert not bs._binary_supported(high)({"condition": {"lamp": {}}})
+
+    def test_noisy_diagnostic_sensors_stay_out_of_history(self):
+        from homeassistant.const import MATCH_ALL
+
+        from custom_components.deepal import sensor as s
+
+        stamp = next(d for d in s.SENSORS if d.key == "last_updated_at")
+        assert stamp.entity_registry_enabled_default is False
+        assert s.DeepalRawConditionSensor._unrecorded_attributes == frozenset({MATCH_ALL})

@@ -176,6 +176,9 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         path=("lastUpdatedAt",),
         timestamp_ms=True,
+        # Changes on every poll and live push, so it mostly adds history and
+        # logbook noise. Off for new installs; enable it if you want it.
+        entity_registry_enabled_default=False,
     ),
     DeepalSensorDescription(
         key="inside_temp",
@@ -597,6 +600,9 @@ class DeepalRawConditionSensor(DeepalEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_entity_registry_enabled_default = False
+    # The whole condition, location included, changes on every poll and push:
+    # keep it out of the recorder (it still shows live).
+    _unrecorded_attributes = frozenset({MATCH_ALL})
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
         super().__init__(coordinator, "raw_condition")

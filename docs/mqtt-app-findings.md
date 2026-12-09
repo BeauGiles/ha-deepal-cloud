@@ -48,6 +48,8 @@ The broker set-up is the same for both. Only the S07 rows marked APAC were check
 
 The integration maps only the first column: `driverDoor`, `passengerDoor`, `leftRearDoor`, `rightRearDoor`, `driverDoorLock`, `passengerDoorLock`, the four `…WindowDegree` signals, `highBeam`, `lowBeam`, `positionLamp`, `turnLndicatorLeft`, `turnLndicatorRight`, the four `…TyrePressure` signals, `remainedPowerMile`, `totalOdometer` and `powerStatusFeedBack`. Every other signal shows on the **MQTT data** diagnostic sensor and in the diagnostics download.
 
+**The value 3 means "no reading".** Parked and locked, the AU S07 sends `3` for every lamp (high/low beam, both turn signals, both fog lamps), the boot and the rear door locks, over REST and MQTT alike. The lamps "matched REST" only because both said 3. The integration shows a lamp reporting 3 as unknown rather than on (since 0.4.7-beta4). The boot and rear locks are left to REST anyway.
+
 ## Signals the app knows but the S07 did not send
 
 These are in the app's MQTT signal model. Some may only appear on other models, other software or when the feature is in use (for example sentry mode while it is on). If your car sends any of them, they show up on the **MQTT data** sensor automatically.

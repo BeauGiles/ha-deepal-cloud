@@ -2,6 +2,21 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.4.7-beta4] - 2026-12-09
+
+Fixes found running beta3 on a real S07 in Home Assistant, plus less history noise from two diagnostic sensors.
+
+### Fixed
+
+- **High beam, low beam, position lamp and turn signals no longer show "Light detected" when the car has no reading.** The car reports `3` for a lamp it has no valid reading for (the AU S07 sends it for every lamp while parked, over REST and MQTT alike), and any non-zero value used to count as on. A `3` now shows as unknown. The entities are still created for a car that only ever reports `3`.
+- **The S07's MQTT data sensor no longer drops to Unknown between pushes.** When a REST poll was newer than the last live push, the raw MQTT signals were dropped along with the pushed fields until the next push about 30 seconds later. The newer REST values still win for the mapped fields, but the latest raw signals are now kept.
+- **Altitude, heading and GPS time are now redacted** on the MQTT data and SDA data sensors and in the diagnostics download, like latitude and longitude already were. Affects the S05 too.
+
+### Changed
+
+- **"Raw condition data" no longer writes its attributes to the recorder.** They hold the whole condition, location included, and change on every poll and push. They still show live on the entity; only the history database stops keeping them. The sensor is still disabled by default.
+- **"Vehicle data timestamp" is now disabled by default for new installs**, since it changes on every poll and push. Existing installs keep it as it is; to stop its history and logbook entries, open it, go to Settings and turn off Enabled.
+
 ## [0.4.7-beta3] - 2026-12-09
 
 Live MQTT updates for the S07, confirmed on an Australian car, plus a keepalive fix that stopped every live MQTT session (S05 included) from dropping after about 90 seconds. To try it on an S07, turn on **Keep a live MQTT connection** under the integration's Configure options. It's off by default, and nothing changes for S07 owners who leave it off.
