@@ -287,6 +287,7 @@ def test_s07_probes_not_run_for_e07(monkeypatch):
         "my_device_list",
         "car_auth_list",
         "pin_status",
+        "condition_latest",
     }
 
 
@@ -309,6 +310,45 @@ def test_e07_probes_report_function_list_but_only_shape_of_sensitive_ones(monkey
     text = json.dumps(report, default=str)
     for secret in ("BROKERPASSWORD123", "broker.example.com", SECRETS["vin"]):
         assert secret not in text
+
+
+def test_e07_probes_send_the_car_id_under_both_names():
+    from custom_components.deepal.api import SDA_SHAPE_ONLY_PROBES, DeepalClient
+
+    client = object.__new__(DeepalClient)
+    client.sda_base_url = "https://sda.example"
+    client._headers = dict
+    sent = {}
+
+    async def fake_post(path, **kwargs):
+        sent.update(kwargs)
+        return {}
+
+    client._post = fake_post
+    asyncio.run(client.probe_sda("v1", "/app-apigw/x"))
+
+    assert sent["query"] == {"car_id": "v1", "carId": "v1"}  # the app's own screens use car_id
+    assert sent["method"] == "GET"
+    assert "condition_latest" in SDA_SHAPE_ONLY_PROBES  # it may hold the position
+
+
+@pytest.mark.parametrize(
+    "probe", ["probe_condition_v2", "probe_charge_plans", "probe_car_detail", "probe_car_vehicle_model", "probe_car_setting"]
+)
+def test_failing_rest_probes_also_send_car_id(probe):
+    from custom_components.deepal.api import DeepalClient
+
+    client = object.__new__(DeepalClient)
+    sent = []
+
+    async def fake_post(path, payload=None, **kwargs):
+        sent.append(payload)
+        return {}
+
+    client._post = fake_post
+    asyncio.run(getattr(client, probe)("v1"))
+
+    assert sent[0]["vehicleId"] == "v1" and sent[0]["carId"] == "v1"
 
 
 def test_shape_of_hides_values():

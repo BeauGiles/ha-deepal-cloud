@@ -184,7 +184,7 @@ class TestClimateMqttRouting:
     def test_async_send_routes_to_rest_command_for_an_s07(self):
         coordinator = _FakeCoordinator(mqtt=False)
         entity = self._entity(coordinator)
-        entity.async_execute_command = lambda send_command: send_command()
+        entity.async_execute_command = lambda send_command, **kwargs: send_command()
         asyncio.run(entity._async_send(enabled=True, target_temperature=22.0))
         assert coordinator.client.calls[0][0] == "rest_ac"
 

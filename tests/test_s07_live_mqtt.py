@@ -69,7 +69,12 @@ REST_CONDITION = {
 class TestOverlayMapping:
     def test_maps_only_the_verified_fields(self):
         overlay = _tlv_condition_overlay(S07_PARAMS, "LHD")
-        assert overlay["vehicleStatus"] == {"drvMileage": 351, "totalMileage": 18333.3, "powerStatus": 0}
+        assert overlay["vehicleStatus"] == {
+            "drvMileage": 351,
+            "totalMileage": 18333.3,
+            "powerStatus": 0,
+            "steeringWheelHeater": 0,  # live 1 is off (beta19)
+        }
         assert overlay["door"] == {"doors": [0, 1, 0, 0], "driverLock": 0, "passengerLock": 0}
         assert overlay["window"] == {"openDegree": [0, 20, 0, 0]}
         assert overlay["lamp"] == {"highBeam": 3, "lowBeam": 3, "leftTurn": 3, "rightTurn": 3}
@@ -86,7 +91,6 @@ class TestOverlayMapping:
         overlay = _tlv_condition_overlay(S07_PARAMS, "LHD")
         assert "trunk" not in overlay["door"]
         assert "seat" not in overlay
-        assert "steeringWheelHeater" not in overlay["vehicleStatus"]
         assert "chargeStatus" not in overlay.get("charge", {})
 
     def test_a_partial_delta_never_blanks_anything(self):

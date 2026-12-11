@@ -124,6 +124,10 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # re-applied over a REST poll that is older than it.
         self._live_overlay: dict[str, Any] | None = None
         self._live_overlay_at_ms = 0
+        # The last live fan level, and whether it was seen going from running to
+        # stopped (climate off) with nothing newer since.
+        self._last_live_fan: float | None = None
+        self._live_fan_stopped = False
         self._rest_charge_at_unplug: tuple[Any, ...] | None = None
         self._live_status: dict[str, Any] | None = None
 
@@ -163,6 +167,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Cancel the live MQTT session and wait for it to actually stop."""
         task, self._live_mqtt_task = self._live_mqtt_task, None
         self._live_overlay = None
+        self._last_live_fan = None
+        self._live_fan_stopped = False
         if task is None:
             return
         task.cancel()
@@ -238,7 +244,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # drop the fields or raw signals the previous snapshot set.
             self._live_overlay = merge_condition(self._live_overlay or {}, condition)
             self._live_overlay_at_ms = int(time.time() * 1000)
-            condition = self._apply_live_overlay(current.get("condition") or {})
+            self._track_live_fan(condition)
+            condition = self._apply_live_climate(self._apply_live_overlay(current.get("condition") or {}))
         self.async_set_updated_data({**current, "condition": self._without_location_if_off(condition)})
 
     def _apply_live_overlay(self, condition: dict[str, Any]) -> dict[str, Any]:
@@ -259,7 +266,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._overlay_is_newer(condition):
             # A REST poll older than the last live push would otherwise roll
             # the pushed fields back until the next push.
-            return self._keep_live_climate_on(self._apply_live_overlay(condition))
+            return self._apply_live_climate(self._apply_live_overlay(condition))
         overlay = self._live_overlay
         if not overlay:
             return condition
@@ -271,25 +278,44 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         condition = merge_condition(overlay, condition)
         condition = self._keep_live_plug_state(condition, overlay, rest_charge)
         condition = self._keep_live_car_status(condition, overlay)
-        condition = self._keep_live_climate_on(condition)
+        condition = self._apply_live_climate(condition)
         return _keep_precise_odometer(condition, overlay)
 
-    def _keep_live_climate_on(self, condition: dict[str, Any]) -> dict[str, Any]:
-        """Show the climate on while pushes are fresh and the live fan is running.
+    def _track_live_fan(self, push: dict[str, Any]) -> None:
+        """Note the fan level in an S07 push, and whether the fan has just stopped."""
+        raw = push.get("rawMqtt")
+        fan = raw.get("frontReqWindLevel") if isinstance(raw, dict) else None
+        if not isinstance(fan, int | float):
+            return
+        if fan > 0:
+            self._live_fan_stopped = False
+        elif (getattr(self, "_last_live_fan", None) or 0) > 0:
+            self._live_fan_stopped = True
+        self._last_live_fan = fan
+
+    def note_climate_on_requested(self) -> None:
+        """Stop holding climate off when no live data can show it starting."""
+        if not self._live_pushes_are_fresh():
+            self._live_fan_stopped = False
+
+    def _apply_live_climate(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Set the S07's climate on or off from the live fan.
 
         REST's acStatus only changes at a vehicle refresh, which is skipped
-        while pushes arrive, so on a drive it kept saying off. The S07's live
-        airStatus reads 1 even with the climate off, but frontReqWindLevel is
-        5 to 7 whenever the car is on and 0 when it's off. A live 0 doesn't
-        override REST, which may know about remote climate the fan level
-        doesn't show.
+        while pushes arrive. The S07's live airStatus reads 1 even with the
+        climate off, but frontReqWindLevel is above 0 while it runs and 0 when
+        it's off. A fan seen stopping means off, and stays so after pushes end
+        so the old REST value doesn't come back. A fan that was never seen
+        running doesn't override REST.
         """
+        hvac = condition.get("hvac")
+        if not isinstance(hvac, dict):
+            return condition
+        if getattr(self, "_live_fan_stopped", False):
+            return {**condition, "hvac": {**hvac, "acStatus": 0}}
         raw = (self._live_overlay or {}).get("rawMqtt")
         fan = raw.get("frontReqWindLevel") if isinstance(raw, dict) else None
-        hvac = condition.get("hvac")
-        if not isinstance(fan, int | float) or fan <= 0 or not isinstance(hvac, dict):
-            return condition
-        if not self._live_pushes_are_fresh():
+        if not isinstance(fan, int | float) or fan <= 0 or not self._live_pushes_are_fresh():
             return condition
         return {**condition, "hvac": {**hvac, "acStatus": 1}}
 
@@ -435,7 +461,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ota, firmware_version = await self._async_ota_info(vehicle or {})
         if vehicle_uses_tlv(vehicle or {}):
             condition = self._merge_live_into_rest(condition)
-        condition = add_seat_roles(condition, (vehicle or {}).get("driveSeatPosition"))
+        condition = add_seat_roles(
+            condition, (vehicle or {}).get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle or {})
+        )
         condition = self._without_location_if_off(condition)
         return {
             "vehicles": vehicles,
@@ -930,8 +958,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Same merge as the regular poll, so the active refresh and command
             # follow-ups don't drop the live S07 values every few minutes.
             condition = self._merge_live_into_rest(condition)
-        side = (data.get("vehicle") or {}).get("driveSeatPosition")
-        data["condition"] = self._without_location_if_off(add_seat_roles(condition, side))
+        vehicle = data.get("vehicle") or {}
+        condition = add_seat_roles(condition, vehicle.get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle))
+        data["condition"] = self._without_location_if_off(condition)
         self.async_set_updated_data(data)
 
     @property
