@@ -128,7 +128,7 @@ class TestBeta10LiveCharging:
 
     def test_charge_values(self):
         charge = self._overlay()["charge"]
-        assert charge == {"soc": 67, "maxSocPercent": 90, "remainChargeTime": 98, "acChargeCurrent": 20.7, "dcChargeCurrent": -12.5}
+        assert charge == {"soc": 67, "maxSocPercent": 90, "remainChargeTime": 98, "acChargeCurrent": 20.7, "dcChargeCurrent": -12.5, "chargeConStatus": 3}
 
     def test_state_of_charge_and_cabin(self):
         overlay = self._overlay()

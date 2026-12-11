@@ -194,7 +194,11 @@
         "name": "Outside temperature"
       },
       "ac_status": {
-        "name": "Cabin climate mode"
+        "name": "Cabin climate mode",
+        "state": {
+          "off": "Off",
+          "heat_cool": "On"
+        }
       },
       "inside_humidity": {
         "name": "Cabin humidity"
