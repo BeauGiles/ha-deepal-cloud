@@ -214,13 +214,13 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Charge limit | ✅ | ➖ | ➖ |
 | Charging schedule | ✅ | 🧪¹ ² | ➖ |
 | Seat heating/ventilation level, steering wheel heater | ✅ | 🧪¹ | ➖ |
-| Front defrost | 🧪⁴ | ➖ | ➖ |
+| Front defrost | ➖⁴ | ➖ | ➖ |
 | Manual refresh (wakes a stale car) | ✅ | ✅ | ➖³ |
 
 ¹ Opt-in, and untested on a real S05.
 ² BEV only; not implemented for the S05 PHEV, whose charging-schedule plan behaves differently.
 ³ The E07 uses a REST endpoint, which doesn't need a wake request.
-⁴ Experimental: request shape ported from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT), unconfirmed end-to-end on a real car - built on the same signed-command pattern already proven for doors/windows/trunk, with only the exact field names being a guess. Please report back (an issue, either way) once you've tried it.
+⁴ The S07 has no remote defrost: its app has no control for it and Changan's cloud rejects the command. An experimental switch (request shape from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative), MIT) is still created for any REST car whose app feature list includes defrost.
 
 > [!CAUTION]
 > Commands act on a real car. You are responsible for how you use them and for any automations you build on them.

@@ -24,6 +24,8 @@ Tested on an Australian S07 and a UK S07.
 - **Location tracker:** follows the car on a drive with live MQTT on. One-off jumps of about 74 km are held back, and a drive home switched Away to Home with no jumps.
 - **Vehicle status (poll):** 1 (In use) on every drive over a week, 2 (Parked) otherwise. With live MQTT on, the poll's value rarely changes, because the vehicle refresh is skipped while pushes arrive (see the live row below).
 - **Fewer cloud calls (beta11):** about 1 call a minute with the defaults.
+- **No remote defrost:** the app has no defrost control, the feature list has no defrost entry, and the cloud rejects the command with `HW_1_1_01_001` (2026-12-11). Front defrost isn't created on the S07 from beta14.
+- **Climate signals arrive in bursts:** the 30-second live pushes carry the same 54 signals and no climate ones. Fan, set temperature and defrost signals come in short bursts after a remote command such as Flash lights.
 
 ### Needs checking
 
@@ -39,8 +41,7 @@ Tested on an Australian S07 and a UK S07.
 | Charge Complete | Let a charge reach the charge limit while plugged in | Not yet seen at the limit with a plug in |
 | Seat and steering wheel heating (live) | Turn them on from Home Assistant with live MQTT on, then download diagnostics | Live seats read 6 and steering 1 in every download while the poll said off, so they look fixed; not used |
 | Vehicle status (live) | Turn on redacted API logging, drive, then check Vehicle status history | `carStatus` read 1 at the end of a drive and 2 just after power-on; may mean driving rather than car on |
-| Cabin fan level | Run the climate with the car parked, then drive with it off | 7 after power-on, 0 after switching off |
-| Front defrost switch | Use the switch and watch the car | Endpoint captured from the app; untested. Live `frontDefrostStatus` read 1 in every download while the poll said off, so it isn't used |
+| Cabin fan level | Run the climate with the car parked, then drive with it off | `frontReqWindLevel` read 7 after power-on and 0 when off. `airConditioningHairRatings` stayed 7 with the car off, so it isn't the fan speed |
 | Tyre pressure warnings | Only if one happens | Never seen on; warnings wait 60 seconds before turning on |
 | Dashboard warning lights | Only if the car sends them | Not seen on an S07 yet |
 | Live MQTT token lifetime | Leave live MQTT on for several days | Recovers when the login expires; how long the token lasts is unknown |

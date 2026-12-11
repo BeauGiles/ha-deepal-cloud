@@ -26,7 +26,7 @@ Everything from the 0.4.7 betas (beta1 to beta14) since 0.4.6, in one place. The
 - **Reconfigure** to log in again without losing entities or settings.
 - **"Code sent" menu at login** to enter the code, resend it, or change the email address or mobile number.
 - **Dashboard warning lights (beta).** Eleven sensors on the S05 (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering), and on the S07 if it ever sends them. A light must stay lit for 60 seconds while the car is ready before the sensor turns on.
-- **Experimental Front defrost switch** (S07), untested on a real car.
+- **Experimental Front defrost switch**, only on cars whose app offers defrost. The S07 has no remote defrost, so it doesn't get one.
 - **"MQTT data" sensor** for the S05, and for the S07 with live MQTT on: every raw signal no entity reads yet. It and the E07's "SDA data" sensor are enabled by default.
 - **Raw signal history while debugging:** with redacted API logging on, the MQTT data and SDA data sensors keep their raw signals in history.
 - **Download diagnostics additions:** an `api_capture` of the last 300 redacted REST and MQTT exchanges (with redacted API logging on), a `live_mqtt` health section, a `location_check` section, and more read-only endpoint probes, now run on the S05 as well.
@@ -69,6 +69,10 @@ See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and f
   - The encrypted command serial that `serial-no/get` returns.
 
   With logging off, nothing was affected. If you've shared a download or log taken with it on, the car's ID may be in it.
+
+### Changed
+
+- **Front defrost is gone from the S07.** The S07's app has no defrost control, the car's feature list has no defrost entry, and Changan's cloud rejects the command (`HW_1_1_01_001`) before it reaches the car. The switch is now only created when the car's feature list includes defrost. On an S07, the old switch shows as no longer provided; delete it from the entity's settings.
 
 ## [0.4.7-beta13] - 2026-12-11
 
