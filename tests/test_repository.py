@@ -16,9 +16,10 @@ def load(relative):
 
 def test_manifest_has_no_unused_bluetooth_entries():
     # A bluetooth matcher needs a config-flow bluetooth step; this integration has none.
+    # http/frontend are intentional: they serve the bundled Lovelace vehicle card.
     manifest = load("manifest.json")
     assert "bluetooth" not in manifest
-    assert "dependencies" not in manifest
+    assert set(manifest.get("dependencies", [])) <= {"http", "frontend"}
 
 
 def test_manifest_basics():

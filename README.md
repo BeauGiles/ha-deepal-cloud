@@ -252,8 +252,20 @@ Entities by platform, and the two services, are listed in [Entities and services
 - **Other regions and models** are unverified (see above).
 - Only the data the cloud provides is available; some cars report only while awake.
 
+## Dashboard card
+
+This integration includes a Lovelace card that mirrors the Deepal app home screen (range, vehicle image, lock / windows / boot / find-car, temperature and battery tiles). After install or upgrade, restart Home Assistant, then add:
+
+```yaml
+type: custom:deepal-vehicle-card
+entity: sensor.my_car_estimated_range
+```
+
+Use any entity from your Deepal device as the anchor; the card resolves the rest. Details, overrides and control behaviour are in [Dashboard card](docs/dashboard-card.md).
+
 ## More documentation
 
+- [Dashboard card](docs/dashboard-card.md): Deepal app-style home Lovelace card.
 - [Entities and services](docs/entities.md): every entity by platform, and the `deepal.set_charge_window` and `deepal.send_test_ac_command` services.
 - [Polling, calls and data sources](docs/polling-and-data-sources.md): every call per model, and which values come from the poll or from live MQTT.
 - [Diagnostics](docs/diagnostics.md): what Download diagnostics contains, and the read-only endpoint probes.
