@@ -35,6 +35,7 @@ from .const import (
     DEFAULT_ACTIVE_REFRESH_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    LIVE_PUSH_FRESH_SECONDS,
     MAX_QUEUED_COMMANDS,
     MQTT_BACKOFF_BASE,
     MQTT_BACKOFF_MAX,
@@ -42,9 +43,11 @@ from .const import (
     MQTT_LIVE_ERROR_BACKOFF_MAX,
     MQTT_LIVE_RECONNECT_DELAY,
     MQTT_LIVE_SESSION_DURATION,
+    OTA_REFRESH_INTERVAL,
     RATE_LIMIT_MAX_BACKOFF,
     RATE_LIMIT_MIN_BACKOFF,
     SESSION_REFRESH_MIN_INTERVAL,
+    VEHICLE_LIST_REFRESH_INTERVAL,
     WAKE_COOLDOWN,
     WAKE_POLL_INTERVAL,
     WAKE_REPORT_TIMEOUT,
@@ -353,23 +356,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_refresh_failure = None
         vehicle = self._vehicle_from_list(vehicles)
         self._async_sync_location_permission_issue(condition, vehicle or {})
-        ota = None
-        firmware_version = None
-        if not vehicle_uses_mqtt(vehicle or {}):
-            try:
-                ota = await self.client.ota_status(self.vehicle_id)
-            except DeepalApiError as err:
-                # OTA status is a nice-to-have; a failure here shouldn't fail the
-                # whole update (ported from the original repo's same approach).
-                _LOGGER.debug("Deepal: failed to fetch OTA status: %s", err)
-                ota = None
-            try:
-                firmware_version = await self.client.ota_current_version(self.vehicle_id)
-            except DeepalApiError as err:
-                # Same treatment as OTA status: a nice-to-have for the device's
-                # sw_version, not worth failing the whole update over.
-                _LOGGER.debug("Deepal: failed to fetch firmware version: %s", err)
-                firmware_version = None
+        ota, firmware_version = await self._async_ota_info(vehicle or {})
         if vehicle_uses_tlv(vehicle or {}):
             condition = self._merge_live_into_rest(condition)
         condition = add_seat_roles(condition, (vehicle or {}).get("driveSeatPosition"))
@@ -381,6 +368,62 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "ota": ota,
             "firmware_version": firmware_version,
         }
+
+    async def _async_ota_info(self, vehicle: dict[str, Any]) -> tuple[Any, Any]:
+        """Return OTA status and firmware version, re-read every OTA_REFRESH_INTERVAL.
+
+        Only the S07 path has them (MQTT vehicles skip both). They change weeks
+        apart, so reading them on every poll was half of the S07's calls.
+        Failures are a nice-to-have miss, not a failed update, and are retried
+        at the next poll rather than after six hours.
+        """
+        if vehicle_uses_mqtt(vehicle):
+            return None, None
+        cached = getattr(self, "_ota_cache", None)
+        now = time.monotonic()
+        if cached is not None and now - cached[0] < OTA_REFRESH_INTERVAL:
+            return cached[1], cached[2]
+        ota = firmware_version = None
+        ok = True
+        try:
+            ota = await self.client.ota_status(self.vehicle_id)
+        except DeepalApiError as err:
+            _LOGGER.debug("Deepal: failed to fetch OTA status: %s", err)
+            ok = False
+        try:
+            firmware_version = await self.client.ota_current_version(self.vehicle_id)
+        except DeepalApiError as err:
+            _LOGGER.debug("Deepal: failed to fetch firmware version: %s", err)
+            ok = False
+        if ok:
+            self._ota_cache = (now, ota, firmware_version)
+        elif cached is not None:
+            # Keep showing the last good values while the retry is pending.
+            ota = ota if ota is not None else cached[1]
+            firmware_version = firmware_version if firmware_version is not None else cached[2]
+        return ota, firmware_version
+
+    async def _async_vehicle_list(self) -> list[dict[str, Any]]:
+        """Return the account's vehicles, re-read every VEHICLE_LIST_REFRESH_INTERVAL.
+
+        The list holds the car's model, protocol and drive side, which don't
+        change, so it isn't needed on every poll. It is read at startup (and so
+        after every login, which reloads the entry).
+        """
+        cached = getattr(self, "_vehicles_cache", None)
+        now = time.monotonic()
+        if cached is not None and now - cached[0] < VEHICLE_LIST_REFRESH_INTERVAL:
+            return cached[1]
+        vehicles = await self.client.vehicles()
+        if vehicles:
+            self._vehicles_cache = (now, vehicles)
+        return vehicles
+
+    def _live_pushes_are_fresh(self) -> bool:
+        """Return whether an S07 live push arrived in the last LIVE_PUSH_FRESH_SECONDS."""
+        if not getattr(self, "_live_overlay", None):
+            return False
+        return time.time() * 1000 - self._live_overlay_at_ms < LIVE_PUSH_FRESH_SECONDS * 1000
 
     async def async_authorize_qr_code(self, qr_code_or_url: str) -> dict[str, Any]:
         """Authorise a head-unit location QR code, then refresh vehicle data.
@@ -435,7 +478,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_fetch(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         """Fetch vehicle metadata and condition."""
-        vehicles = await self.client.vehicles()
+        vehicles = await self._async_vehicle_list()
         vehicle = self._vehicle_from_list(vehicles) or {}
         self.client.drive_side = vehicle.get("driveSeatPosition")
         if vehicle_uses_sda(vehicle):
@@ -635,6 +678,10 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         loop = asyncio.get_running_loop()
         now = loop.time()
         if now < self._next_active_refresh_at:
+            return
+        if self._live_pushes_are_fresh():
+            # The car is awake and pushing, so the data is already fresh; check
+            # again at the next poll.
             return
 
         interval = self.entry.options.get(CONF_ACTIVE_REFRESH_INTERVAL, DEFAULT_ACTIVE_REFRESH_INTERVAL)

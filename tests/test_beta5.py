@@ -177,9 +177,14 @@ class TestPerModelOptions:
         asyncio.run(flow.async_step_init())
         return set(shown["data_schema"])
 
-    @pytest.mark.parametrize("vehicle", [S05, None])
-    def test_s05_and_unknown_show_everything(self, monkeypatch, vehicle):
-        assert self._fields(monkeypatch, vehicle) == ALL_FIELDS
+    def test_unknown_shows_everything(self, monkeypatch):
+        assert self._fields(monkeypatch, None) == ALL_FIELDS
+
+    def test_s05_has_no_vehicle_refresh_interval(self, monkeypatch):
+        # beta11: the S05 gets fresh data over MQTT, so the interval did nothing.
+        from custom_components.deepal.const import CONF_ACTIVE_REFRESH_INTERVAL
+
+        assert self._fields(monkeypatch, S05) == ALL_FIELDS - {CONF_ACTIVE_REFRESH_INTERVAL}
 
     def test_s07_has_no_location_qr(self, monkeypatch):
         # beta7: the S07 shares its position without a QR step.

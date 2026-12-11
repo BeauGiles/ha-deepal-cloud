@@ -2,6 +2,21 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.4.7-beta11] - 2026-12-11
+
+### Changed
+
+- **Far fewer calls to Changan's cloud.** An S07 with the defaults went from 4 calls a minute to 1, and with live MQTT on, from roughly 300 to 650 calls an hour to about 80 to 100. [Polling, calls and data sources](docs/polling-and-data-sources.md) lists every call.
+  - The S07's OTA status and firmware version are checked every 6 hours instead of every minute. A failed check is retried at the next poll, keeping the last values meanwhile.
+  - The vehicle list is read hourly instead of every minute, on every model.
+  - The S07's vehicle refresh is skipped while live pushes are arriving (one in the last 2 minutes). Each refresh can cost up to about 30 calls, and a pushing car's data is already fresh.
+  - All of these are still read at startup, so a restart or new login shows everything straight away.
+- **The S05 no longer shows Vehicle refresh interval.** It gets fresh data over MQTT and never used it.
+
+### Added
+
+- **Polling documentation.** A new **Polling and intervals** section in the README, and [Polling, calls and data sources](docs/polling-and-data-sources.md): every call per model, what each costs, and which S07 values come from the poll or from live MQTT.
+
 ## [0.4.7-beta10] - 2026-12-11
 
 ### Added

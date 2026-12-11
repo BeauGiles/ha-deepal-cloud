@@ -273,7 +273,9 @@ After setup, **Configure** holds the poll intervals and options, and only shows 
 **Configure** has two intervals, and shows only the ones that apply to your car:
 
 - **Status poll interval** (default 60 s): how often Home Assistant reads the car's status from the cloud. It reads the cloud's copy and never wakes the car.
-- **Vehicle refresh interval** (default 300 s, S07 with remote commands on): how often Home Assistant asks the car to send fresh data to the cloud. Each request is followed by a few quick status checks, so it costs more calls than a status poll. The S05 shows this field but doesn't use it, since it gets fresh data over MQTT.
+- **Vehicle refresh interval** (default 300 s, S07 with remote commands on): how often Home Assistant asks the car to send fresh data to the cloud. Each request is followed by a few quick status checks, so it costs more calls than a status poll. It's skipped while live pushes are arriving, since the data is already fresh. The S05 doesn't have it: it gets fresh data over MQTT.
+
+The vehicle list is read hourly, and the S07's OTA status and firmware version every 6 hours, since they rarely change. All three are also read at startup.
 
 **Keep a live MQTT connection** (S05 and S07) isn't an interval: the car pushes changes about every 30 seconds while it's awake, and the polls keep running underneath. Values the poll doesn't have, such as Speed and Charging power, go unknown five minutes after the pushes stop and come back with the next one.
 
