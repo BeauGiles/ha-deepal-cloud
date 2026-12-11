@@ -213,7 +213,7 @@ On an S07, changing the option reloads the integration, so the sensor appears or
 - **E07:** No remote controls. The app sends them over a separate MQTT broker that is not implemented. Tyre pressures, outside temperature and humidity are not mapped yet, and the charging-state mapping is inferred from one car's report.
 - **S05:** The MQTT telemetry changes (including the charging-state mapping), the wake and the lock/window/boot commands in this fork have not been tested on a real S05. The command protocol comes from [kobizz/ha-deepal](https://github.com/kobizz/ha-deepal), validated there on an Israel-market S05.
 - **S05 live MQTT session (opt-in, off by default):** also untested on a real S05. Only for a vehicle reporting protocol `MQTT`; excluded for the E07, which is not known to work with it.
-- **S07 live MQTT updates (opt-in, off by default):** confirmed on an Australian S07 only. The car pushes a report about every 30 seconds while it's awake, and nothing while it sleeps, so the normal poll keeps running underneath. Only doors, front locks, lights, tyre pressures, range, odometer, power status and window positions are updated live, because those were checked against the REST data. Everything else (SOC, charging, climate, seats, boot) still comes from the poll. S07s on other clusters may not have a broker, and the CA hosts for the Latin American, Middle Eastern, Saudi and CIS clusters are unknown (they still use the European one).
+- **S07 live MQTT updates (opt-in, off by default):** confirmed on an Australian S07 only. The car pushes a report about every 30 seconds while it's awake, and nothing while it sleeps, so the normal poll keeps running underneath. Values checked against the REST data update live (doors, locks, windows, lights, tyres, range, odometer, charge level, charge limit, remaining charge time, charging currents and cabin temperature); the rest still comes from the poll. See [Polling, calls and data sources](docs/polling-and-data-sources.md) for the full list. S07s on other clusters may not have a broker, and the CA hosts for the Latin American, Middle Eastern, Saudi and CIS clusters are unknown (they still use the European one).
 - **S05 charge schedule (BEV only, opt-in):** also untested on a real S05. Needs a plan already set in the official app before Home Assistant can read or change it, same limitation as the S07. Not implemented for the S05 PHEV, whose schedule plan behaves differently (reverse-engineered by [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative), MIT).
 - **S05 cabin climate, seat heating/ventilation and steering-wheel heating (opt-in):** also untested on a real S05. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal), who describe it as "limited live use" on their side too.
 - **Location device tracker (requires location sharing on the head unit):** confirmed on an Australian S07, untested on a real S05. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal). The E07 does not report location.
@@ -268,6 +268,17 @@ During setup, choose the same login method you use in the official Deepal app. I
 
 After setup, **Configure** holds the poll intervals and options, and only shows the settings that apply to your car (for example, an E07 has no remote command or live MQTT settings). To log in again without removing the integration, use **Reconfigure** in the integration's three-dot menu.
 
+## Polling and intervals
+
+**Configure** has two intervals, and shows only the ones that apply to your car:
+
+- **Status poll interval** (default 60 s): how often Home Assistant reads the car's status from the cloud. It reads the cloud's copy and never wakes the car.
+- **Vehicle refresh interval** (default 300 s, S07 with remote commands on): how often Home Assistant asks the car to send fresh data to the cloud. Each request is followed by a few quick status checks, so it costs more calls than a status poll. The S05 shows this field but doesn't use it, since it gets fresh data over MQTT.
+
+**Keep a live MQTT connection** (S05 and S07) isn't an interval: the car pushes changes about every 30 seconds while it's awake, and the polls keep running underneath. Values the poll doesn't have, such as Speed and Charging power, go unknown five minutes after the pushes stop and come back with the next one.
+
+[Polling, calls and data sources](docs/polling-and-data-sources.md) lists every call per model, what each costs, and which values come from the poll or from live MQTT.
+
 ## Location
 
 **Off by default.** Turn on **Vehicle location** under **Configure** to get a **Location** device tracker for the car. While it is off, Home Assistant keeps no position for the car: the tracker is removed and the position is dropped from every update, including **Raw condition data**. Entries set up before this option existed keep their tracker until you turn it off.
@@ -296,7 +307,7 @@ The tracker stays unavailable until sharing is on and the car has reported a pos
 
 ## Notes
 
-- The integration polls cached cloud status every minute. S07 can also ask for refreshed vehicle data every 5 minutes when remote commands are enabled. MQTT vehicles read refreshed MQTT telemetry and do a fresh read after an acknowledged command.
+- The integration polls cached cloud status every minute. S07 can also ask for refreshed vehicle data every 5 minutes when remote commands are enabled. MQTT vehicles read refreshed MQTT telemetry and do a fresh read after an acknowledged command. Both intervals are in **Configure**; see [Polling and intervals](#polling-and-intervals).
 - A state change that both starts and ends between two polls (for example a quick unlock-and-lock) can be missed entirely. If something looks wrong only briefly, check whether it could have happened and reverted inside one polling interval before reporting it as a bug.
 - After a command is accepted, the integration polls for the command result and refreshed vehicle state. It stops waiting once the cloud reports success, asking the car for fresh data once.
 - If the account is used elsewhere, Home Assistant may need reauthentication.
