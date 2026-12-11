@@ -1,4 +1,4 @@
-"""The country table is the single source: hacs.json and the README must agree with it."""
+"""The country table is the single source: hacs.json and the regions page must agree with it."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from custom_components.deepal.countries import (
 
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+REGIONS = (ROOT / "docs" / "regions.md").read_text(encoding="utf-8")
 
 
 def test_table_is_well_formed():
@@ -75,11 +76,17 @@ def test_hacs_json_lists_exactly_these_countries_in_table_order():
 
 
 @pytest.mark.parametrize("country", list(COUNTRIES.values()), ids=list(COUNTRIES))
-def test_readme_mentions_every_country(country):
-    assert country.name in README
+def test_regions_page_mentions_every_country(country):
+    assert country.name in REGIONS
 
 
-def test_readme_confirmed_list_matches_the_verified_flags():
-    line = next(text for text in README.splitlines() if text.startswith("* **Confirmed working:**"))
+def test_regions_page_confirmed_list_matches_the_verified_flags():
+    line = next(text for text in REGIONS.splitlines() if text.startswith("* **Confirmed working:**"))
     for country in COUNTRIES.values():
         assert (country.name in line) == country.verified, country.name
+
+
+def test_readme_names_the_confirmed_countries():
+    for country in COUNTRIES.values():
+        if country.verified:
+            assert country.name in README, country.name
