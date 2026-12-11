@@ -16,6 +16,11 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 - [ ] Find the CA hosts for the Latin American, Middle Eastern, Saudi and CIS clusters.
 - [ ] Find where the one-off location jumps come from (a day of redacted API logging).
 
+## Backburner
+
+- [ ] Charge plan validity ([#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74)): the S07's charging plan always reads `isValid: 0`, and the Charging schedule switch never sends the signed `charge/validity` command. Check in the app whether turning the schedule on changes `isValid` before building anything.
+- [ ] OTA install appointment (`control/fota-plan`, [#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74)): it schedules a real firmware install. Leave it until the app actually offers scheduling an update.
+
 ## S05
 
 - [ ] Get a diagnostics download from an S05 owner, then check the MQTT charging-state mapping, commands and live session against it.

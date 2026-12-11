@@ -19,7 +19,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import mqtt_unmapped_attributes, sda_unmapped_attributes, tlv_unmapped_attributes
-from .const import CONF_ENABLE_LIVE_MQTT, vehicle_uses_mqtt, vehicle_uses_sda, vehicle_uses_tlv
+from .const import CONF_ENABLE_API_LOGGING, CONF_ENABLE_LIVE_MQTT, vehicle_uses_mqtt, vehicle_uses_sda, vehicle_uses_tlv
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 from .gating import async_add_supported
@@ -482,13 +482,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
     async_add_entities([DeepalRawConditionSensor(coordinator)])
     vehicle = (coordinator.data or {}).get("vehicle") or {}
+    settings = entry.data | entry.options
+    # With redacted API logging on, the raw-signal sensors keep their
+    # attributes in history too, for debugging. Changing the option reloads
+    # the entry, which picks the class again.
+    recorded = bool(settings.get(CONF_ENABLE_API_LOGGING, False))
+    sda_sensor = DeepalSdaDataSensorRecorded if recorded else DeepalSdaDataSensor
+    mqtt_sensor = DeepalMqttDataSensorRecorded if recorded else DeepalMqttDataSensor
     if vehicle_uses_sda(vehicle):
-        async_add_entities([DeepalSdaDataSensor(coordinator)])
+        async_add_entities([sda_sensor(coordinator)])
     elif vehicle_uses_mqtt(vehicle):
-        async_add_entities([DeepalMqttDataSensor(coordinator)])
-    elif vehicle_uses_tlv(vehicle) and (entry.data | entry.options).get(CONF_ENABLE_LIVE_MQTT, False):
+        async_add_entities([mqtt_sensor(coordinator)])
+    elif vehicle_uses_tlv(vehicle) and settings.get(CONF_ENABLE_LIVE_MQTT, False):
         # S07: only the opt-in live session produces raw MQTT signals.
-        async_add_entities([DeepalMqttDataSensor(coordinator, tlv=True), DeepalChargingPowerSensor(coordinator)])
+        async_add_entities(
+            [
+                mqtt_sensor(coordinator, tlv=True),
+                DeepalChargingPowerSensor(coordinator),
+                DeepalCabinFanSensor(coordinator),
+            ]
+        )
     await async_add_supported(
         hass,
         entry,
@@ -657,6 +670,43 @@ def _number(value: Any) -> float | None:
     return float(value)
 
 
+class DeepalCabinFanSensor(DeepalEntity, SensorEntity):
+    """Cabin fan level from the S07's live pushes (beta, diagnostic).
+
+    ``frontReqWindLevel`` and ``airConditioningHairRatings`` both read 7 just
+    after power-on on an AU S07 (2026-12-11) and both 0 once it was switched
+    off, so they look like the fan speed. The MQTT data sensor's attributes
+    aren't kept in history, so this sensor exists to record the value over
+    time and check whether it can tell when the climate is running. Both raw
+    values stay on the MQTT data sensor too.
+    """
+
+    _attr_translation_key = "cabin_fan_level"
+    _attr_name = "Cabin fan level"
+    _attr_icon = "mdi:fan"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "cabin_fan_level")
+
+    def _raw(self) -> dict[str, Any]:
+        raw = self.condition.get("rawMqtt")
+        return raw if isinstance(raw, dict) else {}
+
+    @property
+    def native_value(self) -> float | None:
+        return _number(self._raw().get("frontReqWindLevel"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        raw = self._raw()
+        return {
+            "fan_rating": raw.get("airConditioningHairRatings"),
+            "air_direction": raw.get("airConditioningHairDirection"),
+        }
+
+
 class DeepalChargingPowerSensor(DeepalEntity, SensorEntity):
     """Power going into the traction battery, from the S07's live MQTT signals.
 
@@ -794,6 +844,18 @@ class DeepalMqttDataSensor(DeepalEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return self._signals
+
+
+class DeepalSdaDataSensorRecorded(DeepalSdaDataSensor):
+    """SDA data sensor whose attributes are kept in history (API logging on)."""
+
+    _unrecorded_attributes = frozenset()
+
+
+class DeepalMqttDataSensorRecorded(DeepalMqttDataSensor):
+    """MQTT data sensor whose attributes are kept in history (API logging on)."""
+
+    _unrecorded_attributes = frozenset()
 
 
 def _steering_wheel_heater_state(data: dict[str, Any]) -> str | None:
