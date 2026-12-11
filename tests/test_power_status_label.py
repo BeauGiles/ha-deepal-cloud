@@ -33,7 +33,10 @@ class TestPowerStatusLabel:
     def test_two_is_on(self):
         assert _sensor(2).native_value == "On"
 
-    @pytest.mark.parametrize("value", [1, 3, 99])
+    def test_three_is_on(self):
+        assert _sensor(3).native_value == "On"
+
+    @pytest.mark.parametrize("value", [1, 99])
     def test_anything_else_is_unknown(self, value):
         assert _sensor(value).native_value == f"Unknown ({value})"
 

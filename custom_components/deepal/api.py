@@ -1353,6 +1353,26 @@ def _live_charge_minutes(value: Any) -> int | None:
     return minutes if minutes is not None and 0 < minutes < 8191 else None
 
 
+def _live_plug_state(params: dict[str, Any]) -> dict[str, Any]:
+    """Translate the S07's live gun states onto the REST charge fields.
+
+    Live gun states use 1 for connected where REST uses 3. Both 0 means
+    nothing is plugged in: not charging, no time left, whatever REST still
+    says. A gun at 1 marks only that gun connected; the charging status stays
+    REST's. Anything else (missing, or another value) changes nothing.
+    """
+    ac = _as_int(params.get("acChargeGunConnectionState"))
+    dc = _as_int(_first(params, "dcDhargeGunConnectionState", "dcChargeGunConnectionState"))
+    if ac == 0 and dc == 0:
+        return {"chargeConStatus": 0, "dcChargeGunConnectStatus": 0, "chargeStatus": 1, "remainChargeTime": 0}
+    state: dict[str, Any] = {}
+    if ac == 1:
+        state["chargeConStatus"] = 3
+    if dc == 1:
+        state["dcChargeGunConnectStatus"] = 3
+    return state
+
+
 def _environmental_temp_tenths(value: Any) -> int | None:
     """Return the S07 ``environmentalTemp`` in tenths of a degree (beta: value / 5)."""
     raw = _as_float(value)
@@ -1366,8 +1386,11 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
     real AU S07 (2026-12) are mapped; everything else keeps coming from the
     REST poll. Deliberately left out because the encodings differ from REST:
     ``trunk`` (MQTT 3 while REST said 0), the seat heat/vent levels (6 vs 0),
-    ``steeringWheelHeating`` (1 vs 0), the rear door locks (3), ``chargeStatus``
-    (1 while REST said 6) and the gun states (1 while REST said 3).
+    ``steeringWheelHeating`` (1 vs 0), the rear door locks (3) and
+    ``chargeStatus`` (1 while REST said 6). The gun states are translated (see
+    ``_live_plug_state``): on an AU S07 (2026-12-11) REST still said charging,
+    gun connected and 89 minutes left after unplugging and driving off, while
+    both live gun states said 0.
     Signals missing from a report are left out, so a partial delta never
     blanks a REST value. Every raw signal is also passed on as ``rawMqtt``, so
     the "MQTT data" sensor and diagnostics show the ones not mapped yet.
@@ -1413,6 +1436,7 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             # totalCurrent -27.4 / -12.5 vs REST dcChargeCurrent -27.4 / -13.5:
             # the pack current behind the Battery current sensor.
             "dcChargeCurrent": _as_float(params.get("totalCurrent")),
+            **_live_plug_state(params),
         },
         "door": {
             "doors": doors if None not in doors else None,

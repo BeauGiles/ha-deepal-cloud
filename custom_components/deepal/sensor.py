@@ -236,7 +236,6 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         # Sensors-card reading, not a diagnostic one, and this tells more
         # than the plain Charging on/off binary sensor.
         path=("charge", "chargeStatus"),
-        value_map={0: "Charge Complete", 1: "Not Charging", 6: "Charging"},
     ),
     DeepalSensorDescription(
         key="charge_current",
@@ -376,7 +375,11 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         key="vehicle_status",
         translation_key="vehicle_status",
         entity_category=EntityCategory.DIAGNOSTIC,
+        # Undecoded upstream. On an AU S07 (2026-12-04 to 11) it read 1 for
+        # every drive and 2 while parked, in step with the cabin climate.
+        # It only comes from the poll, so it lags the live Power status.
         path=("vehicleStatus", "status"),
+        value_map={1: "In use", 2: "Parked"},
     ),
     DeepalSensorDescription(
         key="power_status",
@@ -393,7 +396,8 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         # Previously mislabeled here as "Idle"/"Drive", which implied the
         # wrong thing.
         path=("vehicleStatus", "powerStatus"),
-        value_map={0: "Off", 2: "On"},
+        # Sunek0's SDK treats 3 as On as well.
+        value_map={0: "Off", 2: "On", 3: "On"},
     ),
     DeepalSensorDescription(
         key="gear_signal",
@@ -511,6 +515,8 @@ class DeepalSensor(DeepalEntity, SensorEntity):
     def native_value(self) -> Any:
         if self.entity_description.key == "ac_status":
             return _cabin_climate_mode_state(self.condition)
+        if self.entity_description.key == "charge_status":
+            return _charge_status_state(self.condition)
         if self.entity_description.key == "charge_current":
             value = _path_value(self.condition, self.entity_description.path)
             if value is not None:
@@ -616,6 +622,34 @@ class DeepalRawConditionSensor(DeepalEntity, SensorEntity):
         return {"condition": self.condition}
 
 
+def _plugged_in(condition: dict[str, Any]) -> bool | None:
+    """Return whether a charging plug is in (3 = connected), or None when unknown."""
+    charge = condition.get("charge")
+    charge = charge if isinstance(charge, dict) else {}
+    statuses = [charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus")]
+    if all(status is None for status in statuses):
+        return None
+    return 3 in statuses
+
+
+_CHARGE_STATUS_NAMES = {0: "Charge Complete", 1: "Not Charging", 6: "Charging"}
+
+
+def _charge_status_state(condition: dict[str, Any]) -> str | None:
+    """Return the Charging status text.
+
+    The S07 poll also reports 0 ("Charge Complete") with no plug in, usually
+    while the car is awake after a drive (seen on an AU S07, 2026-12-11), so
+    0 only reads as Charge Complete while a plug is connected.
+    """
+    value = _path_value(condition, ("charge", "chargeStatus"))
+    if value is None:
+        return None
+    if value == 0 and _plugged_in(condition) is False:
+        return "Not Charging"
+    return _CHARGE_STATUS_NAMES.get(value, f"Unknown ({value})")
+
+
 def _number(value: Any) -> float | None:
     """Return a finite number, or None for missing, text or bool values."""
     if isinstance(value, bool) or not isinstance(value, int | float):
@@ -634,8 +668,9 @@ class DeepalChargingPowerSensor(DeepalEntity, SensorEntity):
 
     Shows 0 when the car reports no charging gun connected, so a last push
     from a charging session can't leave a stale value once unplugged, and 0
-    while driving (the pack is discharging then). The signed pack power is in
-    the attributes.
+    while driving: the pack is discharging then, and regenerative braking
+    (seen at -98.9 A, which would read as 37 kW) is not charging. The signed
+    pack power is in the attributes.
     """
 
     _attr_translation_key = "charging_power"
@@ -655,21 +690,22 @@ class DeepalChargingPowerSensor(DeepalEntity, SensorEntity):
         return _number(raw.get("totalVoltage")), _number(raw.get("totalCurrent"))
 
     def _plugged_in(self) -> bool | None:
-        charge = self.condition.get("charge")
-        charge = charge if isinstance(charge, dict) else {}
-        statuses = [charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus")]
-        if all(status is None for status in statuses):
-            return None
-        return 3 in statuses
+        return _plugged_in(self.condition)
 
     @property
     def native_value(self) -> float | None:
         voltage, current = self._readings()
         if voltage is None or current is None:
             return None
-        if self._plugged_in() is False:
+        if self._plugged_in() is False or self._moving():
             return 0.0
         return round(max(-voltage * current / 1000, 0.0), 2)
+
+    def _moving(self) -> bool:
+        """Regenerative braking also pushes current into the pack: never count it."""
+        status = self.condition.get("vehicleStatus")
+        speed = _number(status.get("speed")) if isinstance(status, dict) else None
+        return speed is not None and speed > 0
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
