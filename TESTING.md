@@ -4,7 +4,7 @@ What has been checked on a real car, and what still needs checking. If you can c
 
 The automated tests (`pytest`) cover parsing, merging and every fix in the changelog, but they can only use values a real car has already sent. This page is about the real cars.
 
-Last updated for 0.4.7-beta18 (2026-12-11).
+Last updated for 0.4.7-beta19 (2026-12-11).
 
 ## Deepal S07 (`TLV`)
 
@@ -39,11 +39,13 @@ Tested on an Australian S07 and a UK S07.
 | Rear door locks (live) | Lock and unlock with live MQTT on | Live sends 3; not used yet |
 | DC fast charging | Charge at a DC charger with live MQTT on | Plug readings, charging status and charging power not seen on DC |
 | Charge Complete | Let a charge reach the charge limit while plugged in | Not yet seen at the limit with a plug in |
-| Seat and steering wheel heating (live) | Turn them on from Home Assistant with live MQTT on, then download diagnostics | Live seats read 6 and steering 1 in every download while the poll said off, so they look fixed; not used |
+| Seat heating and ventilation, driver vs passenger | From beta19, set the driver's seat and check that seat is the one that runs | The driver command changed REST `leftFront` and live `driverSeatAirStatus`; the passenger command changed `rightFront` and `passengerSeatHeatStatus`. Which physical seat ran has not been checked |
+| Steering wheel heating (live) | From beta19, turn it on and off from Home Assistant; the switch should follow within seconds | Live 1 is off and 2 is on: it read 2 two seconds after the on command |
+| Seat heating and ventilation (live) | Turn them on from Home Assistant with live MQTT on, then download diagnostics | Live seats read 6 or 0 while the poll said off; not used |
 | Vehicle status (live) | Turn on redacted API logging, drive, then check Vehicle status history | `carStatus` read 1 at the end of a drive and 2 just after power-on; may mean driving rather than car on |
 | Waking from sleep (live) | With the car parked for over 30 minutes, switch it on or plug it in, then check how soon Vehicle status or Charging cable changes | The parked refresh now waits 30 minutes, so this relies on the car pushing as soon as it wakes. Seen only within a few minutes of a refresh so far |
 | Battery power (live) | Drive, then check the Battery power graph | A drive read about +43 to -46 kW at 374 V; the sign follows totalCurrent |
-| Cabin fan level and climate mode (live) | Run the climate with the car parked, then drive with it off | `frontReqWindLevel` read 5 then 7 after power-on and 0 at power-off on a drive, and Cabin climate mode follows it while pushing. Not yet seen during remote climate or with the A/C off while driving. `airConditioningHairRatings` reads 7 and then 0 within seconds in the same burst, so it isn't the fan speed |
+| Cabin fan level and climate mode (live) | Start and stop the climate from Home Assistant, one press each; drive with the A/C off | In remote climate the fan read 1 within 4 s of starting, ramped to 6, and read 0 one second after stopping. From beta19 climate follows it both ways, and climate commands wait for that state (tested in code only). `frontReqWindLevel` also read 5 then 7 after power-on and 0 at power-off on a drive. Not yet seen with the A/C off while driving. `airConditioningHairRatings` reads 7 and then 0 within seconds in the same burst, so it isn't the fan speed |
 | Tyre pressure warnings | Only if one happens | Never seen on; warnings wait 60 seconds before turning on |
 | Dashboard warning lights | Only if the car sends them | Not seen on an S07 yet |
 | Live MQTT token lifetime | Leave live MQTT on for several days | Recovers when the login expires; how long the token lasts is unknown |

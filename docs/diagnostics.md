@@ -56,6 +56,7 @@ Every **Download diagnostics** click also tries some read-only endpoints found i
 | `car/my-car-list`, `car/my-device-list` | 🆕 |
 | `car-auth/get-car-auth-list` | 🆕 |
 | `pin/get-pin-status` | 🆕 |
+| `car/condition/latest/get` (field names and types only) | 🆕 |
 
 Every E07 probe is untested: no diagnostics download with them has been shared yet (see [issue #5](https://github.com/BeauGiles/ha-deepal-cloud/issues/5)). The `ota/*` ones matter most: the software version only shows on the S07 today, and an OTA probe that returns a version on the S05 or E07 would let it show there too.
 

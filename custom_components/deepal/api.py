@@ -595,6 +595,11 @@ def _first(params: dict[str, Any], *keys: str) -> Any:
     return None
 
 
+def _probe_ids(vehicle_id: str) -> dict[str, str]:
+    """The car ID under both names, for REST probes that failed with ``vehicleId`` alone."""
+    return {"vehicleId": vehicle_id, "carId": vehicle_id}
+
+
 SDA_CONDITION_PATH = "/app-apigw/sda-app-control/api/v1/sda-app/car-ctrl/getCarConditionByCarId"
 # E07 endpoints found in the official app (v1.12.0) and only probed, never used.
 SDA_PROBE_PATHS = {
@@ -614,10 +619,12 @@ SDA_PROBE_PATHS = {
     "my_device_list": "/app-apigw/car-info-api/api/v1/sda-app/car/my-device-list",
     "car_auth_list": "/app-apigw/car-permission-api/api/v1/sda-app/car-auth/get-car-auth-list",
     "pin_status": "/app-apigw/car-permission-api/api/v1/sda-app/pin/get-pin-status",
+    # A second condition source the app lists; what it returns is unknown.
+    "condition_latest": "/app-apigw/vot-vrtm-car-condition/api/car/condition/latest/get",
 }
 # Probes whose values could hold credentials or location: report structure only.
 SDA_SHAPE_ONLY_PROBES = frozenset(
-    {"last_event", "mqtt_server_config", "my_car_list", "my_device_list", "car_auth_list"}
+    {"last_event", "mqtt_server_config", "my_car_list", "my_device_list", "car_auth_list", "condition_latest"}
 )
 # Probes that can return a long history: keep the first few entries only.
 SDA_TRIMMED_PROBES = frozenset({"ota_history"})
@@ -676,17 +683,22 @@ def _front_pair(driver: Any, passenger: Any, drive_side: str | None, *, legacy_d
     return (driver, passenger) if legacy_driver_left else (passenger, driver)
 
 
-def add_seat_roles(condition: dict[str, Any], drive_side: str | None) -> dict[str, Any]:
+def add_seat_roles(condition: dict[str, Any], drive_side: str | None, *, by_role: bool = False) -> dict[str, Any]:
     """Add seat.driver / seat.passenger aliases to a positional condition.
 
     The driver's seat is front-right on RHD cars and front-left on LHD cars.
     Defaults to RHD, which is what the seat entities assumed before.
+
+    ``by_role`` is for the S07, whose REST data uses leftFront for the driver
+    and rightFront for the passenger whatever the drive side: on an AU (RHD)
+    S07 (2026-12-11) the driver ("master") command changed leftFront and the
+    passenger ("copilot") command changed rightFront.
     """
     seat = condition.get("seat")
     if not isinstance(seat, dict):
         return condition
-    right_hand_drive = (drive_side or "RHD").upper() != "LHD"
-    driver_key, passenger_key = ("rightFront", "leftFront") if right_hand_drive else ("leftFront", "rightFront")
+    driver_left = by_role or (drive_side or "RHD").upper() == "LHD"
+    driver_key, passenger_key = ("leftFront", "rightFront") if driver_left else ("rightFront", "leftFront")
     seat = dict(seat)
     seat["driver"] = seat.get(driver_key) or {}
     seat["passenger"] = seat.get(passenger_key) or {}
@@ -762,6 +774,11 @@ def _tenths(value: Any) -> float | None:
     """Celsius from the car as the tenths of a degree the shared condition uses."""
     parsed = _as_float(value)
     return parsed * 10 if parsed is not None else None
+
+
+def _max_known(*values: int | None) -> int | None:
+    """The highest value the car sent, or None if it sent none of them."""
+    return max((value for value in values if value is not None), default=None)
 
 
 def _sda_condition_from_params(params: dict[str, Any], drive_side: str | None = None) -> dict[str, Any]:
@@ -867,13 +884,13 @@ def _sda_condition_from_params(params: dict[str, Any], drive_side: str | None = 
             },
         },
         "lamp": {
-            "highBeam": max(
-                _as_int(params.get("HCM_LeHiBeSt")) or 0,
-                _as_int(params.get("HCM_RiHiBeSt")) or 0,
+            "highBeam": _max_known(
+                _as_int(params.get("HCM_LeHiBeSt")),
+                _as_int(params.get("HCM_RiHiBeSt")),
             ),
-            "lowBeam": max(
-                _as_int(params.get("HCM_LeLoBeSt")) or 0,
-                _as_int(params.get("HCM_RiLoBeSt")) or 0,
+            "lowBeam": _max_known(
+                _as_int(params.get("HCM_LeLoBeSt")),
+                _as_int(params.get("HCM_RiLoBeSt")),
             ),
         },
         "rawSda": params,
@@ -1373,6 +1390,7 @@ _TLV_MAPPED_KEYS = frozenset(
         # Cabin fan level and the climate mode.
         "totalVoltage",
         "frontReqWindLevel",
+        "steeringWheelHeating",
     }
 )
 
@@ -1422,7 +1440,7 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
     real AU S07 (2026-12) are mapped; everything else keeps coming from the
     REST poll. Deliberately left out because the encodings differ from REST:
     ``trunk`` (MQTT 3 while REST said 0), the seat heat/vent levels (6 vs 0),
-    ``steeringWheelHeating`` (1 vs 0), the rear door locks (3) and
+    the rear door locks (3) and
     ``chargeStatus`` (1 while REST said 6). The gun states are translated (see
     ``_live_plug_state``): on an AU S07 (2026-12-11) REST still said charging,
     gun connected and 89 minutes left after unplugging and driving off, while
@@ -1452,6 +1470,9 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             "drvMileage": _as_int(params.get("remainedPowerMile")),
             "totalMileage": _as_float(params.get("totalOdometer")),
             "powerStatus": _as_int(params.get("powerStatusFeedBack")),
+            # Live 1 is off and 2 is on (REST: 0 and 1). Seen on an AU S07
+            # (2026-12-11): it went to 2 two seconds after the heater command.
+            "steeringWheelHeater": {1: 0, 2: 1}.get(_as_int(params.get("steeringWheelHeating"))),
             # Beta: carStatus uses REST's Vehicle status codes (1 = in use,
             # 2 = parked). On an AU S07 (2026-12-11) it read 1 at the end of a
             # drive while the poll still said 2, and 2 when parked or only
@@ -2195,7 +2216,7 @@ class DeepalClient:
         """
         payload = {
             "vechileCriteria": {k: "1" for k in ("seat", "door", "hvac", "charge", "lamp", "window", "tire", "vehicleStatus")},
-            "vehicleId": vehicle_id,
+            **_probe_ids(vehicle_id),
         }
         return await self._post("/intl-app-gw/intl-app-car-condition/api/v2/vehicle/condition", payload)
 
@@ -2209,7 +2230,7 @@ class DeepalClient:
         ``condition()`` reports. Response shape unconfirmed.
         """
         path = "/intl-app-gw/intl-app-car-control/api/charge/plans"
-        return await self._post(path, {"vehicleId": vehicle_id})
+        return await self._post(path, _probe_ids(vehicle_id))
 
     async def probe_car_detail(self, vehicle_id: str) -> Any:
         """Read-only probe of per-vehicle detail, beyond ``car/vehicles`` (diagnostics only).
@@ -2217,7 +2238,7 @@ class DeepalClient:
         Response shape unconfirmed.
         """
         path = "/intl-app-gw/intl-app-user/api/car/detail"
-        return await self._post(path, {"vehicleId": vehicle_id})
+        return await self._post(path, _probe_ids(vehicle_id))
 
     async def probe_car_vehicle_model(self, vehicle_id: str) -> Any:
         """Read-only probe of model-specific metadata (diagnostics only).
@@ -2225,7 +2246,7 @@ class DeepalClient:
         Response shape unconfirmed.
         """
         path = "/intl-app-gw/intl-app-user/api/car/get-vehicle-model"
-        return await self._post(path, {"vehicleId": vehicle_id})
+        return await self._post(path, _probe_ids(vehicle_id))
 
     async def probe_car_setting(self, vehicle_id: str) -> Any:
         """Read-only probe of per-car settings/feature toggles (diagnostics only).
@@ -2233,7 +2254,7 @@ class DeepalClient:
         Response shape unconfirmed.
         """
         path = "/intl-app-gw/intl-app-user/api/car/setting"
-        return await self._post(path, {"vehicleId": vehicle_id})
+        return await self._post(path, _probe_ids(vehicle_id))
 
     async def probe_shares_vehicle_permissions(self, vehicle_id: str) -> Any:
         """Read-only probe of sharing/permission info for this vehicle (diagnostics only).
@@ -2333,8 +2354,10 @@ class DeepalClient:
         """Read-only GET probe of an SDA-gateway endpoint (diagnostics only).
 
         Used for E07 endpoints the official app has but this integration does not
-        use yet. Same host, token handling and ``carId`` query as ``sda_condition``.
-        The HTTP method and query are a best guess; the result is only reported.
+        use yet. Same host and token handling as ``sda_condition``. The car ID is
+        sent as both ``car_id`` (what the app's own web screens use) and
+        ``carId``. The HTTP method and query are a best guess; the result is only
+        reported.
         """
         token = (self._headers().get("authorization") or "").removeprefix("Bearer ").strip()
         overrides = {"Accept-Encoding": "identity"}
@@ -2344,7 +2367,7 @@ class DeepalClient:
             path,
             base_url=self.sda_base_url,
             method="GET",
-            query={"carId": vehicle_id},
+            query={"car_id": vehicle_id, "carId": vehicle_id},
             header_overrides=overrides,
         )
 

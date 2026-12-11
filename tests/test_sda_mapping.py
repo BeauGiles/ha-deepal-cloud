@@ -149,3 +149,9 @@ def test_the_timestamp_only_moves_when_the_data_changes(monkeypatch):
     stamps = [asyncio.run(client.sda_condition("v1"))["lastUpdatedAt"] for _ in range(3)]
 
     assert stamps[0] == stamps[1] < stamps[2]
+
+
+def test_headlights_are_unknown_when_the_car_sends_nothing():
+    assert sda({})["lamp"] == {"highBeam": None, "lowBeam": None}
+    assert sda({"HCM_LeHiBeSt": "0", "HCM_RiLoBeSt": "1"})["lamp"] == {"highBeam": 0, "lowBeam": 1}
+    assert sda({"HCM_LeLoBeSt": "0", "HCM_RiLoBeSt": "1"})["lamp"]["lowBeam"] == 1
