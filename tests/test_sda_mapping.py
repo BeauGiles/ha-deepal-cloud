@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
-from custom_components.deepal.api import _sda_charge_status
+from custom_components.deepal import api as api_module
+from custom_components.deepal.api import DeepalClient, _sda_charge_status
 from custom_components.deepal.api import _sda_condition_from_params as sda
 
 
@@ -127,3 +130,22 @@ def test_sda_unmapped_attributes_are_flat_redacted_and_exclude_mapped():
     assert "icon" not in attrs and "friendly_name" not in attrs  # would overwrite HA's own attributes
     assert "LDP0000VINSECRET1" not in str(attrs)
     assert sda_unmapped_attributes(None) == {}
+
+
+def test_the_timestamp_only_moves_when_the_data_changes(monkeypatch):
+    client = object.__new__(DeepalClient)
+    client.drive_side = None
+    client.sda_base_url = "https://sda.example"
+    client._headers = dict
+    responses = [{"VIUSocDisp": 60}, {"VIUSocDisp": 60}, {"VIUSocDisp": 61}]
+
+    async def fake_post(path, **kwargs):
+        return {"data": responses.pop(0)}
+
+    client._post = fake_post
+    clock = iter([1000.0, 2000.0, 3000.0])
+    monkeypatch.setattr(api_module.time, "time", lambda: next(clock, 4000.0))
+
+    stamps = [asyncio.run(client.sda_condition("v1"))["lastUpdatedAt"] for _ in range(3)]
+
+    assert stamps[0] == stamps[1] < stamps[2]

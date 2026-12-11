@@ -19,7 +19,8 @@ def make_client(*, access="Bearer ACCESS", cac="CAC", script=None):
     client.tokens = types.SimpleNamespace(access_token=access)
     client.cac_token = cac
     client.ca_base_url = "https://ca.example"
-    client._ca_tsp_token = None
+    client.ca_token_kind = None
+    client.on_ca_token_kind = None
     client.calls = []
     results = list(script or [{"ok": True}])
 
@@ -44,13 +45,13 @@ class TestTokenFallback:
         client = make_client()
         assert call(client) == {"ok": True}
         assert client.calls == ["CAC"]
-        assert client._ca_tsp_token == "CAC"
+        assert client.ca_token_kind == "cac"
 
     def test_apigw_rejection_falls_back_to_the_access_token_and_remembers_it(self):
         client = make_client(script=[DeepalApiError(REJECTED), {"ok": True}])
         assert call(client) == {"ok": True}
         assert client.calls == ["CAC", "ACCESS"]  # "Bearer " is stripped from the access half
-        assert client._ca_tsp_token == "ACCESS"
+        assert client.ca_token_kind == "access"
         client.calls.clear()
         call(client)
         assert client.calls == ["ACCESS"]  # the remembered token goes first, no second attempt
@@ -60,7 +61,7 @@ class TestTokenFallback:
         with pytest.raises(DeepalApiError, match="APIGW_"):
             call(client)
         assert client.calls == ["CAC", "ACCESS", "Bearer ACCESS"]
-        assert client._ca_tsp_token is None
+        assert client.ca_token_kind is None
 
     def test_the_full_login_token_is_the_last_resort_and_is_remembered(self):
         # An AU (ASEAN) account's CA gateway only accepted the login token as stored.
@@ -70,7 +71,7 @@ class TestTokenFallback:
         )
         assert call(client) == {"ok": True}
         assert client.calls == ["CAC", "JWTA", "Bearer JWTA|JWTB"]
-        assert client._ca_tsp_token == "Bearer JWTA|JWTB"
+        assert client.ca_token_kind == "full"
         client.calls.clear()
         call(client)
         assert client.calls == ["Bearer JWTA|JWTB"]
@@ -114,11 +115,39 @@ class TestTokenFallback:
         call(client)
         assert client.calls == [None]
 
-    def test_a_remembered_token_that_is_no_longer_valid_is_ignored(self):
-        client = make_client()
-        client._ca_tsp_token = "OLD-TOKEN-BEFORE-REFRESH"
+    def test_the_choice_survives_a_token_refresh(self):
+        client = make_client(access="Bearer NEWA|NEWB")
+        client.ca_token_kind = "full"
         call(client)
-        assert client.calls == ["CAC"]
+        assert client.calls == ["Bearer NEWA|NEWB"]
+
+    def test_a_saved_kind_with_no_token_is_ignored(self):
+        client = make_client(cac=None)
+        client.ca_token_kind = "cac"
+        call(client)
+        assert client.calls == ["ACCESS"]
+
+    def test_only_a_new_choice_is_reported_for_saving(self):
+        client = make_client(script=[DeepalApiError(REJECTED), {"ok": True}])
+        saved = []
+        client.on_ca_token_kind = saved.append
+        call(client)
+        call(client)
+        assert saved == ["access"]
+
+    def test_the_coordinator_saves_the_kind_in_the_entry_data(self):
+        coordinator = object.__new__(DeepalDataUpdateCoordinator)
+        coordinator.entry = types.SimpleNamespace(data={"vehicle_id": "v1"})
+        updates = []
+
+        def update(entry, data):
+            updates.append(data)
+            entry.data = data
+
+        coordinator.hass = types.SimpleNamespace(config_entries=types.SimpleNamespace(async_update_entry=update))
+        coordinator.save_ca_token_kind("full")
+        coordinator.save_ca_token_kind("full")
+        assert updates == [{"vehicle_id": "v1", "ca_token_kind": "full"}]
 
 
 # ---------------------------------------------------------------- coordinator
