@@ -41,7 +41,7 @@ S05 probing is itself new - previously skipped entirely, since nobody had ever c
 
 Every single E07 probe is untested - no diagnostics download with any of them has ever been shared (see [issue #5](https://github.com/BeauGiles/ha-deepal-cloud/issues/5)). The `ota/*` ones on both sides are of particular interest: the device's Firmware/software version only works on REST (S07) today (see [Entities and services](entities.md)), because that's the only vehicle type where an OTA version string has actually been confirmed. If `ota/check-latest-version` (S05) or any of the E07 OTA probes turn out to return a usable version too, that's the path to adding it there as well.
 
-**Live, not just in a download:** the "SDA data" and "MQTT data" diagnostic sensors list every raw signal the car reports that no entity reads yet, live and continuously - not just once per diagnostics download. They're enabled by default while support for these cars is this early-stage.
+**Live, not just in a download:** the "SDA data" and "MQTT data" diagnostic sensors list every raw signal the car reports that no entity reads yet, live and continuously - not just once per diagnostics download. They're enabled by default while support for these cars is this early-stage. Their attributes are normally kept out of history, since they change with every report. While **Enable redacted API logging** is on, they are recorded too, so you can look back over the last days (as long as Home Assistant keeps history, 10 days by default) to see how a signal changed on a drive or a charge.
 
 | Car | Protocol | Raw-signal sensor | When it's created |
 |---|---|---|---|

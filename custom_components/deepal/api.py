@@ -1353,6 +1353,12 @@ def _live_charge_minutes(value: Any) -> int | None:
     return minutes if minutes is not None and 0 < minutes < 8191 else None
 
 
+def _live_car_status(value: Any) -> int | None:
+    """Return the live carStatus when it is a Vehicle status code (1 or 2), else None."""
+    status = _as_int(value)
+    return status if status in (1, 2) else None
+
+
 def _live_plug_state(params: dict[str, Any]) -> dict[str, Any]:
     """Translate the S07's live gun states onto the REST charge fields.
 
@@ -1416,6 +1422,11 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             "drvMileage": _as_int(params.get("remainedPowerMile")),
             "totalMileage": _as_float(params.get("totalOdometer")),
             "powerStatus": _as_int(params.get("powerStatusFeedBack")),
+            # Beta: carStatus uses REST's Vehicle status codes (1 = in use,
+            # 2 = parked). On an AU S07 (2026-12-11) it read 1 at the end of a
+            # drive while the poll still said 2, and 2 when parked or only
+            # just switched on. Anything else is left to the poll.
+            "status": _live_car_status(params.get("carStatus")),
             # Beta, unconfirmed: only ever seen as 0.0 on a parked car. REST
             # has no speed at all, so this is the S07's only source.
             "speed": _as_float(params.get("vehicleSpeed")),

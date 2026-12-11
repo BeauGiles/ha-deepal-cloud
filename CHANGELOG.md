@@ -4,11 +4,11 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta12) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta13) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
-- **Vehicle status reads In use / Parked** instead of 1 / 2. Update any automation that checks for `1` or `2`.
+- **Vehicle status reads In use / Parked** instead of 1 / 2, and on an S07 with live MQTT on it now updates live. Update any automation that checks for `1` or `2`.
 - **"DC charging current" is now "Battery current".** Only the name changed; the entity ID is the same.
 - **The Max charge limit, Charging schedule start time and Charging schedule end time sensors are gone.** Use the Charge limit number and the Charging schedule start and end time entities instead, and remove the orphaned sensors from Settings → Devices & services → Entities.
 - **Reauthenticate is now Reconfigure**, in the integration's three-dot menu. The "Reauthenticate now" tickbox in Configure is gone.
@@ -19,7 +19,7 @@ Everything from the 0.4.7 betas (beta1 to beta12) since 0.4.6, in one place. The
 ### Added
 
 - **Live MQTT updates for the S07 (opt-in).** Turn on **Keep a live MQTT connection** in Configure. The car pushes about every 30 seconds while it's awake, and the regular poll keeps running underneath. These update live, each checked against the poll on an Australian S07: doors, front locks, windows, lights, tyre pressures, range, odometer (with tenths), power status, state of charge, charge limit, remaining charge time, AC charging current, battery current, cabin temperature and humidity, and the climate set temperature. The session only listens; it never sends anything to the car.
-- **New S07 sensors from the live pushes:** **Speed**, **Charging power** (kW), **Bonnet**, **Front boot**, **Front fog lamps**, **Rear fog lamp** and the four tyre pressure warnings. **Outside temperature** (beta, scale unconfirmed) on the S07 too.
+- **New S07 sensors from the live pushes:** **Speed**, **Charging power** (kW), **Cabin fan level** (beta, diagnostic), **Bonnet**, **Front boot**, **Front fog lamps**, **Rear fog lamp** and the four tyre pressure warnings. **Outside temperature** (beta, scale unconfirmed) on the S07 too.
 - **Location tracker for the S07**, from the poll, and moving with the live pushes when live MQTT is on.
 - **Vehicle location switch** in Configure (S05 and S07). While it's off there is no tracker and the position is dropped from every entity.
 - **Password login (experimental)**, next to the email and SMS codes. Confirmed with an email address on an Australian account; mobile number and password is untested. The password is never stored.
@@ -28,6 +28,7 @@ Everything from the 0.4.7 betas (beta1 to beta12) since 0.4.6, in one place. The
 - **Dashboard warning lights (beta).** Eleven sensors on the S05 (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering), and on the S07 if it ever sends them. A light must stay lit for 60 seconds while the car is ready before the sensor turns on.
 - **Experimental Front defrost switch** (S07), untested on a real car.
 - **"MQTT data" sensor** for the S05, and for the S07 with live MQTT on: every raw signal no entity reads yet. It and the E07's "SDA data" sensor are enabled by default.
+- **Raw signal history while debugging:** with redacted API logging on, the MQTT data and SDA data sensors keep their raw signals in history.
 - **Download diagnostics additions:** an `api_capture` of the last 300 redacted REST and MQTT exchanges (with redacted API logging on), a `live_mqtt` health section, a `location_check` section, and more read-only endpoint probes, now run on the S05 as well.
 - **The control PIN is checked with Changan** when you change it in Configure.
 - **Documentation:** a shorter README, a separate-account guide, and new pages for [entities](docs/entities.md), [diagnostics](docs/diagnostics.md), [regions](docs/regions.md), [polling, calls and data sources](docs/polling-and-data-sources.md) and [MQTT findings](docs/mqtt-app-findings.md). [TESTING.md](TESTING.md) lists what has been checked on a real car, and [TODO.md](TODO.md) the open work.
@@ -56,6 +57,14 @@ Everything from the 0.4.7 betas (beta1 to beta12) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta13] - 2026-12-11
+
+### Added
+
+- **S07 Vehicle status updates live (beta).** With live MQTT on, Vehicle status now follows the car's live `carStatus`, which uses the same codes (1 = In use, 2 = Parked). The poll only changes Vehicle status at a vehicle refresh, which is skipped while pushes arrive, so on a drive it kept saying Parked. The live value wins while pushes are arriving; once they stop, the poll decides again. On an AU S07 `carStatus` read 1 at the end of a drive and 2 when parked or only just switched on, so it may mean "driving" rather than "car on".
+- **Cabin fan level (S07, beta, diagnostic).** With live MQTT on, a new sensor shows `frontReqWindLevel`, with `airConditioningHairRatings` and the air direction as attributes. Both read 7 just after power-on and 0 after switching off, so they look like the fan speed. It is here to build up history and see whether it can tell when the climate is running. It goes unknown 5 minutes after pushes stop, like Speed.
+- **Raw signal history while debugging.** With **Enable redacted API logging** on, the MQTT data and SDA data sensors keep their raw signals in history too, for as long as Home Assistant keeps history (10 days by default). With it off, as before, they show live but nothing is written to the database. Changing the option reloads the integration.
 
 ## [0.4.7-beta12] - 2026-12-11
 
