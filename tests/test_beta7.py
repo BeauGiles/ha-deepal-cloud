@@ -6,6 +6,7 @@ login form's default country."""
 from __future__ import annotations
 
 import asyncio
+import time
 import types
 
 import pytest
@@ -298,7 +299,7 @@ class TestS07Speed:
     def test_a_newer_rest_poll_keeps_live_only_fields(self):
         coordinator, _ = make_coordinator()
         coordinator._live_overlay = {"vehicleStatus": {"speed": 42.5, "soc": 10}, "door": {"driverLock": 1}}
-        coordinator._live_overlay_at_ms = 1
+        coordinator._live_overlay_at_ms = int(time.time() * 1000) - 60_000  # a minute ago
         rest = {"lastUpdatedAt": "9999999999999", "vehicleStatus": {"soc": 74}, "door": {"driverLock": 0}}
         kept = coordinator._merge_live_into_rest(rest)
         assert kept["vehicleStatus"] == {"speed": 42.5, "soc": 74}
@@ -497,3 +498,36 @@ class _VolStub:
     @staticmethod
     def In(options):  # noqa: N802
         return options
+
+
+class TestStaleLiveValues:
+    REST = {"lastUpdatedAt": "9999999999999", "vehicleStatus": {"soc": 74}, "door": {"driverLock": 0}}
+
+    def _coordinator(self, age_s):
+        coordinator, _ = make_coordinator()
+        coordinator._live_overlay = {
+            "vehicleStatus": {"speed": 60.0, "soc": 70},
+            "door": {"hood": 0},
+            "rawMqtt": {"vehicleSpeed": 60.0, "totalVoltage": 370.0, "totalCurrent": 50.0, "hood": 0},
+        }
+        coordinator._live_overlay_at_ms = int(time.time() * 1000) - age_s * 1000
+        return coordinator
+
+    def test_recent_pushes_keep_speed(self):
+        merged = self._coordinator(60)._merge_live_into_rest(dict(self.REST))
+        assert merged["vehicleStatus"]["speed"] == 60.0
+        assert merged["rawMqtt"]["totalVoltage"] == 370.0
+
+    def test_after_five_quiet_minutes_speed_and_charging_inputs_go(self):
+        merged = self._coordinator(301)._merge_live_into_rest(dict(self.REST))
+        assert "speed" not in merged["vehicleStatus"]
+        assert merged["vehicleStatus"]["soc"] == 74  # REST, as before
+        assert merged["rawMqtt"] == {"hood": 0}
+        assert merged["door"]["hood"] == 0  # body states are kept
+
+    def test_the_next_push_brings_them_back(self):
+        coordinator = self._coordinator(301)
+        coordinator.data = {"vehicle": {"protocolType": "TLV"}, "condition": dict(self.REST)}
+        coordinator._merge_live_into_rest(dict(self.REST))
+        coordinator._on_live_condition({"vehicleStatus": {"speed": 12.0}, "rawMqtt": {"vehicleSpeed": 12.0}})
+        assert coordinator._live_overlay["vehicleStatus"]["speed"] == 12.0

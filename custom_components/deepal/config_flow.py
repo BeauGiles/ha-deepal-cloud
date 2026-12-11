@@ -93,7 +93,13 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_LOGIN_METHOD, default=LOGIN_METHOD_EMAIL): vol.In(LOGIN_METHOD_OPTIONS),
+                vol.Required(CONF_LOGIN_METHOD, default=LOGIN_METHOD_EMAIL): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=list(LOGIN_METHOD_OPTIONS),
+                        translation_key="login_method",
+                        mode=selector.SelectSelectorMode.LIST,
+                    )
+                ),
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema)

@@ -169,5 +169,14 @@
       "title": "El uso compartido de la ubicación de Deepal está desactivado",
       "description": "El coche no está compartiendo su ubicación, así que el rastreador Ubicación no tiene posición. Activa el uso compartido de la ubicación en los ajustes de privacidad del coche; este aviso desaparece en la siguiente actualización. Para dejar de rastrear, desactiva Ubicación del vehículo en Configurar."
     }
+  },
+  "selector": {
+    "login_method": {
+      "options": {
+        "email": "Código por correo",
+        "phone": "Código por teléfono/SMS",
+        "password": "Contraseña (experimental)"
+      }
+    }
   }
 }

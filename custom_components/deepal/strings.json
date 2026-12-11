@@ -521,5 +521,14 @@
         "name": "Location"
       }
     }
+  },
+  "selector": {
+    "login_method": {
+      "options": {
+        "email": "Email code",
+        "phone": "Phone/SMS code",
+        "password": "Password (experimental)"
+      }
+    }
   }
 }

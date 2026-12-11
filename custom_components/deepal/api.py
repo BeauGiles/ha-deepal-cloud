@@ -1313,6 +1313,15 @@ _TLV_MAPPED_KEYS = frozenset(
         "remainedPowerMile",
         "totalOdometer",
         "vehicleSpeed",
+        "soc",
+        "socDsp",
+        "chargeSoc",
+        "chargDeltMins",
+        "obcChrgInpAcI",
+        "totalCurrent",
+        "vehicleTemperature",
+        "innerHumidity",
+        "airConditioningSetTemperature",
         "lfPressureWarning",
         "rfPressureWarning",
         "lrPressureWarning",
@@ -1332,6 +1341,18 @@ _TLV_MAPPED_KEYS = frozenset(
 )
 
 
+def _lit(value: Any) -> int | None:
+    """1 for a lit S07 light, 0 for off, None for anything else (such as 3)."""
+    number = _as_int(value)
+    return number if number in (0, 1) else None
+
+
+def _live_charge_minutes(value: Any) -> int | None:
+    """Minutes to full, or None for 0 and the 8191 "no estimate" placeholder."""
+    minutes = _as_int(value)
+    return minutes if minutes is not None and 0 < minutes < 8191 else None
+
+
 def _environmental_temp_tenths(value: Any) -> int | None:
     """Return the S07 ``environmentalTemp`` in tenths of a degree (beta: value / 5)."""
     raw = _as_float(value)
@@ -1345,8 +1366,8 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
     real AU S07 (2026-12) are mapped; everything else keeps coming from the
     REST poll. Deliberately left out because the encodings differ from REST:
     ``trunk`` (MQTT 3 while REST said 0), the seat heat/vent levels (6 vs 0),
-    ``steeringWheelHeating`` (1 vs 0), the rear door locks (3) and every charge
-    field (``chargeStatus`` 3 vs REST 1; ``chargeSoc`` is the charge limit).
+    ``steeringWheelHeating`` (1 vs 0), the rear door locks (3), ``chargeStatus``
+    (1 while REST said 6) and the gun states (1 while REST said 3).
     Signals missing from a report are left out, so a partial delta never
     blanks a REST value. Every raw signal is also passed on as ``rawMqtt``, so
     the "MQTT data" sensor and diagnostics show the ones not mapped yet.
@@ -1375,6 +1396,23 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             # Beta, unconfirmed: only ever seen as 0.0 on a parked car. REST
             # has no speed at all, so this is the S07's only source.
             "speed": _as_float(params.get("vehicleSpeed")),
+            # Checked while AC charging (2026-12-11): soc and socDsp both 67
+            # while the slower REST poll still said 66.
+            "soc": _percent_or_none(_as_int(_first(params, "socDsp", "soc"))),
+        },
+        # Checked against REST while AC charging on a 10.4 kW wallbox and again
+        # at about 4.7 kW (2026-12-11). Each live value tracked its REST field.
+        "charge": {
+            "soc": _percent_or_none(_as_int(_first(params, "socDsp", "soc"))),
+            # chargeSoc 90 = REST maxSocPercent 90 (the charge limit).
+            "maxSocPercent": _percent_or_none(_as_int(params.get("chargeSoc"))),
+            # chargDeltMins 141 / 98 vs REST remainChargeTime 144 / 100.
+            "remainChargeTime": _live_charge_minutes(params.get("chargDeltMins")),
+            # obcChrgInpAcI 43.6 / 20.7 vs REST acChargeCurrent 43.7 / 22.5.
+            "acChargeCurrent": _as_float(params.get("obcChrgInpAcI")),
+            # totalCurrent -27.4 / -12.5 vs REST dcChargeCurrent -27.4 / -13.5:
+            # the pack current behind the Battery current sensor.
+            "dcChargeCurrent": _as_float(params.get("totalCurrent")),
         },
         "door": {
             "doors": doors if None not in doors else None,
@@ -1408,7 +1446,29 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
         # Beta, unconfirmed scale: 155 on a ~32 C afternoon, so value / 5 in
         # degrees (stored in tenths like the S05's outsideTemp). The raw signal
         # stays on the MQTT data sensor so the scale can be checked.
-        "hvac": {"outsideTemp": _environmental_temp_tenths(params.get("environmentalTemp"))},
+        "hvac": {
+            "outsideTemp": _environmental_temp_tenths(params.get("environmentalTemp")),
+            # vehicleTemperature 22 / 27 = REST insideTemp 220 / 270 (tenths);
+            # innerHumidity 22 = REST insideHumidity 22; the set temperature
+            # 18 = REST remoteTemp 180.
+            "insideTemp": _tenths(params.get("vehicleTemperature")),
+            "insideHumidity": _humidity_percent(params.get("innerHumidity")),
+            "remoteTemp": _tenths(params.get("airConditioningSetTemperature")),
+        },
+        # Beta: the S05's dashboard light names. The S07 hasn't been seen to
+        # send them; if it does, only 1 counts as lit (it uses 3 for "no
+        # reading" elsewhere). Kept off the mapped list so the raw values stay
+        # on the MQTT data sensor.
+        "warningLights": {
+            "battery12v": _lit(params.get("batt12VLightStatus")),
+            "tpms": _lit(params.get("tpmsLightStatus")),
+            "brakeFluid": _lit(params.get("brakeFluidLightStatus")),
+            "brake": _lit(params.get("brakeLightStatus")),
+            "powerLimit": _lit(params.get("powerLimitLightStatus")),
+            "powerSystem": _lit(params.get("powerSystemLightStatus")),
+            "tractionBatteryLow": _lit(params.get("bcuBattSocLightStatus")),
+            "coolantTemperature": _lit(params.get("coolanTemperatureLightStatus")),
+        },
         # Checked 2026-12-11: the pushed position matches REST locationGeo to
         # within 4 m, as plain degrees. REST keeps locationSwitch.
         "locationGeo": {
@@ -2952,6 +3012,7 @@ class DeepalClient:
                             secret_key = secret_key or self._mqtt_secret_from_payload(payload)
                             continue
                         self._capture("mqtt_push", protocol="tlv", topic=_redact_topic(topic), signals=params)
+                        drop_stale_warning_lights(accumulated, params)
                         accumulated.update(params)
                         overlay = _tlv_condition_overlay(accumulated, self.drive_side)
                         if overlay:

@@ -169,5 +169,14 @@
       "title": "Locatie delen van Deepal staat uit",
       "description": "De auto deelt zijn locatie niet, dus de Locatie-tracker heeft geen positie. Zet locatie delen aan in de privacy-instellingen van de auto; deze waarschuwing verdwijnt bij de volgende verversing. Wil je niet meer volgen, zet dan Voertuiglocatie uit onder Configureren."
     }
+  },
+  "selector": {
+    "login_method": {
+      "options": {
+        "email": "Code per e-mail",
+        "phone": "Code per telefoon/sms",
+        "password": "Wachtwoord (experimenteel)"
+      }
+    }
   }
 }

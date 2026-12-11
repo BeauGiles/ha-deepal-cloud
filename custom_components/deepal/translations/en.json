@@ -521,5 +521,14 @@
       "title": "Deepal location sharing is off",
       "description": "The car is not sharing its location, so the Location tracker has no position. Turn location sharing on in the car's privacy settings; this warning clears on the next refresh. To stop tracking instead, turn off Vehicle location under Configure."
     }
+  },
+  "selector": {
+    "login_method": {
+      "options": {
+        "email": "Email code",
+        "phone": "Phone/SMS code",
+        "password": "Password (experimental)"
+      }
+    }
   }
 }

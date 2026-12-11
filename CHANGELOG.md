@@ -2,6 +2,19 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.4.7-beta10] - 2026-12-11
+
+### Added
+
+- **More S07 values update live.** With live MQTT on, these S07 sensors now update with each push (about every 30 seconds while the car is awake) instead of only at each poll: **State of charge**, **Charge limit**, **Remaining charge time**, **AC charging current**, **Battery current**, cabin temperature, cabin humidity and the climate set temperature. Each live signal was checked against its REST value while charging, at about 10 kW and again at about 4.7 kW. Live values arrive first: during the check, the live charge level read 67% while the poll still said 66%.
+- **S07 warning lights, if the car sends them (beta).** The S05's warning light sensors from beta8 also work on the S07, if it ever sends the same signals. The S07 hasn't been seen to. Only a reading of 1 counts as lit; anything else (such as the S07's 3 for "no reading") shows as unknown. The raw values stay on the MQTT data sensor.
+
+### Changed
+
+- **Speed and Charging power go unknown when live pushes stop.** REST has nothing to replace them with, so before this they kept their last live reading after the live session dropped: a parked car could still show 60 km/h. Now, at the first poll after five minutes without a push, both show as unknown (Charging power still shows 0 once the poll says the gun is unplugged). The next push brings them back. Values REST also reports, such as State of charge, already fall back to the poll. Body states such as the bonnet are kept, since they can't change while the car is asleep and not pushing.
+- **Login method names are translated.** "Email code", "Phone/SMS code" and "Password (experimental)" now show in Spanish, Italian, Portuguese and Dutch too.
+- **Email password login is confirmed.** The experimental password login from beta9 worked on an Australian S07 account using an email address: Changan returned a normal session, and polling and live MQTT carried on as usual. Logging in with a mobile number and password is still untested.
+
 ## [0.4.7-beta9] - 2026-12-11
 
 ### Added
