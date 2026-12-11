@@ -122,7 +122,7 @@
           "active_refresh_interval": "How often Home Assistant sends the signed refresh command that asks the cloud/car for newer vehicle data. Only used when remote commands are enabled.",
           "control_pin": "The same PIN used for remote controls in the official Deepal app. Required when remote commands are enabled. Checked with Changan when you change it.",
           "enable_commands": "Allow Home Assistant to send signed commands to the car, such as lock, climate, charging and windows. Which controls appear depends on the car.",
-          "enable_api_logging": "Write redacted Deepal API requests and responses to the Home Assistant log for troubleshooting. Tokens, PINs, signatures, keys, and account identifiers are filtered, but vehicle data may still appear. Leave disabled unless debugging. While on, the last few hundred exchanges are also kept, redacted, in Download diagnostics, so one file is enough for a bug report.",
+          "enable_api_logging": "Write redacted Deepal API requests and responses to the Home Assistant log for troubleshooting. Tokens, PINs, signatures, keys, and account identifiers are filtered, but vehicle data may still appear. Leave disabled unless debugging. While on, the last few hundred exchanges are also kept, redacted, in Download diagnostics, so one file is enough for a bug report. The MQTT data and SDA data sensors also keep their raw signals in history while it is on, for as long as Home Assistant keeps history (10 days by default).",
           "enable_live_mqtt": "Experimental. Keeps one connection open so some values, such as doors, locks, tyre pressures and the odometer, update between polls. The regular poll keeps running either way, so turning this off or a dropped connection never leaves data older than the poll interval.",
           "low_tyre_pressure_kpa": "Warn when any tyre is below this pressure (used by the Low tyre pressure sensor). Default 230 kPa; lower or raise it to match this car's own placard minimum.",
           "enable_location": "Show the car's position as a Location device tracker, with altitude, heading, satellites and GPS time as attributes. Off by default. While off, Home Assistant keeps no position for this car.",
@@ -223,6 +223,9 @@
       },
       "charging_power": {
         "name": "Charging power"
+      },
+      "cabin_fan_level": {
+        "name": "Cabin fan level"
       },
       "remain_charge_time": {
         "name": "Remaining charge time"

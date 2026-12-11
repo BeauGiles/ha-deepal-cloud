@@ -85,9 +85,11 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Position (tracker) | Yes | Yes | Needs Vehicle location on |
 | Location sharing on/off | Yes | No | |
 | Power status | Yes | Yes | |
+| Vehicle status (In use, Parked) | Yes, at a vehicle refresh | Yes (beta) | Live `carStatus`; the refresh is skipped while pushes arrive |
+| Cabin fan level | No | Yes (beta) | Diagnostic; looks like the fan speed |
 | OTA updates, firmware version | Separate calls | No | |
 
-Live-only values (Speed, Charging power) go unknown at the first poll after 5 minutes without a push, and come back with the next push. Bonnet, front boot and position keep their last value, since they can't change while the car is asleep.
+Live-only values (Speed, Charging power, Cabin fan level) go unknown at the first poll after 5 minutes without a push, and come back with the next push. Bonnet, front boot and position keep their last value, since they can't change while the car is asleep.
 
 ## Call budget
 

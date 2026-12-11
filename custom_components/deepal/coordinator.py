@@ -67,7 +67,7 @@ _LOGGER = logging.getLogger(__name__)
 #: _expire_volatile_live_values). The S07 sends a snapshot every 30 s while
 #: awake, so five minutes of silence means the session or the car has stopped.
 LIVE_VALUES_STALE_SECONDS = 300
-_VOLATILE_SIGNALS = frozenset({"vehicleSpeed", "totalVoltage", "totalCurrent"})
+_VOLATILE_SIGNALS = frozenset({"vehicleSpeed", "totalVoltage", "totalCurrent", "frontReqWindLevel", "airConditioningHairRatings"})
 
 #: Raw MQTT signals that describe where the car is, dropped with locationGeo
 #: while Vehicle location is off.
@@ -268,7 +268,21 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         rest_charge = _charge_fingerprint(condition.get("charge"))
         condition = merge_condition(overlay, condition)
         condition = self._keep_live_plug_state(condition, overlay, rest_charge)
+        condition = self._keep_live_car_status(condition, overlay)
         return _keep_precise_odometer(condition, overlay)
+
+    def _keep_live_car_status(self, condition: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+        """Keep the live Vehicle status over a newer REST poll while pushes are fresh.
+
+        REST's status only changes at a vehicle refresh, which is skipped while
+        pushes arrive, so on a drive it kept saying parked. Once pushes stop,
+        REST decides again.
+        """
+        live = (overlay.get("vehicleStatus") or {}).get("status")
+        status = condition.get("vehicleStatus")
+        if live is None or not isinstance(status, dict) or not self._live_pushes_are_fresh():
+            return condition
+        return {**condition, "vehicleStatus": {**status, "status": live}}
 
     def _keep_live_plug_state(
         self, condition: dict[str, Any], overlay: dict[str, Any], rest_charge: tuple[Any, ...]

@@ -4,7 +4,7 @@ What has been checked on a real car, and what still needs checking. If you can c
 
 The automated tests (`pytest`) cover parsing, merging and every fix in the changelog, but they can only use values a real car has already sent. This page is about the real cars.
 
-Last updated for 0.4.7-beta12 (2026-12-11).
+Last updated for 0.4.7-beta13 (2026-12-11).
 
 ## Deepal S07 (`TLV`)
 
@@ -36,6 +36,8 @@ Tested on an Australian S07 and a UK S07.
 | DC fast charging | Charge at a DC charger with live MQTT on | Plug readings, charging status and charging power not seen on DC |
 | Charge Complete | Let a charge reach the charge limit while plugged in | Not yet seen at the limit with a plug in |
 | Seat and steering wheel heating (live) | Turn them on with live MQTT on | Live values differ from the poll (6 vs 0, 1 vs 0); not used yet |
+| Vehicle status (live) | Turn on redacted API logging, drive, then check Vehicle status history | `carStatus` read 1 at the end of a drive and 2 just after power-on; may mean driving rather than car on |
+| Cabin fan level | Run the climate with the car parked, then drive with it off | 7 after power-on, 0 after switching off |
 | Front defrost switch | Use the switch and watch the car | Endpoint captured from the app; untested |
 | Tyre pressure warnings | Only if one happens | Never seen on; warnings wait 60 seconds before turning on |
 | Dashboard warning lights | Only if the car sends them | Not seen on an S07 yet |
