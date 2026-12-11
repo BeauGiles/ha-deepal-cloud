@@ -29,6 +29,7 @@ from .const import (
     CONF_ENABLE_API_LOGGING,
     CONF_ENABLE_COMMANDS,
     CONF_ENABLE_LIVE_MQTT,
+    CONF_ENABLE_LOCATION,
     CONF_LANGUAGE,
     CONF_LOGIN_METHOD,
     CONF_LOW_TYRE_PRESSURE_KPA,
@@ -46,6 +47,8 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     LOGIN_DEFAULT_COUNTRY,
+    location_enabled,
+    vehicle_needs_location_qr,
     vehicle_reports_location,
     vehicle_supports_commands,
     vehicle_supports_live_mqtt,
@@ -415,6 +418,8 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             CONF_DEVICE_ID: info[CONF_DEVICE_ID],
             CONF_PRIVATE_KEY: info[CONF_PRIVATE_KEY],
             CONF_ENABLE_COMMANDS: enable_commands and commands_ok,
+            # Off for new entries; turn on under Configure -> Vehicle location.
+            CONF_ENABLE_LOCATION: False,
         }
         if control_pin and commands_ok:
             data[CONF_CONTROL_PIN] = control_pin
@@ -547,9 +552,13 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
         # Unknown vehicle (entry not loaded): show everything rather than guess.
         commands = vehicle is None or vehicle_supports_commands(vehicle)
         live_mqtt = vehicle is None or vehicle_supports_live_mqtt(vehicle)
-        # The QR link only turns location sharing on, so hide it while the car
-        # already shares its position (an S07 normally does, with no QR step).
-        location = vehicle is None or (vehicle_reports_location(vehicle) and not self._location_sharing_on())
+        location = vehicle is None or vehicle_reports_location(vehicle)
+        # The QR link only turns location sharing on, and only the S05 uses
+        # one: hide it on other cars, while location is off, and while the
+        # car already shares its position.
+        location_qr = vehicle is None or (
+            vehicle_needs_location_qr(vehicle) and location_enabled(data) and not self._location_sharing_on()
+        )
 
         fields: dict[Any, Any] = {
             vol.Optional(CONF_SCAN_INTERVAL, default=data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)): selector.NumberSelector(
@@ -597,5 +606,7 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
             )
         )
         if location:
+            fields[vol.Optional(CONF_ENABLE_LOCATION, default=location_enabled(data))] = bool
+        if location_qr:
             fields[vol.Optional(CONF_QR_AUTH_URL, default="")] = str
         return self.async_show_form(step_id="init", data_schema=vol.Schema(fields), errors=errors)

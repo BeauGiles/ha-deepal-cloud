@@ -86,6 +86,7 @@
           "enable_api_logging": "Attiva il log API oscurato",
           "enable_live_mqtt": "Mantieni una connessione MQTT live",
           "low_tyre_pressure_kpa": "Soglia di avviso per pressione pneumatici bassa",
+          "enable_location": "Posizione del veicolo",
           "qr_auth_url": "URL autorizzazione posizione QR"
         },
         "data_description": {
@@ -96,6 +97,7 @@
           "enable_api_logging": "Scrive nel log di Home Assistant le richieste e le risposte dell'API Deepal con i dati oscurati, per la risoluzione dei problemi. Token, PIN, firme, chiavi e identificativi dell'account vengono filtrati, ma i dati del veicolo potrebbero comunque comparire. Lascialo disattivato se non stai eseguendo il debug. Quando è attivo, anche le ultime centinaia di scambi vengono conservate, oscurate, in Scarica diagnostica, così basta un solo file per segnalare un problema.",
           "enable_live_mqtt": "Sperimentale. Mantiene una connessione aperta così alcuni valori, come porte, serrature, pressione degli pneumatici e contachilometri, si aggiornano tra un'interrogazione e l'altra. L'interrogazione periodica continua comunque, quindi disattivarla o perdere la connessione non lascia mai dati più vecchi dell'intervallo di interrogazione.",
           "low_tyre_pressure_kpa": "Avvisa quando uno pneumatico scende sotto questa pressione (usato dal sensore Pressione pneumatici bassa). Predefinito 230 kPa; alzalo o abbassalo per adattarlo alla targhetta minima di questa auto.",
+          "enable_location": "Mostra la posizione dell'auto come tracker Posizione, con altitudine, direzione, satelliti e ora GPS come attributi. Disattivato per impostazione predefinita. Quando è disattivato, Home Assistant non conserva alcuna posizione di quest'auto.",
           "qr_auth_url": "Incolla il link del codice QR dall'unità centrale dell'auto (Privacy → Autorizzazione posizione), oppure il semplice token qrCode. Lascia vuoto per saltare. Non viene salvato."
         }
       }
@@ -134,6 +136,10 @@
           }
         }
       }
+    },
+    "location_sharing_off": {
+      "title": "La condivisione della posizione Deepal è disattivata",
+      "description": "L'auto non sta condividendo la sua posizione, quindi il tracker Posizione non ha una posizione. Attiva la condivisione della posizione nelle impostazioni privacy dell'auto; questo avviso scompare al prossimo aggiornamento. Per smettere di tracciare, disattiva Posizione del veicolo in Configura."
     }
   }
 }

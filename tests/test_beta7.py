@@ -12,15 +12,19 @@ import pytest
 
 from custom_components.deepal import binary_sensor as binary_sensor_module
 from custom_components.deepal import config_flow as config_flow_module
+from custom_components.deepal import coordinator as coordinator_module
 from custom_components.deepal.api import API_CAPTURE_MAX, DeepalApiError
 from custom_components.deepal.binary_sensor import BINARY_SENSORS, WARNING_SETTLE_SECONDS, DeepalBinarySensor
 from custom_components.deepal.const import (
     CONF_CONTROL_PIN,
     CONF_COUNTRY,
     CONF_ENABLE_COMMANDS,
+    CONF_ENABLE_LOCATION,
     CONF_QR_AUTH_URL,
     DEFAULT_COUNTRY,
     LOGIN_DEFAULT_COUNTRY,
+    location_enabled,
+    vehicle_needs_location_qr,
 )
 from tests.test_beta5 import S05, S07, _options_flow
 from tests.test_s05_live_mqtt import make_client
@@ -164,20 +168,83 @@ class TestPinCheckedOnChange:
 
 
 class TestLocationQrField:
-    def _fields(self, monkeypatch, vehicle, switch):
-        flow, shown = _options_flow(monkeypatch, vehicle)
+    def _fields(self, monkeypatch, vehicle, switch, options=None):
+        flow, shown = _options_flow(monkeypatch, vehicle, options=options)
         if switch is not None:
             flow.config_entry.runtime_data.data["condition"] = {"locationGeo": {"locationSwitch": switch}}
         asyncio.run(flow.async_step_init())
         return set(shown["data_schema"])
 
-    @pytest.mark.parametrize("vehicle", [S05, S07])
-    def test_hidden_while_sharing_is_on(self, monkeypatch, vehicle):
-        assert CONF_QR_AUTH_URL not in self._fields(monkeypatch, vehicle, 1)
+    def test_s05_hides_it_while_sharing_is_on(self, monkeypatch):
+        assert CONF_QR_AUTH_URL not in self._fields(monkeypatch, S05, 1)
 
-    @pytest.mark.parametrize(("vehicle", "switch"), [(S05, 0), (S07, 0), (S07, None), (S05, "0")])
-    def test_shown_when_sharing_is_off_or_unknown(self, monkeypatch, vehicle, switch):
-        assert CONF_QR_AUTH_URL in self._fields(monkeypatch, vehicle, switch)
+    @pytest.mark.parametrize("switch", [0, "0", None])
+    def test_s05_shows_it_when_sharing_is_off_or_unknown(self, monkeypatch, switch):
+        assert CONF_QR_AUTH_URL in self._fields(monkeypatch, S05, switch)
+
+    @pytest.mark.parametrize("switch", [0, 1, None])
+    def test_the_s07_never_needs_it(self, monkeypatch, switch):
+        fields = self._fields(monkeypatch, S07, switch)
+        assert CONF_QR_AUTH_URL not in fields
+        assert CONF_ENABLE_LOCATION in fields
+
+    def test_hidden_while_vehicle_location_is_off(self, monkeypatch):
+        fields = self._fields(monkeypatch, S05, 0, options={CONF_ENABLE_LOCATION: False})
+        assert CONF_QR_AUTH_URL not in fields
+        assert CONF_ENABLE_LOCATION in fields
+
+
+class TestVehicleLocationOption:
+    def test_entries_from_before_the_option_keep_their_tracker(self):
+        assert location_enabled({}) is True
+        assert location_enabled({CONF_ENABLE_LOCATION: False}) is False
+
+    def test_qr_only_for_the_s05(self):
+        assert vehicle_needs_location_qr(S05)
+        assert not vehicle_needs_location_qr(S07)
+        assert not vehicle_needs_location_qr({"protocolType": "SDA-MQTT"})
+
+    def _coordinator(self, enabled):
+        coordinator, captured = make_coordinator()
+        coordinator.entry = types.SimpleNamespace(entry_id="e1", data={}, options={CONF_ENABLE_LOCATION: enabled})
+        return coordinator, captured
+
+    def test_off_drops_the_position_from_every_update(self):
+        coordinator, captured = self._coordinator(False)
+        coordinator._async_set_condition({"locationGeo": {"lat": "1"}, "door": {"driverLock": 1}})
+        assert "locationGeo" not in captured["condition"]
+        assert captured["condition"]["door"] == {"driverLock": 1}
+        coordinator._on_live_condition({"locationGeo": {"lat": "2"}})
+        assert "locationGeo" not in captured["condition"]
+
+    def test_on_keeps_it(self):
+        coordinator, captured = self._coordinator(True)
+        coordinator._async_set_condition({"locationGeo": {"lat": "1"}})
+        assert captured["condition"]["locationGeo"] == {"lat": "1"}
+
+    def _issues(self, monkeypatch, vehicle, enabled, switch=0):
+        coordinator, _ = self._coordinator(enabled)
+        coordinator.hass = None
+        calls = []
+        fake_ir = types.SimpleNamespace(
+            IssueSeverity=types.SimpleNamespace(WARNING="warning"),
+            async_create_issue=lambda hass, domain, issue_id, **kw: calls.append(("create", kw)),
+            async_delete_issue=lambda hass, domain, issue_id: calls.append(("delete", {})),
+        )
+        monkeypatch.setattr(coordinator_module, "ir", fake_ir)
+        coordinator._async_sync_location_permission_issue({"locationGeo": {"locationSwitch": switch}}, vehicle)
+        return calls
+
+    def test_the_s05_repair_offers_the_qr_fix(self, monkeypatch):
+        (kind, kw), = self._issues(monkeypatch, S05, True)
+        assert kind == "create" and kw["is_fixable"] is True and kw["translation_key"] == "location_permission"
+
+    def test_the_s07_repair_just_explains(self, monkeypatch):
+        (kind, kw), = self._issues(monkeypatch, S07, True)
+        assert kind == "create" and kw["is_fixable"] is False and kw["translation_key"] == "location_sharing_off"
+
+    def test_no_repair_while_the_option_is_off(self, monkeypatch):
+        assert self._issues(monkeypatch, S07, False) == [("delete", {})]
 
 
 class TestLoginCountryDefault:
@@ -201,3 +268,22 @@ class TestLoginCountryDefault:
     def test_stored_entry_fallback_is_unchanged(self):
         # Older entries without a stored country must stay on their cluster.
         assert DEFAULT_COUNTRY == "GB"
+
+
+class TestTrackerFollowsTheOption:
+    def test_off_removes_the_tracker_instead_of_adding_it(self, monkeypatch):
+        from custom_components.deepal import device_tracker
+        from tests.test_qr_location_auth import _FakeCoordinator
+
+        removed = []
+        registry = types.SimpleNamespace(
+            async_get_entity_id=lambda platform, domain, unique_id: f"{platform}.{unique_id}",
+            async_remove=removed.append,
+        )
+        monkeypatch.setattr(device_tracker.er, "async_get", lambda hass: registry)
+        coordinator = _FakeCoordinator({})
+        coordinator.location_enabled = False
+        entities = []
+        asyncio.run(device_tracker.async_setup_entry(None, types.SimpleNamespace(runtime_data=coordinator), entities.extend))
+        assert entities == []
+        assert removed == ["device_tracker.veh-1_location"]

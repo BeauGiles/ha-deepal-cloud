@@ -10,10 +10,11 @@ Ideas taken from testing [Sunek0/ha-deepal-alternative](https://github.com/Sunek
 
 - **API capture in Download diagnostics.** With *Enable redacted API logging* on, the integration keeps the last 300 REST and MQTT exchanges in memory, redacted, and includes them in the device's **Download diagnostics** file as `api_capture`. One file is now enough for a bug report, with no need to copy lines out of the Home Assistant log. The log lines are still written as before. Nothing is kept while the option is off.
 - **The control PIN is checked when you change it.** Saving a new PIN in Configure now checks it with Changan first, and shows an error instead of saving a PIN the car would reject at the first command. An unchanged PIN is never sent again, since every wrong try counts towards the account's attempt limit.
+- **Vehicle location option, off by default.** **Configure** has a new **Vehicle location** switch on the S05 and S07. While it is off there is no Location tracker, no location repair, and the position is dropped from the car's data, so no entity (including Raw condition data) holds it. New setups start with it off. Entries set up before this release keep their tracker until you turn it off.
 
 ### Changed
 
-- **The location QR field only shows when it's needed.** Configure hides **Location permission QR URL** while the car reports location sharing as on. An S07 shares its position without any QR step. The repair raised while sharing is off now also says what to do when the head unit shows no QR code.
+- **The location QR field is S05 only, and only when needed.** **Location permission QR URL** now shows only on an S05, with Vehicle location on, while the car reports location sharing as off. The S07 shares its position once sharing is on in the car, so it never shows the field. Its "location sharing is off" repair now explains that instead of asking for a QR code. The S05 repair also says what to do when the head unit shows no QR code.
 - **The login form starts on Australia.** New logins pre-select Australia as the country. Logging in again with Reconfigure pre-selects the entry's own country. The server cluster still follows the country you pick.
 - **Tyre warnings wait 60 seconds before turning on.** The car runs a self-test when it wakes and can briefly raise warning flags. A per-wheel tyre warning (S05) now only turns on once the flag has stayed set for 60 seconds, and turns off as soon as it clears.
 - **The location hash is redacted** in logs and diagnostics, along with the coordinates.

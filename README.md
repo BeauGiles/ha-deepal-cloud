@@ -270,17 +270,18 @@ After setup, **Configure** holds the poll intervals and options, and only shows 
 
 ## Location
 
-**S05 and S07.** The S05 reports its GPS position over MQTT. The S07 (`TLV`) reports it in its REST condition, so the tracker updates with each poll. Confirmed on an Australian S07; untested on a real S05. The E07 (`SDA-MQTT`) does not report location, so it has no tracker. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
+**Off by default.** Turn on **Vehicle location** under **Configure** to get a **Location** device tracker for the car. While it is off, Home Assistant keeps no position for the car: the tracker is removed and the position is dropped from every update, including **Raw condition data**. Entries set up before this option existed keep their tracker until you turn it off.
 
-Most cars already share their location, and then there is nothing to do: the tracker just works. An Australian S07 with location sharing on needed no QR step.
+**S05 and S07.** The S05 reports its GPS position over MQTT. The S07 (`TLV`) reports it in its REST condition, so the tracker updates with each poll. Confirmed on an Australian S07; untested on a real S05. The E07 (`SDA-MQTT`) does not report location, so it has no tracker or option. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
 
-If the car reports location sharing as off, Home Assistant raises a repair and Configure shows a **Location permission QR URL** field (it is hidden while sharing is on). Allow sharing on the head unit under **Privacy → Location permission**. If that screen shows a QR code, paste the QR URL, or the bare `qrCode` value, into any of these:
+The tracker shows the car's zone (for example **Home**) or **Away**, with altitude, heading, satellite count, GPS time and whether location sharing is on as attributes. Speed is a separate **Speed** sensor on the S05. The S07's live MQTT data includes a `vehicleSpeed` signal (see the MQTT data sensor), but it hasn't been checked while driving yet, so it isn't mapped. The integration does not look up a street address, because that would send the car's position to a third-party service. If you want one, a reverse-geocoding integration such as [Places](https://github.com/custom-components/places) can read this tracker.
 
-- The integration's **Configure** dialog, in **Location permission QR URL**. The URL is used once and is not saved.
-- The repair that Home Assistant raises while location sharing is off.
-- The `deepal.authorize_qr` service. Pass `qr_code`, and pass `entry_id` when more than one Deepal vehicle is set up.
+**Location sharing.** The car has to share its location. If it reports sharing as off, Home Assistant raises a repair.
 
-If the screen shows no QR code, turning sharing on in the car is enough; the repair clears on the next refresh. No control PIN is required. Home Assistant then exposes a device tracker with the car's GPS coordinates plus altitude, heading, satellite count, GPS time, and whether location sharing is on. The tracker stays unavailable until sharing is on and the car has reported a position.
+- **S07:** turn location sharing on in the car's privacy settings. No QR code is needed, and the repair clears on the next refresh.
+- **S05:** the head unit shares location only after you allow it under **Privacy → Location permission**. That screen shows a QR code. Paste the QR URL, or the bare `qrCode` value, into the repair, into **Location permission QR URL** under **Configure** (shown only on an S05 while sharing is off), or into the `deepal.authorize_qr` service (pass `qr_code`, and `entry_id` when more than one Deepal vehicle is set up). The URL is used once and is not saved. No control PIN is required.
+
+The tracker stays unavailable until sharing is on and the car has reported a position.
 
 ## Troubleshooting
 

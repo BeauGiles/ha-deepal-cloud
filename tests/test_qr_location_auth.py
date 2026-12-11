@@ -228,6 +228,7 @@ _OFF = {
 
 class _FakeCoordinator:
     vehicle_id = "veh-1"
+    location_enabled = True
 
     def __init__(self, condition, *, vehicle=None):
         self.data = {
@@ -361,7 +362,7 @@ class _FakeQrClient:
 def _coordinator(monkeypatch, *, client, fake_ir):
     coordinator = object.__new__(DeepalDataUpdateCoordinator)
     coordinator.client = client
-    coordinator.entry = types.SimpleNamespace(entry_id="entry-1", data={})
+    coordinator.entry = types.SimpleNamespace(entry_id="entry-1", data={}, options={})
     coordinator.hass = types.SimpleNamespace(
         config_entries=types.SimpleNamespace(async_update_entry=lambda *a, **k: None)
     )

@@ -86,6 +86,7 @@
           "enable_api_logging": "Geredigeerde API-logging inschakelen",
           "enable_live_mqtt": "Een live MQTT-verbinding behouden",
           "low_tyre_pressure_kpa": "Waarschuwingsdrempel voor lage bandenspanning",
+          "enable_location": "Voertuiglocatie",
           "qr_auth_url": "QR-URL voor locatietoestemming"
         },
         "data_description": {
@@ -96,6 +97,7 @@
           "enable_api_logging": "Schrijf geredigeerde Deepal API-verzoeken en -antwoorden naar het Home Assistant-logboek voor probleemoplossing. Tokens, pincodes, handtekeningen, sleutels en accountidentificatoren worden gefilterd, maar voertuiggegevens kunnen nog zichtbaar zijn. Laat dit uitgeschakeld, tenzij je aan het debuggen bent. Zolang dit aan staat, worden de laatste paar honderd uitwisselingen ook geredigeerd bewaard in Diagnostiek downloaden, zodat één bestand genoeg is voor een foutmelding.",
           "enable_live_mqtt": "Experimenteel. Houdt één verbinding open zodat sommige waarden, zoals deuren, sloten, bandenspanning en kilometerstand, tussen de peilingen door bijwerken. De gewone peiling blijft hoe dan ook draaien, dus als je dit uitzet of de verbinding wegvalt, zijn de gegevens nooit ouder dan het peilinterval.",
           "low_tyre_pressure_kpa": "Waarschuwt als een band onder deze druk komt (gebruikt door de sensor Lage bandenspanning). Standaard 230 kPa; verhoog of verlaag dit naar het eigen typeplaatje-minimum van deze auto.",
+          "enable_location": "Toon de positie van de auto als een Locatie-tracker, met hoogte, richting, satellieten en GPS-tijd als attributen. Standaard uit. Zolang dit uit staat, bewaart Home Assistant geen positie van deze auto.",
           "qr_auth_url": "Plak de QR-link van de boordcomputer (Privacy → Locatietoestemming), of alleen het qrCode-token. Laat leeg om over te slaan. Dit wordt niet opgeslagen."
         }
       }
@@ -134,6 +136,10 @@
           }
         }
       }
+    },
+    "location_sharing_off": {
+      "title": "Locatie delen van Deepal staat uit",
+      "description": "De auto deelt zijn locatie niet, dus de Locatie-tracker heeft geen positie. Zet locatie delen aan in de privacy-instellingen van de auto; deze waarschuwing verdwijnt bij de volgende verversing. Wil je niet meer volgen, zet dan Voertuiglocatie uit onder Configureren."
     }
   }
 }

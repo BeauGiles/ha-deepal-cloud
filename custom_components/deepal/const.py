@@ -79,6 +79,24 @@ def vehicle_reports_location(vehicle: dict[str, Any]) -> bool:
     return vehicle_supports_mqtt_commands(vehicle) or vehicle_uses_tlv(vehicle)
 
 
+def location_enabled(settings: Any) -> bool:
+    """Return whether the Vehicle location option is on for an entry's data | options.
+
+    New entries store it off. Entries from before the option existed have no
+    value and keep their tracker, so an upgrade never removes it silently.
+    """
+    return bool(settings.get(CONF_ENABLE_LOCATION, True))
+
+
+def vehicle_needs_location_qr(vehicle: dict[str, Any]) -> bool:
+    """Return whether location sharing is switched on with a head-unit QR code.
+
+    Only the S05 (literal MQTT) flow is known; an S07 shares its position once
+    sharing is on in the car, with no QR step. The E07 reports no location.
+    """
+    return vehicle_reports_location(vehicle) and not vehicle_uses_tlv(vehicle)
+
+
 def vehicle_supports_commands(vehicle: dict[str, Any]) -> bool:
     """Return whether any remote command path exists for this vehicle.
 
@@ -109,6 +127,7 @@ CONF_CA_USER_ID = "ca_user_id"
 CONF_CAC_USER_ID = "cac_user_id"
 CONF_LOW_TYRE_PRESSURE_KPA = "low_tyre_pressure_kpa"
 CONF_QR_AUTH_URL = "qr_auth_url"
+CONF_ENABLE_LOCATION = "enable_location"
 
 SERVICE_AUTHORIZE_QR = "authorize_qr"
 

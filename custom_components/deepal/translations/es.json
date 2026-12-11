@@ -86,6 +86,7 @@
           "enable_api_logging": "Activar el registro de API con datos ocultos",
           "enable_live_mqtt": "Mantener una conexión MQTT en vivo",
           "low_tyre_pressure_kpa": "Umbral de aviso de presión baja de neumáticos",
+          "enable_location": "Ubicación del vehículo",
           "qr_auth_url": "URL del permiso de ubicación QR"
         },
         "data_description": {
@@ -96,6 +97,7 @@
           "enable_api_logging": "Escribe en el registro de Home Assistant las solicitudes y respuestas de la API de Deepal con datos ocultos, para diagnosticar problemas. Se filtran tokens, PIN, firmas, claves e identificadores de cuenta, pero aún pueden aparecer datos del vehículo. Déjalo desactivado salvo que estés depurando. Mientras está activado, los últimos cientos de intercambios también se guardan, ocultados, en Descargar diagnósticos, así basta con un archivo para informar de un error.",
           "enable_live_mqtt": "Experimental. Mantiene una conexión abierta para que algunos valores, como puertas, cierres, presión de neumáticos y cuentakilómetros, se actualicen entre consultas. La consulta periódica sigue funcionando igualmente, así que desactivar esto o perder la conexión nunca deja datos más antiguos que el intervalo de consulta.",
           "low_tyre_pressure_kpa": "Avisa cuando algún neumático baja de esta presión (usado por el sensor Presión baja de neumáticos). Por defecto 230 kPa; súbelo o bájalo para ajustarlo al mínimo de la placa de este coche.",
+          "enable_location": "Muestra la posición del coche como un rastreador Ubicación, con altitud, rumbo, satélites y hora GPS como atributos. Desactivado de forma predeterminada. Mientras está desactivado, Home Assistant no guarda ninguna posición de este coche.",
           "qr_auth_url": "Pega el enlace del código QR de la unidad central del coche (Privacidad → Permiso de ubicación), o el token qrCode a secas. Déjalo en blanco para omitirlo. No se almacena."
         }
       }
@@ -134,6 +136,10 @@
           }
         }
       }
+    },
+    "location_sharing_off": {
+      "title": "El uso compartido de la ubicación de Deepal está desactivado",
+      "description": "El coche no está compartiendo su ubicación, así que el rastreador Ubicación no tiene posición. Activa el uso compartido de la ubicación en los ajustes de privacidad del coche; este aviso desaparece en la siguiente actualización. Para dejar de rastrear, desactiva Ubicación del vehículo en Configurar."
     }
   }
 }

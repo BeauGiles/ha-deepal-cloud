@@ -86,6 +86,7 @@
           "enable_api_logging": "Enable redacted API logging",
           "enable_live_mqtt": "Keep a live MQTT connection",
           "low_tyre_pressure_kpa": "Low tyre pressure warning threshold",
+          "enable_location": "Vehicle location",
           "qr_auth_url": "Location permission QR URL"
         },
         "data_description": {
@@ -96,6 +97,7 @@
           "enable_api_logging": "Write redacted Deepal API requests and responses to the Home Assistant log for troubleshooting. Tokens, PINs, signatures, keys, and account identifiers are filtered, but vehicle data may still appear. Leave disabled unless debugging. While on, the last few hundred exchanges are also kept, redacted, in Download diagnostics, so one file is enough for a bug report.",
           "enable_live_mqtt": "Experimental. Keeps one connection open so some values, such as doors, locks, tyre pressures and the odometer, update between polls. The regular poll keeps running either way, so turning this off or a dropped connection never leaves data older than the poll interval.",
           "low_tyre_pressure_kpa": "Warn when any tyre is below this pressure (used by the Low tyre pressure sensor). Default 230 kPa; lower or raise it to match this car's own placard minimum.",
+          "enable_location": "Show the car's position as a Location device tracker, with altitude, heading, satellites and GPS time as attributes. Off by default. While off, Home Assistant keeps no position for this car.",
           "qr_auth_url": "Paste the QR link from the car head unit (Privacy → Location permission), or the bare qrCode token. Leave blank to skip. This is not stored."
         }
       }
@@ -438,6 +440,10 @@
           }
         }
       }
+    },
+    "location_sharing_off": {
+      "title": "Deepal location sharing is off",
+      "description": "The car is not sharing its location, so the Location tracker has no position. Turn location sharing on in the car's privacy settings; this warning clears on the next refresh. To stop tracking instead, turn off Vehicle location under Configure."
     }
   }
 }
