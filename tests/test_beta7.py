@@ -304,3 +304,41 @@ class TestS07Speed:
         assert kept["vehicleStatus"] == {"speed": 42.5, "soc": 74}
         assert kept["door"] == {"driverLock": 0}
         assert kept["lastUpdatedAt"] == "9999999999999"
+
+
+def _charging_power_sensor(raw, charge):
+    from custom_components.deepal.sensor import DeepalChargingPowerSensor
+
+    sensor = object.__new__(DeepalChargingPowerSensor)
+    sensor.coordinator = types.SimpleNamespace(data={"condition": {"rawMqtt": raw, "charge": charge}})
+    return sensor
+
+
+class TestChargingPower:
+    PLUGGED = {"chargeConStatus": 3, "dcChargeGunConnectStatus": 1, "acChargeCurrent": 43.6}
+
+    def test_real_s07_reading_while_ac_charging(self):
+        sensor = _charging_power_sensor(
+            {"totalVoltage": 363.2, "totalCurrent": -27.4, "obcChrgInpAcI": 43.7}, self.PLUGGED
+        )
+        assert sensor.native_value == 9.95
+        assert sensor.extra_state_attributes == {
+            "battery_voltage": 363.2,
+            "battery_current": -27.4,
+            "battery_power": 9.95,
+            "ac_charge_current": 43.6,
+            "ac_input_current": 43.7,
+            "plugged_in": True,
+        }
+
+    def test_unplugged_shows_zero_even_with_a_stale_push(self):
+        sensor = _charging_power_sensor({"totalVoltage": 363.2, "totalCurrent": -27.4}, {"chargeConStatus": 1})
+        assert sensor.native_value == 0.0
+
+    def test_driving_shows_zero_but_keeps_the_signed_power(self):
+        sensor = _charging_power_sensor({"totalVoltage": 360.0, "totalCurrent": 50.0}, {"chargeConStatus": 3})
+        assert sensor.native_value == 0.0
+        assert sensor.extra_state_attributes["battery_power"] == -18.0
+
+    def test_no_live_data_is_unknown(self):
+        assert _charging_power_sensor({}, self.PLUGGED).native_value is None

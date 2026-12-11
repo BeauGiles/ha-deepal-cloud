@@ -155,6 +155,9 @@
       "dc_charge_current": {
         "name": "DC charging current"
       },
+      "charging_power": {
+        "name": "Charging power"
+      },
       "remain_charge_time": {
         "name": "Remaining charge time"
       },

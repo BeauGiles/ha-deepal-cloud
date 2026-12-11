@@ -13,7 +13,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import MATCH_ALL, PERCENTAGE, UnitOfLength, UnitOfTemperature, UnitOfVolume
+from homeassistant.const import MATCH_ALL, PERCENTAGE, UnitOfLength, UnitOfPower, UnitOfTemperature, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -484,7 +484,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         async_add_entities([DeepalMqttDataSensor(coordinator)])
     elif vehicle_uses_tlv(vehicle) and (entry.data | entry.options).get(CONF_ENABLE_LIVE_MQTT, False):
         # S07: only the opt-in live session produces raw MQTT signals.
-        async_add_entities([DeepalMqttDataSensor(coordinator, tlv=True)])
+        async_add_entities([DeepalMqttDataSensor(coordinator, tlv=True), DeepalChargingPowerSensor(coordinator)])
     await async_add_supported(
         hass,
         entry,
@@ -614,6 +614,79 @@ class DeepalRawConditionSensor(DeepalEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"condition": self.condition}
+
+
+def _number(value: Any) -> float | None:
+    """Return a finite number, or None for missing, text or bool values."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+class DeepalChargingPowerSensor(DeepalEntity, SensorEntity):
+    """Power going into the traction battery, from the S07's live MQTT signals.
+
+    ``totalVoltage`` x ``totalCurrent`` (the pack voltage and current; the
+    current is negative while charging). Checked 2026-12-11 on an AU S07:
+    363.2 V x -27.4 A = 9.95 kW while the wall charger read 10.4 kW, the
+    difference being onboard charger losses. REST's ``dcChargeCurrent`` is the
+    same battery current, not a DC charger.
+
+    Shows 0 when the car reports no charging gun connected, so a last push
+    from a charging session can't leave a stale value once unplugged, and 0
+    while driving (the pack is discharging then). The signed pack power is in
+    the attributes.
+    """
+
+    _attr_translation_key = "charging_power"
+    _attr_name = "Charging power"
+    _attr_icon = "mdi:ev-station"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "charging_power")
+
+    def _readings(self) -> tuple[float | None, float | None]:
+        raw = self.condition.get("rawMqtt")
+        raw = raw if isinstance(raw, dict) else {}
+        return _number(raw.get("totalVoltage")), _number(raw.get("totalCurrent"))
+
+    def _plugged_in(self) -> bool | None:
+        charge = self.condition.get("charge")
+        charge = charge if isinstance(charge, dict) else {}
+        statuses = [charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus")]
+        if all(status is None for status in statuses):
+            return None
+        return 3 in statuses
+
+    @property
+    def native_value(self) -> float | None:
+        voltage, current = self._readings()
+        if voltage is None or current is None:
+            return None
+        if self._plugged_in() is False:
+            return 0.0
+        return round(max(-voltage * current / 1000, 0.0), 2)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        voltage, current = self._readings()
+        raw = self.condition.get("rawMqtt")
+        raw = raw if isinstance(raw, dict) else {}
+        charge = self.condition.get("charge")
+        charge = charge if isinstance(charge, dict) else {}
+        return {
+            "battery_voltage": voltage,
+            "battery_current": current,
+            # Positive into the battery, negative out of it (driving).
+            "battery_power": None if voltage is None or current is None else round(-voltage * current / 1000, 2),
+            "ac_charge_current": _number(charge.get("acChargeCurrent")),
+            "ac_input_current": _number(raw.get("obcChrgInpAcI")),
+            "plugged_in": self._plugged_in(),
+        }
 
 
 class DeepalSdaDataSensor(DeepalEntity, SensorEntity):
