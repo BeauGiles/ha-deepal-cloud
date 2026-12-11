@@ -96,6 +96,9 @@ def command_failure_message(result_code: Any, error_message: Any) -> str:
 class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Fetch vehicle list and condition data."""
 
+    #: The last real tyre pressures, shown while the car sends all zeros.
+    _last_tyre_pressures: dict[str, float] | None = None
+
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: DeepalClient, vehicle_id: str) -> None:
         super().__init__(
             hass,
@@ -246,7 +249,32 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._live_overlay_at_ms = int(time.time() * 1000)
             self._track_live_fan(condition)
             condition = self._apply_live_climate(self._apply_live_overlay(current.get("condition") or {}))
+        condition = self._hold_tyre_pressures(condition)
         self.async_set_updated_data({**current, "condition": self._without_location_if_off(condition)})
+
+    def _hold_tyre_pressures(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Treat all tyres at 0 kPa as no reading and keep the last real values.
+
+        An S07 sends 0 for all four while it has nothing from the sensors. One
+        tyre at 0 with the others reading is passed through: it may be flat.
+        """
+        tyres = condition.get("tire")
+        if not isinstance(tyres, dict):
+            return condition
+        pressures = {
+            wheel: tyre["pressure"]
+            for wheel, tyre in tyres.items()
+            if isinstance(tyre, dict) and isinstance(tyre.get("pressure"), int | float)
+        }
+        if not pressures:
+            return condition
+        if any(pressures.values()):
+            self._last_tyre_pressures = pressures
+            return condition
+        held = {
+            wheel: {**tyres[wheel], "pressure": (self._last_tyre_pressures or {}).get(wheel)} for wheel in pressures
+        }
+        return {**condition, "tire": {**tyres, **held}}
 
     def _apply_live_overlay(self, condition: dict[str, Any]) -> dict[str, Any]:
         """Merge the latest S07 live overlay into a REST condition, stamped with its time."""
@@ -464,7 +492,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         condition = add_seat_roles(
             condition, (vehicle or {}).get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle or {})
         )
-        condition = self._without_location_if_off(condition)
+        condition = self._without_location_if_off(self._hold_tyre_pressures(condition))
         return {
             "vehicles": vehicles,
             "vehicle": vehicle or {},
@@ -960,7 +988,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             condition = self._merge_live_into_rest(condition)
         vehicle = data.get("vehicle") or {}
         condition = add_seat_roles(condition, vehicle.get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle))
-        data["condition"] = self._without_location_if_off(condition)
+        data["condition"] = self._without_location_if_off(self._hold_tyre_pressures(condition))
         self.async_set_updated_data(data)
 
     @property
