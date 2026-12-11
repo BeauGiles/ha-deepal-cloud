@@ -119,31 +119,41 @@ class TestFrontDefrostSwitch:
             asyncio.run(entity.async_turn_on())
 
 
+# The S07's real feature list (no defrost entry), trimmed.
+S07_FEATURES = ["#acOpen", "#acClose", "ACSW", "ACTemperature", "SteeringWheelSW", "DriverSeatHeaterSW", "FlashHonk"]
+
+
+def _setup_coordinator(*, uses_mqtt=False, features=None, error=None):
+    async def probe_function_config(vehicle_id):
+        if error:
+            raise error
+        return {"confList": features}
+
+    return types.SimpleNamespace(
+        vehicle_id="123",
+        vehicle_uses_mqtt=uses_mqtt,
+        s05_charge_schedule_supported=False,
+        mqtt_commands_supported=False,
+        client=types.SimpleNamespace(commands_enabled=False, probe_function_config=probe_function_config),
+    )
+
+
+def _has_defrost(coordinator):
+    added = {}
+    entry = types.SimpleNamespace(runtime_data=coordinator)
+    asyncio.run(switch.async_setup_entry(None, entry, lambda entities: added.update(entities=entities)))
+    return any(isinstance(e, switch.DeepalFrontDefrostSwitch) for e in added["entities"])
+
+
 class TestFrontDefrostSetupGating:
-    def test_created_for_rest_not_mqtt(self):
-        rest_coordinator = types.SimpleNamespace(
-            vehicle_id="123",
-            vehicle_uses_mqtt=False,
-            s05_charge_schedule_supported=False,
-            mqtt_commands_supported=False,
-            client=types.SimpleNamespace(commands_enabled=False),
-        )
-        mqtt_coordinator = types.SimpleNamespace(
-            vehicle_id="123",
-            vehicle_uses_mqtt=True,
-            s05_charge_schedule_supported=False,
-            mqtt_commands_supported=False,
-            client=types.SimpleNamespace(commands_enabled=False),
-        )
-        added = {}
+    def test_created_when_the_feature_list_offers_defrost(self):
+        assert _has_defrost(_setup_coordinator(features=[*S07_FEATURES, "FrontDefrostSW"]))
 
-        def add_entities(entities):
-            added["entities"] = entities
+    def test_not_created_for_the_s07_feature_list(self):
+        assert not _has_defrost(_setup_coordinator(features=S07_FEATURES))
 
-        entry = types.SimpleNamespace(runtime_data=rest_coordinator)
-        asyncio.run(switch.async_setup_entry(None, entry, add_entities))
-        assert any(isinstance(e, switch.DeepalFrontDefrostSwitch) for e in added["entities"])
+    def test_not_created_when_the_feature_list_fails(self):
+        assert not _has_defrost(_setup_coordinator(error=DeepalApiError("404")))
 
-        entry = types.SimpleNamespace(runtime_data=mqtt_coordinator)
-        asyncio.run(switch.async_setup_entry(None, entry, add_entities))
-        assert not any(isinstance(e, switch.DeepalFrontDefrostSwitch) for e in added["entities"])
+    def test_not_created_for_mqtt_cars(self):
+        assert not _has_defrost(_setup_coordinator(uses_mqtt=True, features=["FrontDefrostSW"]))
