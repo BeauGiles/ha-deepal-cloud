@@ -17,10 +17,11 @@ from typing import Any
 from homeassistant.components.device_tracker import SourceType, TrackerEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import _as_int
-from .const import vehicle_reports_location
+from .const import DOMAIN, vehicle_reports_location
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 
@@ -71,6 +72,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
     vehicle = (coordinator.data or {}).get("vehicle") or {}
     if not vehicle_reports_location(vehicle):
+        return
+    if not coordinator.location_enabled:
+        # Vehicle location is off: remove the tracker rather than leave an
+        # unavailable leftover. Turning the option on creates it again.
+        registry = er.async_get(hass)
+        entity_id = registry.async_get_entity_id("device_tracker", DOMAIN, f"{coordinator.vehicle_id}_location")
+        if entity_id:
+            registry.async_remove(entity_id)
         return
     async_add_entities([DeepalLocationTracker(coordinator)])
 

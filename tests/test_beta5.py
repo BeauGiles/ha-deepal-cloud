@@ -19,6 +19,7 @@ from custom_components.deepal.const import (
     CONF_ENABLE_API_LOGGING,
     CONF_ENABLE_COMMANDS,
     CONF_ENABLE_LIVE_MQTT,
+    CONF_ENABLE_LOCATION,
     CONF_LOW_TYRE_PRESSURE_KPA,
     CONF_QR_AUTH_URL,
     vehicle_reports_location,
@@ -165,6 +166,7 @@ ALL_FIELDS = {
     CONF_ENABLE_API_LOGGING,
     CONF_ENABLE_LIVE_MQTT,
     CONF_LOW_TYRE_PRESSURE_KPA,
+    CONF_ENABLE_LOCATION,
     CONF_QR_AUTH_URL,
 }
 
@@ -175,9 +177,13 @@ class TestPerModelOptions:
         asyncio.run(flow.async_step_init())
         return set(shown["data_schema"])
 
-    @pytest.mark.parametrize("vehicle", [S05, S07, None])
-    def test_s05_s07_and_unknown_show_everything(self, monkeypatch, vehicle):
+    @pytest.mark.parametrize("vehicle", [S05, None])
+    def test_s05_and_unknown_show_everything(self, monkeypatch, vehicle):
         assert self._fields(monkeypatch, vehicle) == ALL_FIELDS
+
+    def test_s07_has_no_location_qr(self, monkeypatch):
+        # beta7: the S07 shares its position without a QR step.
+        assert self._fields(monkeypatch, S07) == ALL_FIELDS - {CONF_QR_AUTH_URL}
 
     def test_e07_hides_what_does_nothing(self, monkeypatch):
         assert self._fields(monkeypatch, E07) == {SCAN, CONF_ENABLE_API_LOGGING, CONF_LOW_TYRE_PRESSURE_KPA}

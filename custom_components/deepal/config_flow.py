@@ -14,7 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import DeepalApiError, DeepalClient, DeepalRateLimitError
+from .api import DeepalApiError, DeepalClient, DeepalRateLimitError, _as_int
 from .const import (
     CONF_ACCESS_TOKEN,
     CONF_ACTIVE_REFRESH_INTERVAL,
@@ -29,6 +29,7 @@ from .const import (
     CONF_ENABLE_API_LOGGING,
     CONF_ENABLE_COMMANDS,
     CONF_ENABLE_LIVE_MQTT,
+    CONF_ENABLE_LOCATION,
     CONF_LANGUAGE,
     CONF_LOGIN_METHOD,
     CONF_LOW_TYRE_PRESSURE_KPA,
@@ -45,6 +46,9 @@ from .const import (
     DEFAULT_LOW_TYRE_PRESSURE_KPA,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    LOGIN_DEFAULT_COUNTRY,
+    location_enabled,
+    vehicle_needs_location_qr,
     vehicle_reports_location,
     vehicle_supports_commands,
     vehicle_supports_live_mqtt,
@@ -102,6 +106,14 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 delattr(self, name)
         return await self.async_step_user()
 
+    def _default_country(self) -> str:
+        """Pre-select the entry's own country when logging in again, else Australia."""
+        if self._reauth_entry is not None:
+            country = self._reauth_entry.data.get(CONF_COUNTRY)
+            if country in COUNTRY_OPTIONS:
+                return country
+        return LOGIN_DEFAULT_COUNTRY
+
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None):
         """Log in again from the entry's Reconfigure menu item.
 
@@ -152,12 +164,12 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_PRIVATE_KEY: private_key_pem,
                     "pub_key": pub_key,
                 }
-                return await self.async_step_sms()
+                return await self.async_step_sms_sent()
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_COUNTRY, default=DEFAULT_COUNTRY): vol.In(COUNTRY_OPTIONS),
-                vol.Required("mobile"): str,
+                vol.Required(CONF_COUNTRY, default=self._previous("_phone_login", CONF_COUNTRY) or self._default_country()): vol.In(COUNTRY_OPTIONS),
+                vol.Required("mobile", default=self._previous("_phone_login", "mobile") or ""): str,
             }
         )
         return self.async_show_form(
@@ -204,12 +216,12 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_PRIVATE_KEY: private_key_pem,
                     "pub_key": pub_key,
                 }
-                return await self.async_step_email_code()
+                return await self.async_step_email_sent()
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_COUNTRY, default=DEFAULT_COUNTRY): vol.In(COUNTRY_OPTIONS),
-                vol.Required(CONF_EMAIL): str,
+                vol.Required(CONF_COUNTRY, default=self._previous("_email_login", CONF_COUNTRY) or self._default_country()): vol.In(COUNTRY_OPTIONS),
+                vol.Required(CONF_EMAIL, default=self._previous("_email_login", CONF_EMAIL) or ""): str,
             }
         )
         return self.async_show_form(
@@ -217,6 +229,82 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=schema,
             errors=errors,
         )
+
+    def _previous(self, login_attr: str, key: str) -> Any:
+        """Return a value typed earlier in this flow, to pre-fill "Change email/number"."""
+        return (getattr(self, login_attr, None) or {}).get(key)
+
+    def _code_client(self, info: dict[str, Any]) -> DeepalClient:
+        """Return a login client with the same device id and key the code was sent for."""
+        return DeepalClient(
+            async_get_clientsession(self.hass),
+            access_token="",
+            refresh_token=None,
+            country=info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
+            language=info.get(CONF_LANGUAGE, DEFAULT_LANGUAGE),
+            app_version=info.get(CONF_APP_VERSION, DEFAULT_APP_VERSION),
+            device_id=info[CONF_DEVICE_ID],
+            private_key_pem=info[CONF_PRIVATE_KEY],
+        )
+
+    async def async_step_email_sent(self, user_input: dict[str, Any] | None = None):
+        """After the email code is requested: enter it, resend it or change the address."""
+        if not hasattr(self, "_email_login"):
+            return await self.async_step_email()
+        return self.async_show_menu(
+            step_id="email_sent",
+            menu_options=["email_code", "email_resend", "email"],
+            description_placeholders={"destination": str(self._email_login[CONF_EMAIL])},
+        )
+
+    async def async_step_email_resend(self, user_input: dict[str, Any] | None = None):
+        """Request the email code again for the same address and device."""
+        if not hasattr(self, "_email_login"):
+            return await self.async_step_email()
+        info = self._email_login
+        try:
+            await self._code_client(info).send_email_auth_code(email=info[CONF_EMAIL])
+        except DeepalRateLimitError:
+            return await self._async_code_form_error("email_code", "too_many_codes")
+        except DeepalApiError as err:
+            _LOGGER.warning("Deepal email code resend failed: %s", err)
+            return await self._async_code_form_error("email_code", "send_email_code_failed")
+        return await self.async_step_email_sent()
+
+    async def async_step_sms_sent(self, user_input: dict[str, Any] | None = None):
+        """After the SMS code is requested: enter it, resend it or change the number."""
+        if not hasattr(self, "_phone_login"):
+            return await self.async_step_phone()
+        info = self._phone_login
+        return self.async_show_menu(
+            step_id="sms_sent",
+            menu_options=["sms", "sms_resend", "phone"],
+            description_placeholders={"destination": f"+{info['country_code']} {info['mobile']}"},
+        )
+
+    async def async_step_sms_resend(self, user_input: dict[str, Any] | None = None):
+        """Request the SMS code again for the same number and device."""
+        if not hasattr(self, "_phone_login"):
+            return await self.async_step_phone()
+        info = self._phone_login
+        try:
+            await self._code_client(info).send_auth_code(country_code=info["country_code"], mobile=info["mobile"])
+        except DeepalRateLimitError:
+            return await self._async_code_form_error("sms", "too_many_codes")
+        except DeepalApiError as err:
+            _LOGGER.warning("Deepal SMS code resend failed: %s", err)
+            return await self._async_code_form_error("sms", "send_code_failed")
+        return await self.async_step_sms_sent()
+
+    async def _async_code_form_error(self, step_id: str, error: str):
+        """Show a code form with an error, keeping the way back to the menu."""
+        schema = vol.Schema(
+            {
+                vol.Optional("auth_code", default=""): str,
+                vol.Optional("start_over", default=False): bool,
+            }
+        )
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors={"base": error})
 
     async def async_step_email_code(self, user_input: dict[str, Any] | None = None):
         """Complete email login with the verification code."""
@@ -226,8 +314,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             if user_input.get("start_over"):
-                del self._email_login
-                return await self.async_step_email()
+                return await self.async_step_email_sent()
             auth_code = str(user_input.get("auth_code") or "").strip()
             if not auth_code:
                 errors["base"] = "bad_email_code"
@@ -291,8 +378,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             if user_input.get("start_over"):
-                del self._phone_login
-                return await self.async_step_phone()
+                return await self.async_step_sms_sent()
             auth_code = str(user_input.get("auth_code") or "").strip()
             if not auth_code:
                 errors["base"] = "bad_sms_code"
@@ -406,6 +492,8 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             CONF_DEVICE_ID: info[CONF_DEVICE_ID],
             CONF_PRIVATE_KEY: info[CONF_PRIVATE_KEY],
             CONF_ENABLE_COMMANDS: enable_commands and commands_ok,
+            # Off for new entries; turn on under Configure -> Vehicle location.
+            CONF_ENABLE_LOCATION: False,
         }
         if control_pin and commands_ok:
             data[CONF_CONTROL_PIN] = control_pin
@@ -479,13 +567,47 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
         vehicle = ((getattr(coordinator, "data", None) or {}).get("vehicle")) if coordinator else None
         return vehicle if isinstance(vehicle, dict) and vehicle else None
 
+    def _stored_pin(self) -> str:
+        """Return the PIN currently saved for this entry."""
+        data = self.config_entry.data | self.config_entry.options
+        return str(data.get(CONF_CONTROL_PIN) or "").strip()
+
+    async def _async_pin_accepted(self, pin: str) -> bool:
+        """Check a changed PIN against the account before saving it.
+
+        Only called when the PIN changed: every wrong try counts against the
+        account's attempt limit, so an unchanged PIN is never re-sent. When
+        the entry isn't loaded there's no session to check with, so the PIN is
+        saved as before and checked at the first command.
+        """
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        client = getattr(coordinator, "client", None)
+        if client is None:
+            return True
+        try:
+            await client.check_control_code(pin)
+        except DeepalApiError as err:
+            _LOGGER.warning("Deepal: the new control PIN was not accepted: %s", err)
+            return False
+        return True
+
+    def _location_sharing_on(self) -> bool:
+        """Return whether the car currently reports location sharing as on."""
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        condition = ((getattr(coordinator, "data", None) or {}).get("condition")) if coordinator else None
+        loc = condition.get("locationGeo") if isinstance(condition, dict) else None
+        return isinstance(loc, dict) and _as_int(loc.get("locationSwitch")) == 1
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         errors: dict[str, str] = {}
         if user_input is not None:
             qr_auth_url = str(user_input.pop(CONF_QR_AUTH_URL, "") or "").strip()
             options = {**self.config_entry.options, **user_input}
-            if options.get(CONF_ENABLE_COMMANDS) and not str(options.get(CONF_CONTROL_PIN) or "").strip():
+            pin = str(options.get(CONF_CONTROL_PIN) or "").strip()
+            if options.get(CONF_ENABLE_COMMANDS) and not pin:
                 errors[CONF_CONTROL_PIN] = "pin_required"
+            elif pin and pin != self._stored_pin() and not await self._async_pin_accepted(pin):
+                errors[CONF_CONTROL_PIN] = "pin_invalid"
             elif qr_auth_url:
                 coordinator = getattr(self.config_entry, "runtime_data", None)
                 try:
@@ -505,6 +627,12 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
         commands = vehicle is None or vehicle_supports_commands(vehicle)
         live_mqtt = vehicle is None or vehicle_supports_live_mqtt(vehicle)
         location = vehicle is None or vehicle_reports_location(vehicle)
+        # The QR link only turns location sharing on, and only the S05 uses
+        # one: hide it on other cars, while location is off, and while the
+        # car already shares its position.
+        location_qr = vehicle is None or (
+            vehicle_needs_location_qr(vehicle) and location_enabled(data) and not self._location_sharing_on()
+        )
 
         fields: dict[Any, Any] = {
             vol.Optional(CONF_SCAN_INTERVAL, default=data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)): selector.NumberSelector(
@@ -552,5 +680,7 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
             )
         )
         if location:
+            fields[vol.Optional(CONF_ENABLE_LOCATION, default=location_enabled(data))] = bool
+        if location_qr:
             fields[vol.Optional(CONF_QR_AUTH_URL, default="")] = str
         return self.async_show_form(step_id="init", data_schema=vol.Schema(fields), errors=errors)

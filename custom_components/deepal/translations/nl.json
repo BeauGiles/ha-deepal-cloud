@@ -16,15 +16,24 @@
           "email": "E-mailadres"
         }
       },
+      "email_sent": {
+        "title": "Code verzonden",
+        "description": "Changan/Deepal stuurt een verificatiecode naar {destination}. Dit kan een paar minuten duren, dus kijk ook in je spam- of ongewenste map.",
+        "menu_options": {
+          "email_code": "Code invoeren",
+          "email_resend": "Code opnieuw verzenden",
+          "email": "E-mailadres wijzigen"
+        }
+      },
       "email_code": {
         "title": "Voer de e-mailcode in",
         "description": "Voer de verificatiecode in die Changan/Deepal heeft gestuurd. De code kan snel verlopen, vraag dus een nieuwe aan als deze wordt geweigerd.",
         "data": {
           "auth_code": "E-mailcode",
-          "start_over": "Opnieuw beginnen"
+          "start_over": "Opnieuw verzenden of wijzigen"
         },
         "data_description": {
-          "start_over": "Ga terug en vraag een nieuwe e-mailcode aan. Je kunt de code leeg laten."
+          "start_over": "Ga terug om de code opnieuw te verzenden of het e-mailadres te wijzigen. Je kunt de code leeg laten."
         }
       },
       "phone": {
@@ -35,15 +44,24 @@
           "mobile": "Mobiel nummer"
         }
       },
+      "sms_sent": {
+        "title": "Code verzonden",
+        "description": "Changan/Deepal stuurt een verificatiecode naar {destination}. Dit kan een paar minuten duren. Komt er geen sms, probeer dan in te loggen met e-mail.",
+        "menu_options": {
+          "sms": "Code invoeren",
+          "sms_resend": "Code opnieuw verzenden",
+          "phone": "Mobiel nummer wijzigen"
+        }
+      },
       "sms": {
         "title": "Voer de sms-code in",
         "description": "Voer de verificatiecode in die Changan/Deepal heeft gestuurd. De code kan snel verlopen, vraag dus een nieuwe aan als deze wordt geweigerd. Komt er geen sms aan, annuleer dan en begin opnieuw met inloggen via e-mail.",
         "data": {
           "auth_code": "Sms-code",
-          "start_over": "Opnieuw beginnen"
+          "start_over": "Opnieuw verzenden of wijzigen"
         },
         "data_description": {
-          "start_over": "Ga terug en vraag een nieuwe sms-code aan. Je kunt de code leeg laten."
+          "start_over": "Ga terug om de code opnieuw te verzenden of het mobiele nummer te wijzigen. Je kunt de code leeg laten."
         }
       },
       "commands": {
@@ -65,7 +83,8 @@
       "too_many_codes": "Te veel verificatiepogingen. Wacht even voordat je een nieuwe code aanvraagt.",
       "no_vehicles": "Inloggen is gelukt, maar er zijn geen voertuigen teruggegeven.",
       "wrong_account": "Inloggen is gelukt, maar dit account heeft het voertuig dat al in Home Assistant is geconfigureerd niet teruggegeven.",
-      "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld."
+      "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld.",
+      "pin_invalid": "Changan heeft deze pincode niet geaccepteerd. Controleer of deze overeenkomt met de bedieningspincode in de Deepal-app voor dit account."
     },
     "abort": {
       "reauth_successful": "Deepal is weer verbonden. Home Assistant gaat de gegevens van je voertuig weer verversen.",
@@ -85,22 +104,26 @@
           "enable_api_logging": "Geredigeerde API-logging inschakelen",
           "enable_live_mqtt": "Een live MQTT-verbinding behouden",
           "low_tyre_pressure_kpa": "Waarschuwingsdrempel voor lage bandenspanning",
+          "enable_location": "Voertuiglocatie",
           "qr_auth_url": "QR-URL voor locatietoestemming"
         },
         "data_description": {
           "scan_interval": "Hoe vaak Home Assistant de gecachte cloudstatus opvraagt. Dit is licht en maakt de auto niet wakker en vraagt de auto niet actief iets.",
           "active_refresh_interval": "Hoe vaak Home Assistant het ondertekende verversingscommando verstuurt waarmee de cloud of auto om nieuwere voertuiggegevens wordt gevraagd. Wordt alleen gebruikt als opdrachten op afstand zijn ingeschakeld.",
-          "control_pin": "Dezelfde pincode die je gebruikt voor de bediening op afstand in de officiële Deepal-app. Vereist als opdrachten op afstand zijn ingeschakeld.",
+          "control_pin": "Dezelfde pincode die je gebruikt voor de bediening op afstand in de officiële Deepal-app. Vereist als opdrachten op afstand zijn ingeschakeld. Wordt bij Changan gecontroleerd wanneer je hem wijzigt.",
           "enable_commands": "Laat Home Assistant ondertekende opdrachten naar de auto sturen, zoals vergrendelen, klimaat, laden en ramen. Welke bediening verschijnt, hangt af van de auto.",
-          "enable_api_logging": "Schrijf geredigeerde Deepal API-verzoeken en -antwoorden naar het Home Assistant-logboek voor probleemoplossing. Tokens, pincodes, handtekeningen, sleutels en accountidentificatoren worden gefilterd, maar voertuiggegevens kunnen nog zichtbaar zijn. Laat dit uitgeschakeld, tenzij je aan het debuggen bent.",
+          "enable_api_logging": "Schrijf geredigeerde Deepal API-verzoeken en -antwoorden naar het Home Assistant-logboek voor probleemoplossing. Tokens, pincodes, handtekeningen, sleutels en accountidentificatoren worden gefilterd, maar voertuiggegevens kunnen nog zichtbaar zijn. Laat dit uitgeschakeld, tenzij je aan het debuggen bent. Zolang dit aan staat, worden de laatste paar honderd uitwisselingen ook geredigeerd bewaard in Diagnostiek downloaden, zodat één bestand genoeg is voor een foutmelding.",
           "enable_live_mqtt": "Experimenteel. Houdt één verbinding open zodat sommige waarden, zoals deuren, sloten, bandenspanning en kilometerstand, tussen de peilingen door bijwerken. De gewone peiling blijft hoe dan ook draaien, dus als je dit uitzet of de verbinding wegvalt, zijn de gegevens nooit ouder dan het peilinterval.",
           "low_tyre_pressure_kpa": "Waarschuwt als een band onder deze druk komt (gebruikt door de sensor Lage bandenspanning). Standaard 230 kPa; verhoog of verlaag dit naar het eigen typeplaatje-minimum van deze auto.",
+          "enable_location": "Toon de positie van de auto als een Locatie-tracker, met hoogte, richting, satellieten en GPS-tijd als attributen. Standaard uit. Zolang dit uit staat, bewaart Home Assistant geen positie van deze auto.",
           "qr_auth_url": "Plak de QR-link van de boordcomputer (Privacy → Locatietoestemming), of alleen het qrCode-token. Laat leeg om over te slaan. Dit wordt niet opgeslagen."
         }
       }
     },
     "error": {
-      "qr_auth_failed": "Deze QR-code kon niet worden geautoriseerd. Open het scherm voor locatietoestemming op de auto opnieuw en plak de nieuwe URL."
+      "qr_auth_failed": "Deze QR-code kon niet worden geautoriseerd. Open het scherm voor locatietoestemming op de auto opnieuw en plak de nieuwe URL.",
+      "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld.",
+      "pin_invalid": "Changan heeft deze pincode niet geaccepteerd. Controleer of deze overeenkomt met de bedieningspincode in de Deepal-app voor dit account."
     }
   },
   "issues": {
@@ -124,13 +147,17 @@
         "step": {
           "authorize": {
             "title": "Deepal-locatietoestemming autoriseren",
-            "description": "Plak de QR-URL die op de boordcomputer van de auto wordt getoond onder Privacy → Locatietoestemming. De code verandert elke keer dat dat scherm wordt geopend. Home Assistant stuurt deze naar je Deepal-account; er is geen bedieningspincode nodig.",
+            "description": "Plak de QR-URL die op de boordcomputer van de auto wordt getoond onder Privacy → Locatietoestemming. De code verandert elke keer dat dat scherm wordt geopend. Home Assistant stuurt deze naar je Deepal-account; er is geen bedieningspincode nodig. Als dat scherm geen QR-code toont, zet locatie delen dan aan in de privacy-instellingen van de auto; deze waarschuwing verdwijnt bij de volgende verversing.",
             "data": {
               "qr_auth_url": "QR-URL"
             }
           }
         }
       }
+    },
+    "location_sharing_off": {
+      "title": "Locatie delen van Deepal staat uit",
+      "description": "De auto deelt zijn locatie niet, dus de Locatie-tracker heeft geen positie. Zet locatie delen aan in de privacy-instellingen van de auto; deze waarschuwing verdwijnt bij de volgende verversing. Wil je niet meer volgen, zet dan Voertuiglocatie uit onder Configureren."
     }
   }
 }

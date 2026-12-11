@@ -16,15 +16,24 @@
           "email": "Email address"
         }
       },
+      "email_sent": {
+        "title": "Code sent",
+        "description": "Changan/Deepal is sending a verification code to {destination}. It can take a couple of minutes, so check your spam or junk folder too.",
+        "menu_options": {
+          "email_code": "Enter the code",
+          "email_resend": "Resend the code",
+          "email": "Change email address"
+        }
+      },
       "email_code": {
         "title": "Enter email code",
         "description": "Enter the verification code sent by Changan/Deepal. The code can expire quickly, so request a new one if it is rejected.",
         "data": {
           "auth_code": "Email code",
-          "start_over": "Start over"
+          "start_over": "Resend or change"
         },
         "data_description": {
-          "start_over": "Go back and request a new email code. You can leave the code blank."
+          "start_over": "Go back to resend the code or change the email address. You can leave the code blank."
         }
       },
       "phone": {
@@ -35,15 +44,24 @@
           "mobile": "Mobile number"
         }
       },
+      "sms_sent": {
+        "title": "Code sent",
+        "description": "Changan/Deepal is sending a verification code to {destination}. It can take a couple of minutes. If no SMS arrives, try email login instead.",
+        "menu_options": {
+          "sms": "Enter the code",
+          "sms_resend": "Resend the code",
+          "phone": "Change mobile number"
+        }
+      },
       "sms": {
         "title": "Enter SMS code",
         "description": "Enter the verification code sent by Changan/Deepal. The code can expire quickly, so request a new one if it is rejected. If no SMS arrives, cancel and start again with email login.",
         "data": {
           "auth_code": "SMS code",
-          "start_over": "Start over"
+          "start_over": "Resend or change"
         },
         "data_description": {
-          "start_over": "Go back and request a new SMS code. You can leave the code blank."
+          "start_over": "Go back to resend the code or change the mobile number. You can leave the code blank."
         }
       },
       "commands": {
@@ -65,7 +83,8 @@
       "too_many_codes": "Too many verification attempts. Wait a while before requesting another code.",
       "no_vehicles": "Login succeeded, but no vehicles were returned.",
       "wrong_account": "Login succeeded, but this account did not return the vehicle already configured in Home Assistant.",
-      "pin_required": "Enter your control PIN, or leave remote commands disabled."
+      "pin_required": "Enter your control PIN, or leave remote commands disabled.",
+      "pin_invalid": "Changan didn't accept this PIN. Check it matches the control PIN set in the Deepal app for this account."
     },
     "abort": {
       "reauth_successful": "Deepal is connected again. Home Assistant will resume refreshing your vehicle data.",
@@ -85,22 +104,26 @@
           "enable_api_logging": "Enable redacted API logging",
           "enable_live_mqtt": "Keep a live MQTT connection",
           "low_tyre_pressure_kpa": "Low tyre pressure warning threshold",
+          "enable_location": "Vehicle location",
           "qr_auth_url": "Location permission QR URL"
         },
         "data_description": {
           "scan_interval": "How often Home Assistant polls the cached cloud status. This is lightweight and does not wake or actively query the car.",
           "active_refresh_interval": "How often Home Assistant sends the signed refresh command that asks the cloud/car for newer vehicle data. Only used when remote commands are enabled.",
-          "control_pin": "The same PIN used for remote controls in the official Deepal app. Required when remote commands are enabled.",
+          "control_pin": "The same PIN used for remote controls in the official Deepal app. Required when remote commands are enabled. Checked with Changan when you change it.",
           "enable_commands": "Allow Home Assistant to send signed commands to the car, such as lock, climate, charging and windows. Which controls appear depends on the car.",
-          "enable_api_logging": "Write redacted Deepal API requests and responses to the Home Assistant log for troubleshooting. Tokens, PINs, signatures, keys, and account identifiers are filtered, but vehicle data may still appear. Leave disabled unless debugging.",
+          "enable_api_logging": "Write redacted Deepal API requests and responses to the Home Assistant log for troubleshooting. Tokens, PINs, signatures, keys, and account identifiers are filtered, but vehicle data may still appear. Leave disabled unless debugging. While on, the last few hundred exchanges are also kept, redacted, in Download diagnostics, so one file is enough for a bug report.",
           "enable_live_mqtt": "Experimental. Keeps one connection open so some values, such as doors, locks, tyre pressures and the odometer, update between polls. The regular poll keeps running either way, so turning this off or a dropped connection never leaves data older than the poll interval.",
           "low_tyre_pressure_kpa": "Warn when any tyre is below this pressure (used by the Low tyre pressure sensor). Default 230 kPa; lower or raise it to match this car's own placard minimum.",
+          "enable_location": "Show the car's position as a Location device tracker, with altitude, heading, satellites and GPS time as attributes. Off by default. While off, Home Assistant keeps no position for this car.",
           "qr_auth_url": "Paste the QR link from the car head unit (Privacy → Location permission), or the bare qrCode token. Leave blank to skip. This is not stored."
         }
       }
     },
     "error": {
-      "qr_auth_failed": "Could not authorise that QR code. Open the location permission screen on the car again and paste the new URL."
+      "qr_auth_failed": "Could not authorise that QR code. Open the location permission screen on the car again and paste the new URL.",
+      "pin_required": "Enter your control PIN, or leave remote commands disabled.",
+      "pin_invalid": "Changan didn't accept this PIN. Check it matches the control PIN set in the Deepal app for this account."
     }
   },
   "entity": {
@@ -148,7 +171,10 @@
         "name": "AC charging current"
       },
       "dc_charge_current": {
-        "name": "DC charging current"
+        "name": "Battery current"
+      },
+      "charging_power": {
+        "name": "Charging power"
       },
       "remain_charge_time": {
         "name": "Remaining charge time"
@@ -299,6 +325,18 @@
       "right_turn": {
         "name": "Right turn signal"
       },
+      "front_fog_lamp": {
+        "name": "Front fog lamps"
+      },
+      "rear_fog_lamp": {
+        "name": "Rear fog lamp"
+      },
+      "hood": {
+        "name": "Bonnet"
+      },
+      "front_trunk": {
+        "name": "Front boot"
+      },
       "driver_seat_heater_on": {
         "name": "Driver seat heater on"
       },
@@ -428,13 +466,17 @@
         "step": {
           "authorize": {
             "title": "Authorise Deepal location permission",
-            "description": "Paste the QR URL shown on the car head unit under Privacy → Location permission. The code changes each time that screen is opened. Home Assistant sends it to your Deepal account; no control PIN is required.",
+            "description": "Paste the QR URL shown on the car head unit under Privacy → Location permission. The code changes each time that screen is opened. Home Assistant sends it to your Deepal account; no control PIN is required. If that screen shows no QR code, turn location sharing on in the car's privacy settings instead; this warning clears on the next refresh.",
             "data": {
               "qr_auth_url": "QR URL"
             }
           }
         }
       }
+    },
+    "location_sharing_off": {
+      "title": "Deepal location sharing is off",
+      "description": "The car is not sharing its location, so the Location tracker has no position. Turn location sharing on in the car's privacy settings; this warning clears on the next refresh. To stop tracking instead, turn off Vehicle location under Configure."
     }
   }
 }

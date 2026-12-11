@@ -270,20 +270,23 @@ After setup, **Configure** holds the poll intervals and options, and only shows 
 
 ## Location
 
-**S05 and S07.** The S05 reports its GPS position over MQTT. The S07 (`TLV`) reports it in its REST condition, so the tracker updates with each poll. Confirmed on an Australian S07; untested on a real S05. The E07 (`SDA-MQTT`) does not report location, so it has no tracker. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
+**Off by default.** Turn on **Vehicle location** under **Configure** to get a **Location** device tracker for the car. While it is off, Home Assistant keeps no position for the car: the tracker is removed and the position is dropped from every update, including **Raw condition data**. Entries set up before this option existed keep their tracker until you turn it off.
 
-The head unit shares vehicle location only after you allow it under **Privacy → Location permission**. That screen shows a QR code. Paste the QR URL, or the bare `qrCode` value, into any of these:
+**S05 and S07.** The S05 reports its GPS position over MQTT. The S07 (`TLV`) reports it in its REST condition, so the tracker updates with each poll, and with **Keep a live MQTT connection** on it also moves with each live push (about every 30 seconds while the car is awake). Confirmed on an Australian S07; untested on a real S05. The E07 (`SDA-MQTT`) does not report location, so it has no tracker or option. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
 
-- The integration's **Configure** dialog, in **Location permission QR URL**. The URL is used once and is not saved.
-- The repair that Home Assistant raises while location sharing is off.
-- The `deepal.authorize_qr` service. Pass `qr_code`, and pass `entry_id` when more than one Deepal vehicle is set up.
+The tracker shows the car's zone (for example **Home**) or **Away**, with altitude, heading, satellite count, GPS time and whether location sharing is on as attributes. Speed is a separate **Speed** sensor. On the S07 it comes from the live MQTT `vehicleSpeed` signal, so it needs **Keep a live MQTT connection** on. That mapping is beta: it has only been seen at 0 on a parked car, and it keeps its last value between pushes, so it may lag after the car stops. The integration does not look up a street address, because that would send the car's position to a third-party service. If you want one, a reverse-geocoding integration such as [Places](https://github.com/custom-components/places) can read this tracker.
 
-No control PIN is required. Home Assistant then exposes a device tracker with the car's GPS coordinates plus altitude, heading, satellite count, GPS time, and whether location sharing is on. The tracker stays unavailable until sharing is on and the car has reported a position.
+**Location sharing.** The car has to share its location. If it reports sharing as off, Home Assistant raises a repair.
+
+- **S07:** turn location sharing on in the car's privacy settings. No QR code is needed, and the repair clears on the next refresh.
+- **S05:** the head unit shares location only after you allow it under **Privacy → Location permission**. That screen shows a QR code. Paste the QR URL, or the bare `qrCode` value, into the repair, into **Location permission QR URL** under **Configure** (shown only on an S05 while sharing is off), or into the `deepal.authorize_qr` service (pass `qr_code`, and `entry_id` when more than one Deepal vehicle is set up). The URL is used once and is not saved. No control PIN is required.
+
+The tracker stays unavailable until sharing is on and the car has reported a position.
 
 ## Troubleshooting
 
 - **A sensor is missing:** entities are only created once your car reports the data. Download the diagnostics from the device page and check `unmapped_signals` for data no entity reads yet.
-- **Logging:** under **Configure**, tick *Enable redacted API logging*, reproduce the problem, then find the `Deepal` lines in **Settings -> System -> Logs**. Tokens, PINs, keys, VIN, plate and location are filtered, but check before sharing.
+- **Logging:** under **Configure**, tick *Enable redacted API logging* and reproduce the problem. Then use **Download diagnostics** on the device page: its `api_capture` section holds the last 300 REST and MQTT exchanges, redacted, so that one file is enough for a bug report. The same exchanges also appear as `Deepal` lines in **Settings -> System -> Logs**. Tokens, PINs, keys, VIN, plate and location are filtered, but check before sharing. The capture is kept in memory only and is cleared when Home Assistant restarts or the integration reloads.
 - **`APIGW_-1_7_01_004 invalided token` on an S05:** the cloud rejected the token for the MQTT setup. The integration tries the other token it knows about, then falls back to the REST condition (which may show less data) and retries MQTT every few minutes. If it persists, download the diagnostics (they show `mqtt_last_error`) and open an issue.
 - **"The Deepal API rate limited the request":** the cloud asked the integration to slow down. It stops calling the API for the time the gateway asks (at least a minute) and carries on by itself; no action is needed.
 - **`APP_1_1_02_005 ... logged in on another device`:** the official app or another client signed in with the same account. Use a separate Deepal account for Home Assistant, shared from your main account, and avoid repeated login attempts, which can trigger a rate limit.

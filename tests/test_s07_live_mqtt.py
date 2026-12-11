@@ -292,7 +292,7 @@ class TestUnmappedSignals:
         assert attrs["sentryModeSwitchSts"] == 1
         assert attrs["trunk"] == 3  # left to REST, so still listed
         assert "driverDoorLock" not in attrs
-        assert attrs["lat"] == "[redacted]"
+        assert "lat" not in attrs  # mapped to the tracker since beta7
         assert "sentryModeSwitchSts" in unmapped_signal_keys(raw, sda=False, tlv=True)
 
 
@@ -302,8 +302,8 @@ class TestS07DataSensor:
 
         sensor = object.__new__(DeepalMqttDataSensor)
         sensor._tlv = True
-        sensor.coordinator = types.SimpleNamespace(data={"condition": {"rawMqtt": {"driverDoorLock": 0, "vehicleSpeed": 0.0}}})
-        assert sensor.extra_state_attributes == {"vehicleSpeed": 0.0}
+        sensor.coordinator = types.SimpleNamespace(data={"condition": {"rawMqtt": {"driverDoorLock": 0, "insulateResistance": 4482}}})
+        assert sensor.extra_state_attributes == {"insulateResistance": 4482}
         assert sensor.native_value == 1
 
 
@@ -355,9 +355,10 @@ class TestBeta4Fixes:
         assert coordinator._merge_live_into_rest(rest) is rest
 
     def test_altitude_heading_and_gps_time_are_redacted(self):
-        from custom_components.deepal.api import tlv_unmapped_attributes
+        from custom_components.deepal.api import _redact_signals
 
-        attrs = tlv_unmapped_attributes({"alti": 68.9, "heading": 0, "gpsTime": "2026-12-09 12:13:19", "satNum": 10})
+        # Mapped to the tracker since beta7, but raw dumps still redact them.
+        attrs = _redact_signals({"alti": 68.9, "heading": 0, "gpsTime": "2026-12-09 12:13:19", "satNum": 10})
         assert attrs["alti"] == "[redacted]"
         assert attrs["heading"] == "[redacted]"
         assert attrs["gpsTime"] == "[redacted]"

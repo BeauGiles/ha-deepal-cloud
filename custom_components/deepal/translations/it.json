@@ -16,15 +16,24 @@
           "email": "Indirizzo email"
         }
       },
+      "email_sent": {
+        "title": "Codice inviato",
+        "description": "Changan/Deepal sta inviando un codice di verifica a {destination}. Può richiedere un paio di minuti, quindi controlla anche la cartella spam o posta indesiderata.",
+        "menu_options": {
+          "email_code": "Inserisci il codice",
+          "email_resend": "Invia di nuovo il codice",
+          "email": "Cambia indirizzo email"
+        }
+      },
       "email_code": {
         "title": "Inserisci il codice email",
         "description": "Inserisci il codice di verifica inviato da Changan/Deepal. Il codice può scadere rapidamente, quindi richiedine uno nuovo se viene rifiutato.",
         "data": {
           "auth_code": "Codice email",
-          "start_over": "Ricomincia"
+          "start_over": "Invia di nuovo o cambia"
         },
         "data_description": {
-          "start_over": "Torna indietro e richiedi un nuovo codice email. Puoi lasciare il codice vuoto."
+          "start_over": "Torna indietro per inviare di nuovo il codice o cambiare l'indirizzo email. Puoi lasciare vuoto il codice."
         }
       },
       "phone": {
@@ -35,15 +44,24 @@
           "mobile": "Numero di cellulare"
         }
       },
+      "sms_sent": {
+        "title": "Codice inviato",
+        "description": "Changan/Deepal sta inviando un codice di verifica a {destination}. Può richiedere un paio di minuti. Se non arriva nessun SMS, prova l'accesso via email.",
+        "menu_options": {
+          "sms": "Inserisci il codice",
+          "sms_resend": "Invia di nuovo il codice",
+          "phone": "Cambia numero di cellulare"
+        }
+      },
       "sms": {
         "title": "Inserisci il codice SMS",
         "description": "Inserisci il codice di verifica inviato da Changan/Deepal. Il codice può scadere rapidamente, quindi richiedine uno nuovo se viene rifiutato. Se non arriva nessun SMS, annulla e ricomincia con l'accesso via email.",
         "data": {
           "auth_code": "Codice SMS",
-          "start_over": "Ricomincia"
+          "start_over": "Invia di nuovo o cambia"
         },
         "data_description": {
-          "start_over": "Torna indietro e richiedi un nuovo codice SMS. Puoi lasciare il codice vuoto."
+          "start_over": "Torna indietro per inviare di nuovo il codice o cambiare il numero di cellulare. Puoi lasciare vuoto il codice."
         }
       },
       "commands": {
@@ -65,7 +83,8 @@
       "too_many_codes": "Troppi tentativi di verifica. Attendi un po' prima di richiedere un altro codice.",
       "no_vehicles": "Accesso riuscito, ma non è stato restituito alcun veicolo.",
       "wrong_account": "Accesso riuscito, ma questo account non ha restituito il veicolo già configurato in Home Assistant.",
-      "pin_required": "Inserisci il tuo PIN di controllo oppure lascia disattivati i comandi remoti."
+      "pin_required": "Inserisci il tuo PIN di controllo oppure lascia disattivati i comandi remoti.",
+      "pin_invalid": "Changan non ha accettato questo PIN. Verifica che corrisponda al PIN di controllo impostato nell'app Deepal per questo account."
     },
     "abort": {
       "reauth_successful": "Deepal è di nuovo connesso. Home Assistant riprenderà ad aggiornare i dati del tuo veicolo.",
@@ -85,22 +104,26 @@
           "enable_api_logging": "Attiva il log API oscurato",
           "enable_live_mqtt": "Mantieni una connessione MQTT live",
           "low_tyre_pressure_kpa": "Soglia di avviso per pressione pneumatici bassa",
+          "enable_location": "Posizione del veicolo",
           "qr_auth_url": "URL autorizzazione posizione QR"
         },
         "data_description": {
           "scan_interval": "Con quale frequenza Home Assistant interroga lo stato nella cache del cloud. È un'operazione leggera e non risveglia né interroga attivamente l'auto.",
           "active_refresh_interval": "Con quale frequenza Home Assistant invia il comando di aggiornamento firmato che chiede al cloud o all'auto dati più recenti. Viene usato solo quando i comandi remoti sono attivi.",
-          "control_pin": "Lo stesso PIN usato per i controlli remoti nell'app Deepal ufficiale. Obbligatorio quando i comandi remoti sono attivi.",
+          "control_pin": "Lo stesso PIN usato per i controlli remoti nell'app Deepal ufficiale. Obbligatorio quando i comandi remoti sono attivi. Viene verificato con Changan quando lo modifichi.",
           "enable_commands": "Consente a Home Assistant di inviare comandi firmati all'auto, come blocco, clima, ricarica e finestrini. I controlli disponibili dipendono dall'auto.",
-          "enable_api_logging": "Scrive nel log di Home Assistant le richieste e le risposte dell'API Deepal con i dati oscurati, per la risoluzione dei problemi. Token, PIN, firme, chiavi e identificativi dell'account vengono filtrati, ma i dati del veicolo potrebbero comunque comparire. Lascialo disattivato se non stai eseguendo il debug.",
+          "enable_api_logging": "Scrive nel log di Home Assistant le richieste e le risposte dell'API Deepal con i dati oscurati, per la risoluzione dei problemi. Token, PIN, firme, chiavi e identificativi dell'account vengono filtrati, ma i dati del veicolo potrebbero comunque comparire. Lascialo disattivato se non stai eseguendo il debug. Quando è attivo, anche le ultime centinaia di scambi vengono conservate, oscurate, in Scarica diagnostica, così basta un solo file per segnalare un problema.",
           "enable_live_mqtt": "Sperimentale. Mantiene una connessione aperta così alcuni valori, come porte, serrature, pressione degli pneumatici e contachilometri, si aggiornano tra un'interrogazione e l'altra. L'interrogazione periodica continua comunque, quindi disattivarla o perdere la connessione non lascia mai dati più vecchi dell'intervallo di interrogazione.",
           "low_tyre_pressure_kpa": "Avvisa quando uno pneumatico scende sotto questa pressione (usato dal sensore Pressione pneumatici bassa). Predefinito 230 kPa; alzalo o abbassalo per adattarlo alla targhetta minima di questa auto.",
+          "enable_location": "Mostra la posizione dell'auto come tracker Posizione, con altitudine, direzione, satelliti e ora GPS come attributi. Disattivato per impostazione predefinita. Quando è disattivato, Home Assistant non conserva alcuna posizione di quest'auto.",
           "qr_auth_url": "Incolla il link del codice QR dall'unità centrale dell'auto (Privacy → Autorizzazione posizione), oppure il semplice token qrCode. Lascia vuoto per saltare. Non viene salvato."
         }
       }
     },
     "error": {
-      "qr_auth_failed": "Non è stato possibile autorizzare quel codice QR. Apri di nuovo la schermata di autorizzazione posizione sull'auto e incolla il nuovo URL."
+      "qr_auth_failed": "Non è stato possibile autorizzare quel codice QR. Apri di nuovo la schermata di autorizzazione posizione sull'auto e incolla il nuovo URL.",
+      "pin_required": "Inserisci il tuo PIN di controllo oppure lascia disattivati i comandi remoti.",
+      "pin_invalid": "Changan non ha accettato questo PIN. Verifica che corrisponda al PIN di controllo impostato nell'app Deepal per questo account."
     }
   },
   "issues": {
@@ -124,13 +147,17 @@
         "step": {
           "authorize": {
             "title": "Autorizza l'autorizzazione posizione di Deepal",
-            "description": "Incolla l'URL del codice QR mostrato sull'unità centrale dell'auto in Privacy → Autorizzazione posizione. Il codice cambia ogni volta che si apre quella schermata. Home Assistant lo invia al tuo account Deepal; non è richiesto il PIN di controllo.",
+            "description": "Incolla l'URL del codice QR mostrato sull'unità centrale dell'auto in Privacy → Autorizzazione posizione. Il codice cambia ogni volta che si apre quella schermata. Home Assistant lo invia al tuo account Deepal; non è richiesto il PIN di controllo. Se quella schermata non mostra alcun codice QR, attiva la condivisione della posizione nelle impostazioni privacy dell'auto; questo avviso scompare al prossimo aggiornamento.",
             "data": {
               "qr_auth_url": "URL del QR"
             }
           }
         }
       }
+    },
+    "location_sharing_off": {
+      "title": "La condivisione della posizione Deepal è disattivata",
+      "description": "L'auto non sta condividendo la sua posizione, quindi il tracker Posizione non ha una posizione. Attiva la condivisione della posizione nelle impostazioni privacy dell'auto; questo avviso scompare al prossimo aggiornamento. Per smettere di tracciare, disattiva Posizione del veicolo in Configura."
     }
   }
 }

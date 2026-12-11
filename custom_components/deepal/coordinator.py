@@ -49,6 +49,8 @@ from .const import (
     WAKE_POLL_INTERVAL,
     WAKE_REPORT_TIMEOUT,
     WAKE_STALE_AFTER,
+    location_enabled,
+    vehicle_needs_location_qr,
     vehicle_reports_location,
     vehicle_supports_mqtt_commands,
     vehicle_uses_mqtt,
@@ -57,6 +59,10 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+#: Raw MQTT signals that describe where the car is, dropped with locationGeo
+#: while Vehicle location is off.
+_LOCATION_SIGNALS = frozenset({"lat", "lng", "alti", "heading", "satNum", "gpsTime"})
 
 # Result code the car returns when it refuses a remote command because it is
 # powered on (seen with the air conditioner and the windows; also reported by
@@ -214,11 +220,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         status["last_push_at"] = datetime.now(UTC).isoformat()
         if self._live_session_is_tlv:
             # An S07 push is a partial overlay of verified fields: merge it
-            # into the REST condition rather than replacing it.
-            self._live_overlay = condition
+            # into the REST condition rather than replacing it. The car sends
+            # a full snapshot every 30 s and small change-only deltas in
+            # between (seen 2026-12-11), so accumulate pushes: a delta must not
+            # drop the fields or raw signals the previous snapshot set.
+            self._live_overlay = merge_condition(self._live_overlay or {}, condition)
             self._live_overlay_at_ms = int(time.time() * 1000)
             condition = self._apply_live_overlay(current.get("condition") or {})
-        self.async_set_updated_data({**current, "condition": condition})
+        self.async_set_updated_data({**current, "condition": self._without_location_if_off(condition)})
 
     def _apply_live_overlay(self, condition: dict[str, Any]) -> dict[str, Any]:
         """Merge the latest S07 live overlay into a REST condition, stamped with its time."""
@@ -238,13 +247,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # A REST poll older than the last live push would otherwise roll
             # the pushed fields back until the next push.
             return self._apply_live_overlay(condition)
-        overlay = self._live_overlay or {}
-        raw = overlay.get("rawMqtt")
-        if isinstance(raw, dict):
-            # A newer REST poll wins for the mapped fields, but REST never has
-            # the raw MQTT signals: keep the latest ones so the MQTT data
-            # sensor doesn't drop to unknown until the next push.
-            condition = {**condition, "rawMqtt": raw}
+        overlay = self._live_overlay
+        if not overlay:
+            return condition
+        # A newer REST poll wins for every field it has, but REST never has
+        # some live-only fields (the raw MQTT signals, the S07's speed): keep
+        # the latest of those so their entities don't drop to unknown until
+        # the next push.
+        condition = merge_condition(overlay, condition)
         return _keep_precise_odometer(condition, overlay)
 
     def _overlay_is_newer(self, condition: dict[str, Any]) -> bool:
@@ -336,6 +346,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if vehicle_uses_tlv(vehicle or {}):
             condition = self._merge_live_into_rest(condition)
         condition = add_seat_roles(condition, (vehicle or {}).get("driveSeatPosition"))
+        condition = self._without_location_if_off(condition)
         return {
             "vehicles": vehicles,
             "vehicle": vehicle or {},
@@ -370,8 +381,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ``vehicle_reports_location``); never for the E07.
         """
         issue_id = f"{self.entry.entry_id}_location_permission"
-        if not vehicle_reports_location(vehicle):
-            # Clear a mistaken issue from before this gate existed.
+        if not vehicle_reports_location(vehicle) or not self.location_enabled:
+            # No tracker, so nothing to warn about (also clears an issue from
+            # before the Vehicle location option or this gate existed).
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             return
         loc = condition.get("locationGeo") if isinstance(condition, dict) else None
@@ -383,10 +395,13 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.hass,
                 DOMAIN,
                 issue_id,
-                is_fixable=True,
+                # Only the S05 has a known QR fix; an S07 is switched on in the car.
+                is_fixable=vehicle_needs_location_qr(vehicle),
                 is_persistent=True,
                 severity=ir.IssueSeverity.WARNING,
-                translation_key="location_permission",
+                translation_key=(
+                    "location_permission" if vehicle_needs_location_qr(vehicle) else "location_sharing_off"
+                ),
             )
         elif switch == 1:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
@@ -743,8 +758,27 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # follow-ups don't drop the live S07 values every few minutes.
             condition = self._merge_live_into_rest(condition)
         side = (data.get("vehicle") or {}).get("driveSeatPosition")
-        data["condition"] = add_seat_roles(condition, side)
+        data["condition"] = self._without_location_if_off(add_seat_roles(condition, side))
         self.async_set_updated_data(data)
+
+    @property
+    def location_enabled(self) -> bool:
+        """Return whether the Vehicle location option is on."""
+        entry = getattr(self, "entry", None)
+        return entry is None or location_enabled(entry.data | entry.options)
+
+    def _without_location_if_off(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Drop the position from the car's data while Vehicle location is off.
+
+        Then no entity (the tracker, Raw condition data) holds a position.
+        """
+        if self.location_enabled or not isinstance(condition, dict):
+            return condition
+        stripped = {key: value for key, value in condition.items() if key != "locationGeo"}
+        raw = stripped.get("rawMqtt")
+        if isinstance(raw, dict) and _LOCATION_SIGNALS & raw.keys():
+            stripped["rawMqtt"] = {key: value for key, value in raw.items() if key not in _LOCATION_SIGNALS}
+        return stripped
 
     def _condition_last_updated(self, condition: dict[str, Any] | None = None) -> str | None:
         """Return the condition last-updated marker as a stable string."""
