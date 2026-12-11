@@ -12,7 +12,6 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 ## S07
 
 - [ ] Use the live boot, rear lock, seat heating and steering wheel heating values once their encodings are known (see TESTING.md).
-- [ ] Confirm or fix the Outside temperature scale.
 - [ ] Find the CA hosts for the Latin American, Middle Eastern, Saudi and CIS clusters.
 - [ ] Find where the one-off location jumps come from (a day of redacted API logging).
 

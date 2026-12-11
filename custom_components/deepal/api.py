@@ -1401,12 +1401,6 @@ def _live_plug_state(params: dict[str, Any]) -> dict[str, Any]:
     return state
 
 
-def _environmental_temp_tenths(value: Any) -> int | None:
-    """Return the S07 ``environmentalTemp`` in tenths of a degree (beta: value / 5)."""
-    raw = _as_float(value)
-    return None if raw is None else round(raw * 2)
-
-
 def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None) -> dict[str, Any]:
     """Map S07 (TLV) live MQTT signals onto the REST condition shape.
 
@@ -1500,11 +1494,10 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
                 ("rightBack", "rrTyrePressure", "rrPressureWarning"),
             )
         },
-        # Beta, unconfirmed scale: 155 on a ~32 C afternoon, so value / 5 in
-        # degrees (stored in tenths like the S05's outsideTemp). The raw signal
-        # stays on the MQTT data sensor so the scale can be checked.
+        # environmentalTemp is not mapped: it read 155 in every report while a
+        # weather station at the same place went from 16 to 35 C (2026-12-11),
+        # so it isn't the outside temperature. It stays on the MQTT data sensor.
         "hvac": {
-            "outsideTemp": _environmental_temp_tenths(params.get("environmentalTemp")),
             # vehicleTemperature 22 / 27 = REST insideTemp 220 / 270 (tenths);
             # innerHumidity 22 = REST insideHumidity 22; the set temperature
             # 18 = REST remoteTemp 180.

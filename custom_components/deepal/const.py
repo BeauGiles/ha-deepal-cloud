@@ -140,6 +140,11 @@ DEFAULT_LANGUAGE = "en_US"
 DEFAULT_APP_VERSION = "V1.12.0"
 DEFAULT_SCAN_INTERVAL = 60
 DEFAULT_ACTIVE_REFRESH_INTERVAL = 300
+# S07 with live MQTT: while the car is parked, off and unplugged, refresh at
+# most this often. Each refresh wakes the car, which then pushes for about four
+# minutes, so the 5-minute interval kept it awake most of the time. Switching
+# the car on or plugging it in starts pushes without a refresh.
+PARKED_ACTIVE_REFRESH_INTERVAL = 1800
 # Comfortably under a typical placard minimum (~230 kPa / 33 psi). Configurable
 # per vehicle under Configure, since the right cutoff depends on the car/tyres.
 DEFAULT_LOW_TYRE_PRESSURE_KPA = 230

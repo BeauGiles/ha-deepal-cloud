@@ -512,6 +512,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             [
                 mqtt_sensor(coordinator, tlv=True),
                 DeepalChargingPowerSensor(coordinator),
+                DeepalBatteryPowerSensor(coordinator),
                 DeepalCabinFanSensor(coordinator),
             ]
         )
@@ -556,7 +557,12 @@ class DeepalSensor(DeepalEntity, SensorEntity):
             return _derived_charge_current(self.condition)
         if self.entity_description.key == "remain_charge_time":
             minutes = _path_value(self.condition, self.entity_description.path)
-            return None if minutes == 8191 else minutes
+            if minutes != 8191:
+                return minutes
+            # 8191 is "no estimate". With no charge running that just means
+            # nothing left to charge, so show 0 rather than unknown.
+            status = _path_value(self.condition, ("charge", "chargeStatus"))
+            return 0 if status is not None and status != 6 else None
         if self.entity_description.key == "remain_charge_time_hhmm":
             return _format_hours_minutes(_path_value(self.condition, self.entity_description.path))
         if self.entity_description.key == "steering_wheel_heater":
@@ -805,6 +811,41 @@ class DeepalChargingPowerSensor(DeepalEntity, SensorEntity):
             "ac_input_current": _number(raw.get("obcChrgInpAcI")),
             "plugged_in": self._plugged_in(),
         }
+
+
+class DeepalBatteryPowerSensor(DeepalEntity, SensorEntity):
+    """Power in or out of the traction battery, from the S07's live pack readings.
+
+    ``totalVoltage`` x ``totalCurrent``: positive while the battery is
+    supplying power (driving, or the car just being on), negative while power
+    goes in (regenerative braking or charging). On an AU S07 drive it ran from
+    about +43 kW to -46 kW at 374 V. Reads 0 once the car is parked, off and
+    not charging, when the live readings stop arriving.
+    """
+
+    _attr_translation_key = "battery_power"
+    _attr_name = "Battery power"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "battery_power")
+
+    @property
+    def native_value(self) -> float | None:
+        raw = self.condition.get("rawMqtt")
+        raw = raw if isinstance(raw, dict) else {}
+        voltage, current = _number(raw.get("totalVoltage")), _number(raw.get("totalCurrent"))
+        if voltage is not None and current is not None:
+            return round(voltage * current / 1000, 2)
+        status = self.condition.get("vehicleStatus")
+        status = status if isinstance(status, dict) else {}
+        charging = _path_value(self.condition, ("charge", "chargeStatus")) == 6
+        if status.get("status") == 2 and status.get("powerStatus") == 0 and not charging:
+            return 0.0
+        return None
 
 
 class DeepalSdaDataSensor(DeepalEntity, SensorEntity):

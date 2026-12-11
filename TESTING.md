@@ -4,7 +4,7 @@ What has been checked on a real car, and what still needs checking. If you can c
 
 The automated tests (`pytest`) cover parsing, merging and every fix in the changelog, but they can only use values a real car has already sent. This page is about the real cars.
 
-Last updated for 0.4.7-beta15 (2026-12-11).
+Last updated for 0.4.7-beta16 (2026-12-11).
 
 ## Deepal S07 (`TLV`)
 
@@ -24,8 +24,9 @@ Tested on an Australian S07 and a UK S07.
 - **Location tracker:** follows the car on a drive with live MQTT on. One-off jumps of about 74 km are held back, and a drive home switched Away to Home with no jumps.
 - **Vehicle status (poll):** 1 (In use) on every drive over a week, 2 (Parked) otherwise. With live MQTT on, the poll's value rarely changes, because the vehicle refresh is skipped while pushes arrive (see the live row below).
 - **Fewer cloud calls (beta11):** about 1 call a minute with the defaults.
+- **No outside temperature:** the live `environmentalTemp` read 155 in every download on 2026-12-11 while a weather station at the same place went from 16 to 35 °C, so it isn't mapped from beta16.
 - **No remote defrost:** the app has no defrost control, the feature list has no defrost entry, and the cloud rejects the command with `HW_1_1_01_001` (2026-12-11). Front defrost isn't created on the S07 from beta14.
-- **Climate signals arrive in bursts:** the 30-second live pushes carry the same 54 signals and no climate ones. Fan, set temperature and defrost signals come in short bursts after a remote command such as Flash lights.
+- **Climate signals arrive in bursts:** the 30-second live pushes carry the same 54 signals and no climate ones. Fan, set temperature, defrost, battery current and remaining time come in a burst right after any vehicle refresh or remote command, then the car pushes for about 4 minutes and goes quiet.
 
 ### Needs checking
 
@@ -36,12 +37,13 @@ Tested on an Australian S07 and a UK S07.
 | Bonnet and front boot | Open each with live MQTT on | Only seen closed |
 | Boot (live) | Open and close the boot with live MQTT on | Live sends 3 while the poll says 0 (closed), so the live value isn't used yet |
 | Rear door locks (live) | Lock and unlock with live MQTT on | Live sends 3; not used yet |
-| Outside temperature scale | Compare with the car's display on a cool day | The raw value was 155 in every download, including three across two hours on 2026-12-11, so it may be a fixed value rather than a temperature |
 | DC fast charging | Charge at a DC charger with live MQTT on | Plug readings, charging status and charging power not seen on DC |
 | Charge Complete | Let a charge reach the charge limit while plugged in | Not yet seen at the limit with a plug in |
 | Seat and steering wheel heating (live) | Turn them on from Home Assistant with live MQTT on, then download diagnostics | Live seats read 6 and steering 1 in every download while the poll said off, so they look fixed; not used |
 | Vehicle status (live) | Turn on redacted API logging, drive, then check Vehicle status history | `carStatus` read 1 at the end of a drive and 2 just after power-on; may mean driving rather than car on |
-| Cabin fan level | Run the climate with the car parked, then drive with it off | `frontReqWindLevel` read 7 after power-on and 0 when off. `airConditioningHairRatings` stayed 7 with the car off, so it isn't the fan speed |
+| Waking from sleep (live) | With the car parked for over 30 minutes, switch it on or plug it in, then check how soon Vehicle status or Charging cable changes | The parked refresh now waits 30 minutes, so this relies on the car pushing as soon as it wakes. Seen only within a few minutes of a refresh so far |
+| Battery power (live) | Drive, then check the Battery power graph | A drive read about +43 to -46 kW at 374 V; the sign follows totalCurrent |
+| Cabin fan level and climate mode (live) | Run the climate with the car parked, then drive with it off | `frontReqWindLevel` read 5 then 7 after power-on and 0 at power-off on a drive, and Cabin climate mode follows it while pushing. Not yet seen during remote climate or with the A/C off while driving. `airConditioningHairRatings` reads 7 and then 0 within seconds in the same burst, so it isn't the fan speed |
 | Tyre pressure warnings | Only if one happens | Never seen on; warnings wait 60 seconds before turning on |
 | Dashboard warning lights | Only if the car sends them | Not seen on an S07 yet |
 | Live MQTT token lifetime | Leave live MQTT on for several days | Recovers when the login expires; how long the token lasts is unknown |

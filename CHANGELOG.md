@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta15) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta16) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -20,7 +20,7 @@ Everything from the 0.4.7 betas (beta1 to beta15) since 0.4.6, in one place. The
 
 - **Live MQTT updates for the S07 (opt-in).** Turn on **Keep a live MQTT connection** in Configure. The car pushes about every 30 seconds while it's awake, and the regular poll keeps running underneath. These update live, each checked against the poll on an Australian S07: doors, front locks, windows, lights, tyre pressures, range, odometer (with tenths), power status, state of charge, charge limit, remaining charge time, AC charging current, battery current, cabin temperature and humidity, and the climate set temperature. The session only listens; it never sends anything to the car.
 - **Charging type** sensor (None, AC or DC).
-- **New S07 sensors from the live pushes:** **Speed**, **Charging power** (W, 0 when not charging), **Cabin fan level** (beta, diagnostic), **Bonnet**, **Front boot**, **Front fog lamps**, **Rear fog lamp** and the four tyre pressure warnings. **Outside temperature** (beta, scale unconfirmed) on the S07 too.
+- **New S07 sensors from the live pushes:** **Speed**, **Charging power** (W, 0 when not charging), **Battery power** (kW, driving and regen), **Cabin fan level** (beta, diagnostic), **Bonnet**, **Front boot**, **Front fog lamps**, **Rear fog lamp** and the four tyre pressure warnings.
 - **Location tracker for the S07**, from the poll, and moving with the live pushes when live MQTT is on.
 - **Vehicle location switch** in Configure (S05 and S07). While it's off there is no tracker and the position is dropped from every entity.
 - **Password login (experimental)**, next to the email and SMS codes. Confirmed with an email address on an Australian account; mobile number and password is untested. The password is never stored.
@@ -38,6 +38,7 @@ Everything from the 0.4.7 betas (beta1 to beta15) since 0.4.6, in one place. The
 
 - **Far fewer calls to Changan's cloud.** An S07 with the defaults went from 4 calls a minute to 1, and with live MQTT on, from roughly 300 to 650 calls an hour to about 80 to 100.
 - **Labels:** Cabin climate mode reads Off / On (the state is still `heat_cool`), and Power status treats 3 as On as well as 2.
+- **S07 with live MQTT:** the vehicle refresh slows to every 30 minutes while parked, off and unplugged, and Cabin climate mode follows the live fan while driving.
 - **Tyre warnings wait 60 seconds before turning on**, since the car can raise them briefly as it wakes.
 - **Speed and Charging power go unknown** when live pushes stop for five minutes, instead of keeping a stale reading.
 - **Configure only shows settings that apply to the car**, with shorter descriptions. The location QR field only shows on an S05 that needs it.
@@ -59,6 +60,22 @@ Everything from the 0.4.7 betas (beta1 to beta15) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta16] - 2026-12-11
+
+### Removed
+
+- **Outside temperature on the S07.** The live signal it came from read the same value (155, shown as 31 °C) in every report, while a weather station at the same place went from 16 to 35 °C. It isn't the outside temperature, so it's no longer mapped. After updating, the old entity shows as no longer provided; delete it from its settings. The raw value stays on the MQTT data sensor. The S05's Outside temperature is unchanged.
+
+### Added
+
+- **Battery power (S07 with live MQTT).** Power out of the traction battery in kW from the live pack voltage and current: positive while driving, negative under regenerative braking or charging. Reads 0 once the car is parked and off.
+
+### Changed
+
+- **Vehicle refresh slows to every 30 minutes while parked (S07 with live MQTT).** Each refresh woke the car for about four minutes, so at 5 minutes it was awake most of the time. While the car is Parked, off and unplugged it now refreshes every 30 minutes, or your interval if that's longer. Switching on or plugging in still updates straight away from the live pushes.
+- **Cabin climate mode shows On while driving on the S07.** The poll that sets it is paused while the car sends live data, so it kept saying Off for the whole drive. It now reads On while the live fan level is above 0, and the poll decides again once the fan stops or the live data does.
+- **Remaining charge time reads 0 instead of unknown** when the car isn't charging. The car reports "no estimate" (8191) then; it's still unknown while charging until the car has an estimate.
 
 ## [0.4.7-beta15] - 2026-12-11
 
