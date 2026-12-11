@@ -342,3 +342,158 @@ class TestChargingPower:
 
     def test_no_live_data_is_unknown(self):
         assert _charging_power_sensor({}, self.PLUGGED).native_value is None
+
+
+class TestS07LiveMappings:
+    PARAMS = {
+        "lfPressureWarning": 0, "rfPressureWarning": 1, "lrPressureWarning": 0, "rrPressureWarning": 0,
+        "hood": 0, "energytrunk": 3, "frontFoglamp": 3, "rearFoglamp": 0,
+        "environmentalTemp": 155.0,
+        "lat": -33.1234567, "lng": 150.123456, "alti": 40.5, "heading": 90, "satNum": 9, "gpsTime": "t",
+    }
+
+    def _overlay(self):
+        from custom_components.deepal.api import _tlv_condition_overlay
+
+        return _tlv_condition_overlay(dict(self.PARAMS))
+
+    def test_tyre_warnings(self):
+        tire = self._overlay()["tire"]
+        assert [tire[w]["warning"] for w in ("leftFront", "rightFront", "leftBack", "rightBack")] == [0, 1, 0, 0]
+
+    def test_body_and_fog_lamps(self):
+        overlay = self._overlay()
+        assert overlay["door"]["hood"] == 0 and overlay["door"]["frontTrunk"] == 3
+        assert overlay["lamp"]["frontFoglamp"] == 3 and overlay["lamp"]["rearFoglamp"] == 0
+
+    def test_outside_temperature_is_value_over_five_in_tenths(self):
+        assert self._overlay()["hvac"]["outsideTemp"] == 310
+
+    def test_position_is_used_as_is(self):
+        geo = self._overlay()["locationGeo"]
+        assert geo == {"lat": -33.1234567, "lng": 150.123456, "alti": 40.5, "heading": 90.0, "satNum": 9, "gpsTime": "t"}
+
+    def test_the_raw_temperature_stays_visible_for_checking(self):
+        from custom_components.deepal.api import tlv_unmapped_attributes
+
+        attrs = tlv_unmapped_attributes(dict(self.PARAMS))
+        assert attrs == {"environmentalTemp": 155.0}
+
+    def test_a_push_moves_the_tracker_but_keeps_the_rest_switch(self):
+        from custom_components.deepal.device_tracker import _gps_coordinates
+
+        rest = {"locationGeo": {"lat": "-33.1", "lng": "150.1", "gpsTime": "2026-12-11 12:00:00", "locationSwitch": 1}}
+        coordinator, captured = make_coordinator(condition=rest)
+        coordinator._on_live_condition(self._overlay())
+        geo = captured["condition"]["locationGeo"]
+        assert geo["locationSwitch"] == 1
+        assert _gps_coordinates(captured["condition"]) == (-33.1234567, 150.123456)
+
+    def test_location_off_also_drops_the_raw_position(self):
+        coordinator, captured = make_coordinator()
+        coordinator.entry = types.SimpleNamespace(entry_id="e1", data={}, options={CONF_ENABLE_LOCATION: False})
+        coordinator._on_live_condition({"door": {"driverLock": 0}, "rawMqtt": {"lat": 1.0, "satNum": 9, "hood": 0}})
+        assert "locationGeo" not in captured["condition"]
+        assert captured["condition"]["rawMqtt"] == {"hood": 0}
+
+
+class TestBodySensors:
+    def _value(self, key, condition):
+        from custom_components.deepal.binary_sensor import BINARY_SENSORS
+
+        description = next(d for d in BINARY_SENSORS if d.key == key)
+        return description.value_fn(condition)
+
+    @pytest.mark.parametrize(("value", "expected"), [(0, False), (1, True), (3, None), (None, None)])
+    def test_hood_and_front_boot(self, value, expected):
+        assert self._value("hood", {"door": {"hood": value}}) is expected
+        assert self._value("front_trunk", {"door": {"frontTrunk": value}}) is expected
+
+    def test_fog_lamps_treat_3_as_no_reading(self):
+        assert self._value("front_fog_lamp", {"lamp": {"frontFoglamp": 3}}) is None
+        assert self._value("rear_fog_lamp", {"lamp": {"rearFoglamp": 1}}) is True
+
+    def test_battery_current_name(self):
+        from custom_components.deepal.sensor import SENSOR_NAMES
+
+        assert SENSOR_NAMES["dc_charge_current"] == "Battery current"
+
+
+class _CodeClient:
+    def __init__(self, error=None):
+        self.error = error
+        self.sent = []
+
+    async def send_email_auth_code(self, *, email):
+        self.sent.append(email)
+        if self.error:
+            raise self.error
+
+    async def send_auth_code(self, *, country_code, mobile):
+        self.sent.append((country_code, mobile))
+        if self.error:
+            raise self.error
+
+
+class TestCodeSentMenu:
+    INFO = {"email": "a@example.com", "mobile": "400000000", "country_code": "61", CONF_COUNTRY: "AU",
+            "device_id": "d", "private_key_pem": "k", "pub_key": "p"}
+
+    def _flow(self, monkeypatch, client):
+        monkeypatch.setattr(config_flow_module, "vol", _VolStub)
+        flow = object.__new__(config_flow_module.DeepalConfigFlow)
+        flow._reauth_entry = None
+        flow._email_login = dict(self.INFO)
+        flow._phone_login = dict(self.INFO)
+        flow._code_client = lambda info: client
+        flow.async_show_menu = lambda **kw: {"type": "menu", **kw}
+        flow.async_show_form = lambda **kw: {"type": "form", **kw}
+        return flow
+
+    def test_email_menu_offers_enter_resend_and_change(self, monkeypatch):
+        result = asyncio.run(self._flow(monkeypatch, _CodeClient()).async_step_email_sent())
+        assert result["menu_options"] == ["email_code", "email_resend", "email"]
+        assert result["description_placeholders"] == {"destination": "a@example.com"}
+
+    def test_sms_menu_shows_the_full_number(self, monkeypatch):
+        result = asyncio.run(self._flow(monkeypatch, _CodeClient()).async_step_sms_sent())
+        assert result["menu_options"] == ["sms", "sms_resend", "phone"]
+        assert result["description_placeholders"] == {"destination": "+61 400000000"}
+
+    def test_resend_uses_the_same_address_and_returns_to_the_menu(self, monkeypatch):
+        client = _CodeClient()
+        result = asyncio.run(self._flow(monkeypatch, client).async_step_email_resend())
+        assert client.sent == ["a@example.com"]
+        assert result["type"] == "menu"
+
+    def test_a_rate_limited_resend_shows_the_code_form_with_the_error(self, monkeypatch):
+        from custom_components.deepal.api import DeepalRateLimitError
+
+        result = asyncio.run(self._flow(monkeypatch, _CodeClient(DeepalRateLimitError("slow"))).async_step_sms_resend())
+        assert result["type"] == "form" and result["step_id"] == "sms"
+        assert result["errors"] == {"base": "too_many_codes"}
+
+    def test_start_over_goes_back_to_the_menu(self, monkeypatch):
+        result = asyncio.run(self._flow(monkeypatch, _CodeClient()).async_step_email_code({"start_over": True}))
+        assert result["type"] == "menu"
+
+    def test_change_email_prefills_what_was_typed(self, monkeypatch):
+        result = asyncio.run(self._flow(monkeypatch, _CodeClient()).async_step_email())
+        assert result["data_schema"][("email", "a@example.com")] is str
+        assert result["data_schema"][("country", "AU")]
+
+
+class _VolStub:
+    @staticmethod
+    def Optional(key, default=None):  # noqa: N802
+        return (key, default)
+
+    Required = Optional
+
+    @staticmethod
+    def Schema(fields):  # noqa: N802
+        return fields
+
+    @staticmethod
+    def In(options):  # noqa: N802
+        return options

@@ -16,15 +16,24 @@
           "email": "E-mailadres"
         }
       },
+      "email_sent": {
+        "title": "Code verzonden",
+        "description": "Changan/Deepal stuurt een verificatiecode naar {destination}. Dit kan een paar minuten duren, dus kijk ook in je spam- of ongewenste map.",
+        "menu_options": {
+          "email_code": "Code invoeren",
+          "email_resend": "Code opnieuw verzenden",
+          "email": "E-mailadres wijzigen"
+        }
+      },
       "email_code": {
         "title": "Voer de e-mailcode in",
         "description": "Voer de verificatiecode in die Changan/Deepal heeft gestuurd. De code kan snel verlopen, vraag dus een nieuwe aan als deze wordt geweigerd.",
         "data": {
           "auth_code": "E-mailcode",
-          "start_over": "Opnieuw beginnen"
+          "start_over": "Opnieuw verzenden of wijzigen"
         },
         "data_description": {
-          "start_over": "Ga terug en vraag een nieuwe e-mailcode aan. Je kunt de code leeg laten."
+          "start_over": "Ga terug om de code opnieuw te verzenden of het e-mailadres te wijzigen. Je kunt de code leeg laten."
         }
       },
       "phone": {
@@ -35,15 +44,24 @@
           "mobile": "Mobiel nummer"
         }
       },
+      "sms_sent": {
+        "title": "Code verzonden",
+        "description": "Changan/Deepal stuurt een verificatiecode naar {destination}. Dit kan een paar minuten duren. Komt er geen sms, probeer dan in te loggen met e-mail.",
+        "menu_options": {
+          "sms": "Code invoeren",
+          "sms_resend": "Code opnieuw verzenden",
+          "phone": "Mobiel nummer wijzigen"
+        }
+      },
       "sms": {
         "title": "Voer de sms-code in",
         "description": "Voer de verificatiecode in die Changan/Deepal heeft gestuurd. De code kan snel verlopen, vraag dus een nieuwe aan als deze wordt geweigerd. Komt er geen sms aan, annuleer dan en begin opnieuw met inloggen via e-mail.",
         "data": {
           "auth_code": "Sms-code",
-          "start_over": "Opnieuw beginnen"
+          "start_over": "Opnieuw verzenden of wijzigen"
         },
         "data_description": {
-          "start_over": "Ga terug en vraag een nieuwe sms-code aan. Je kunt de code leeg laten."
+          "start_over": "Ga terug om de code opnieuw te verzenden of het mobiele nummer te wijzigen. Je kunt de code leeg laten."
         }
       },
       "commands": {

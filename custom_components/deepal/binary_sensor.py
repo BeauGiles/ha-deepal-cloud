@@ -123,6 +123,10 @@ BINARY_SENSOR_NAMES = {
     "position_lamp": "Position lamp",
     "left_turn": "Left turn signal",
     "right_turn": "Right turn signal",
+    "front_fog_lamp": "Front fog lamps",
+    "rear_fog_lamp": "Rear fog lamp",
+    "hood": "Bonnet",
+    "front_trunk": "Front boot",
     "driver_seat_heater_on": "Driver seat heater on",
     "front_passenger_seat_heater_on": "Front passenger seat heater on",
     "driver_seat_ventilation_on": "Driver seat ventilation on",
@@ -146,7 +150,17 @@ _LAMP_KEYS = {
     "position_lamp": "positionLamp",
     "left_turn": "leftTurn",
     "right_turn": "rightTurn",
+    "front_fog_lamp": "frontFoglamp",
+    "rear_fog_lamp": "rearFoglamp",
 }
+
+
+def _open_unless_no_reading(data: dict[str, Any], path: tuple[str, ...]) -> bool | None:
+    """Open unless 0; the S07's 3 ("no reading", as for its lamps) is unknown."""
+    value = _path_value(data, path)
+    if value is None or value == _LAMP_NO_READING:
+        return None
+    return value != 0
 
 
 def _lamp_on(data: dict[str, Any], key: str) -> bool | None:
@@ -313,6 +327,36 @@ BINARY_SENSORS: tuple[DeepalBinarySensorDescription, ...] = (
         device_class=BinarySensorDeviceClass.LIGHT,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: _lamp_on(data, "rightTurn"),
+    ),
+    # Fog lamps and bonnet: S05 MQTT and S07 live MQTT (beta). Front boot: S07.
+    DeepalBinarySensorDescription(
+        key="front_fog_lamp",
+        translation_key="front_fog_lamp",
+        device_class=BinarySensorDeviceClass.LIGHT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: _lamp_on(data, "frontFoglamp"),
+    ),
+    DeepalBinarySensorDescription(
+        key="rear_fog_lamp",
+        translation_key="rear_fog_lamp",
+        device_class=BinarySensorDeviceClass.LIGHT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: _lamp_on(data, "rearFoglamp"),
+    ),
+    DeepalBinarySensorDescription(
+        key="hood",
+        translation_key="hood",
+        icon="mdi:car",
+        device_class=BinarySensorDeviceClass.OPENING,
+        value_fn=lambda data: _open_unless_no_reading(data, ("door", "hood")),
+    ),
+    DeepalBinarySensorDescription(
+        key="front_trunk",
+        translation_key="front_trunk",
+        icon="mdi:car-back",
+        device_class=BinarySensorDeviceClass.OPENING,
+        # Created when the car reports it at all, even as 3 ("no reading").
+        value_fn=lambda data: _open_unless_no_reading(data, ("door", "frontTrunk")),
     ),
     DeepalBinarySensorDescription(
         key="driver_seat_heater_on",

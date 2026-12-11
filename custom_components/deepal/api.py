@@ -1261,9 +1261,29 @@ _TLV_MAPPED_KEYS = frozenset(
         "remainedPowerMile",
         "totalOdometer",
         "vehicleSpeed",
+        "lfPressureWarning",
+        "rfPressureWarning",
+        "lrPressureWarning",
+        "rrPressureWarning",
+        "hood",
+        "energytrunk",
+        "frontFoglamp",
+        "rearFoglamp",
+        "lat",
+        "lng",
+        "alti",
+        "heading",
+        "satNum",
+        "gpsTime",
         "powerStatusFeedBack",
     }
 )
+
+
+def _environmental_temp_tenths(value: Any) -> int | None:
+    """Return the S07 ``environmentalTemp`` in tenths of a degree (beta: value / 5)."""
+    raw = _as_float(value)
+    return None if raw is None else round(raw * 2)
 
 
 def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None) -> dict[str, Any]:
@@ -1308,6 +1328,10 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             "doors": doors if None not in doors else None,
             "driverLock": _as_int(params.get("driverDoorLock")),
             "passengerLock": _as_int(params.get("passengerDoorLock")),
+            # Beta: 0 while closed on a parked AU S07; REST has neither.
+            # "hood" is the key the S05 mapping already uses.
+            "hood": _as_int(params.get("hood")),
+            "frontTrunk": _as_int(params.get("energytrunk")),
         },
         "window": {"openDegree": degrees if None not in degrees else None},
         "lamp": {
@@ -1316,15 +1340,32 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             "positionLamp": _as_int(params.get("positionLamp")),
             "leftTurn": _as_int(params.get("turnLndicatorLeft")),
             "rightTurn": _as_int(params.get("turnLndicatorRight")),
+            # Same keys as the S05 mapping, so one sensor serves both.
+            "frontFoglamp": _as_int(params.get("frontFoglamp")),
+            "rearFoglamp": _as_int(params.get("rearFoglamp")),
         },
         "tire": {
-            position: {"pressure": _as_float(params.get(key))}
-            for position, key in (
-                ("leftFront", "lfTyrePressure"),
-                ("rightFront", "rfTyrePressure"),
-                ("leftBack", "lrTyrePressure"),
-                ("rightBack", "rrTyrePressure"),
+            position: {"pressure": _as_float(params.get(key)), "warning": _as_int(params.get(warning))}
+            for position, key, warning in (
+                ("leftFront", "lfTyrePressure", "lfPressureWarning"),
+                ("rightFront", "rfTyrePressure", "rfPressureWarning"),
+                ("leftBack", "lrTyrePressure", "lrPressureWarning"),
+                ("rightBack", "rrTyrePressure", "rrPressureWarning"),
             )
+        },
+        # Beta, unconfirmed scale: 155 on a ~32 C afternoon, so value / 5 in
+        # degrees (stored in tenths like the S05's outsideTemp). The raw signal
+        # stays on the MQTT data sensor so the scale can be checked.
+        "hvac": {"outsideTemp": _environmental_temp_tenths(params.get("environmentalTemp"))},
+        # Checked 2026-12-11: the pushed position matches REST locationGeo to
+        # within 4 m, as plain degrees. REST keeps locationSwitch.
+        "locationGeo": {
+            "lat": _as_float(params.get("lat")),
+            "lng": _as_float(params.get("lng")),
+            "alti": _as_float(params.get("alti")),
+            "heading": _as_float(params.get("heading")),
+            "satNum": _as_int(params.get("satNum")),
+            "gpsTime": params.get("gpsTime"),
         },
         "rawMqtt": dict(params),
     }

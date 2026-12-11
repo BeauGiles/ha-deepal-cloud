@@ -16,15 +16,24 @@
           "email": "Email address"
         }
       },
+      "email_sent": {
+        "title": "Code sent",
+        "description": "Changan/Deepal is sending a verification code to {destination}. It can take a couple of minutes, so check your spam or junk folder too.",
+        "menu_options": {
+          "email_code": "Enter the code",
+          "email_resend": "Resend the code",
+          "email": "Change email address"
+        }
+      },
       "email_code": {
         "title": "Enter email code",
         "description": "Enter the verification code sent by Changan/Deepal. The code can expire quickly, so request a new one if it is rejected.",
         "data": {
           "auth_code": "Email code",
-          "start_over": "Start over"
+          "start_over": "Resend or change"
         },
         "data_description": {
-          "start_over": "Go back and request a new email code. You can leave the code blank."
+          "start_over": "Go back to resend the code or change the email address. You can leave the code blank."
         }
       },
       "phone": {
@@ -35,15 +44,24 @@
           "mobile": "Mobile number"
         }
       },
+      "sms_sent": {
+        "title": "Code sent",
+        "description": "Changan/Deepal is sending a verification code to {destination}. It can take a couple of minutes. If no SMS arrives, try email login instead.",
+        "menu_options": {
+          "sms": "Enter the code",
+          "sms_resend": "Resend the code",
+          "phone": "Change mobile number"
+        }
+      },
       "sms": {
         "title": "Enter SMS code",
         "description": "Enter the verification code sent by Changan/Deepal. The code can expire quickly, so request a new one if it is rejected. If no SMS arrives, cancel and start again with email login.",
         "data": {
           "auth_code": "SMS code",
-          "start_over": "Start over"
+          "start_over": "Resend or change"
         },
         "data_description": {
-          "start_over": "Go back and request a new SMS code. You can leave the code blank."
+          "start_over": "Go back to resend the code or change the mobile number. You can leave the code blank."
         }
       },
       "commands": {
@@ -153,7 +171,7 @@
         "name": "AC charging current"
       },
       "dc_charge_current": {
-        "name": "DC charging current"
+        "name": "Battery current"
       },
       "charging_power": {
         "name": "Charging power"
@@ -306,6 +324,18 @@
       },
       "right_turn": {
         "name": "Right turn signal"
+      },
+      "front_fog_lamp": {
+        "name": "Front fog lamps"
+      },
+      "rear_fog_lamp": {
+        "name": "Rear fog lamp"
+      },
+      "hood": {
+        "name": "Bonnet"
+      },
+      "front_trunk": {
+        "name": "Front boot"
       },
       "driver_seat_heater_on": {
         "name": "Driver seat heater on"

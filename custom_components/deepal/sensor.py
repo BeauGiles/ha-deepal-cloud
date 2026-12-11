@@ -110,7 +110,7 @@ SENSOR_NAMES = {
     "charge_status": "Charging status",
     "charge_current": "Reported charging current",
     "ac_charge_current": "AC charging current",
-    "dc_charge_current": "DC charging current",
+    "dc_charge_current": "Battery current",
     "remain_charge_time": "Remaining charge time",
     "remain_charge_time_hhmm": "Remaining charge time (H:MM)",
     "tire_front_left_pressure": "Front left tyre pressure",

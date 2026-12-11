@@ -18,6 +18,11 @@ FIXTURES = Path(__file__).parent / "fixtures"
 S07_NEVER_REPORTED = {
     ("sensor", "speed"),
     ("sensor", "outside_temp"),
+    # REST has none of these; they come from the S07's live MQTT (beta7).
+    ("binary", "front_fog_lamp"),
+    ("binary", "rear_fog_lamp"),
+    ("binary", "hood"),
+    ("binary", "front_trunk"),
     ("sensor", "inside_pm25"),
     ("sensor", "inside_air_quality_level"),
     # charge_current is NOT here: this S07 never sends a plain chargeCurrent

@@ -16,15 +16,24 @@
           "email": "Endereço de email"
         }
       },
+      "email_sent": {
+        "title": "Código enviado",
+        "description": "A Changan/Deepal está a enviar um código de verificação para {destination}. Pode demorar alguns minutos, por isso verifique também a pasta de spam ou lixo.",
+        "menu_options": {
+          "email_code": "Introduzir o código",
+          "email_resend": "Reenviar o código",
+          "email": "Alterar o email"
+        }
+      },
       "email_code": {
         "title": "Introduza o código do email",
         "description": "Introduza o código de verificação enviado pela Changan/Deepal. O código pode expirar rapidamente, por isso peça um novo se for rejeitado.",
         "data": {
           "auth_code": "Código do email",
-          "start_over": "Começar de novo"
+          "start_over": "Reenviar ou alterar"
         },
         "data_description": {
-          "start_over": "Volte atrás e peça um novo código de email. Pode deixar o código em branco."
+          "start_over": "Volte atrás para reenviar o código ou alterar o email. Pode deixar o código em branco."
         }
       },
       "phone": {
@@ -35,15 +44,24 @@
           "mobile": "Número de telemóvel"
         }
       },
+      "sms_sent": {
+        "title": "Código enviado",
+        "description": "A Changan/Deepal está a enviar um código de verificação para {destination}. Pode demorar alguns minutos. Se não chegar nenhum SMS, experimente o início de sessão por email.",
+        "menu_options": {
+          "sms": "Introduzir o código",
+          "sms_resend": "Reenviar o código",
+          "phone": "Alterar o número de telemóvel"
+        }
+      },
       "sms": {
         "title": "Introduza o código SMS",
         "description": "Introduza o código de verificação enviado pela Changan/Deepal. O código pode expirar rapidamente, por isso peça um novo se for rejeitado. Se não chegar nenhum SMS, cancele e recomece com o início de sessão por email.",
         "data": {
           "auth_code": "Código SMS",
-          "start_over": "Começar de novo"
+          "start_over": "Reenviar ou alterar"
         },
         "data_description": {
-          "start_over": "Volte atrás e peça um novo código SMS. Pode deixar o código em branco."
+          "start_over": "Volte atrás para reenviar o código ou alterar o número de telemóvel. Pode deixar o código em branco."
         }
       },
       "commands": {

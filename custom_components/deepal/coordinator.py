@@ -60,6 +60,10 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+#: Raw MQTT signals that describe where the car is, dropped with locationGeo
+#: while Vehicle location is off.
+_LOCATION_SIGNALS = frozenset({"lat", "lng", "alti", "heading", "satNum", "gpsTime"})
+
 # Result code the car returns when it refuses a remote command because it is
 # powered on (seen with the air conditioner and the windows; also reported by
 # Sunek0/ha-deepal-alternative).
@@ -768,9 +772,13 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Then no entity (the tracker, Raw condition data) holds a position.
         """
-        if self.location_enabled or not isinstance(condition, dict) or "locationGeo" not in condition:
+        if self.location_enabled or not isinstance(condition, dict):
             return condition
-        return {key: value for key, value in condition.items() if key != "locationGeo"}
+        stripped = {key: value for key, value in condition.items() if key != "locationGeo"}
+        raw = stripped.get("rawMqtt")
+        if isinstance(raw, dict) and _LOCATION_SIGNALS & raw.keys():
+            stripped["rawMqtt"] = {key: value for key, value in raw.items() if key not in _LOCATION_SIGNALS}
+        return stripped
 
     def _condition_last_updated(self, condition: dict[str, Any] | None = None) -> str | None:
         """Return the condition last-updated marker as a stable string."""
