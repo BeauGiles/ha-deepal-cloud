@@ -110,3 +110,49 @@ class TestPasswordLogin:
         from custom_components.deepal.api import _redact_for_log
 
         assert _redact_for_log({"password": "secret"})["password"] != "secret"
+
+
+class TestBeta10LiveCharging:
+    # Olive's live push while AC charging, 2026-12-11 (location left out).
+    PUSH = {
+        "soc": 67, "socDsp": 67, "chargeSoc": 90, "chargDeltMins": 98, "obcChrgInpAcI": 20.7,
+        "totalCurrent": -12.5, "totalVoltage": 373.5, "vehicleTemperature": 27, "innerHumidity": 22,
+        "airConditioningSetTemperature": 18, "chargeStatus": 1, "acChargeGunConnectionState": 1,
+        "powerStatusFeedBack": 0, "environmentalTemp": 155,
+    }
+
+    def _overlay(self, push=None):
+        from custom_components.deepal.api import _tlv_condition_overlay
+
+        return _tlv_condition_overlay(dict(push or self.PUSH))
+
+    def test_charge_values(self):
+        charge = self._overlay()["charge"]
+        assert charge == {"soc": 67, "maxSocPercent": 90, "remainChargeTime": 98, "acChargeCurrent": 20.7, "dcChargeCurrent": -12.5}
+
+    def test_state_of_charge_and_cabin(self):
+        overlay = self._overlay()
+        assert overlay["vehicleStatus"]["soc"] == 67
+        assert overlay["hvac"]["insideTemp"] == 270
+        assert overlay["hvac"]["insideHumidity"] == 22
+        assert overlay["hvac"]["remoteTemp"] == 180
+
+    def test_no_estimate_minutes_are_unknown(self):
+        assert "remainChargeTime" not in self._overlay({"chargDeltMins": 8191}).get("charge", {})
+        assert "remainChargeTime" not in self._overlay({"chargDeltMins": 0}).get("charge", {})
+
+    def test_encodings_that_differ_stay_unmapped(self):
+        from custom_components.deepal.api import tlv_unmapped_attributes
+
+        attrs = tlv_unmapped_attributes(dict(self.PUSH))
+        assert set(attrs) == {"chargeStatus", "acChargeGunConnectionState", "totalVoltage", "environmentalTemp"}
+
+    @pytest.mark.parametrize(("value", "expected"), [(0, 0), (1, 1), (3, None), (2, None)])
+    def test_s07_lights_only_count_1_as_lit(self, value, expected):
+        lights = self._overlay({"brakeLightStatus": value}).get("warningLights", {})
+        assert lights.get("brake") == expected
+
+    def test_s07_light_raw_values_stay_visible(self):
+        from custom_components.deepal.api import tlv_unmapped_attributes
+
+        assert tlv_unmapped_attributes({"brakeLightStatus": 3}) == {"brakeLightStatus": 3}

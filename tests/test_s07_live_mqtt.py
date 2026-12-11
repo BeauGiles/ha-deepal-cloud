@@ -74,7 +74,8 @@ class TestOverlayMapping:
         assert overlay["window"] == {"openDegree": [0, 20, 0, 0]}
         assert overlay["lamp"] == {"highBeam": 3, "lowBeam": 3, "leftTurn": 3, "rightTurn": 3}
         assert overlay["tire"]["leftFront"] == {"pressure": 255.378}
-        assert set(overlay) == {"vehicleStatus", "door", "window", "lamp", "tire", "rawMqtt"}
+        assert overlay["charge"] == {"maxSocPercent": 90}  # chargeSoc, the charge limit (beta10)
+        assert set(overlay) == {"vehicleStatus", "door", "window", "lamp", "tire", "charge", "rawMqtt"}
         assert overlay["rawMqtt"] == S07_PARAMS
 
     def test_right_hand_drive_puts_the_driver_door_on_the_right(self):
@@ -86,7 +87,7 @@ class TestOverlayMapping:
         assert "trunk" not in overlay["door"]
         assert "seat" not in overlay
         assert "steeringWheelHeater" not in overlay["vehicleStatus"]
-        assert "charge" not in overlay
+        assert "chargeStatus" not in overlay.get("charge", {})
 
     def test_a_partial_delta_never_blanks_anything(self):
         assert _tlv_condition_overlay({"driverDoorLock": 1}) == {"door": {"driverLock": 1}, "rawMqtt": {"driverDoorLock": 1}}

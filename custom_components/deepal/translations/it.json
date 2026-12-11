@@ -169,5 +169,14 @@
       "title": "La condivisione della posizione Deepal è disattivata",
       "description": "L'auto non sta condividendo la sua posizione, quindi il tracker Posizione non ha una posizione. Attiva la condivisione della posizione nelle impostazioni privacy dell'auto; questo avviso scompare al prossimo aggiornamento. Per smettere di tracciare, disattiva Posizione del veicolo in Configura."
     }
+  },
+  "selector": {
+    "login_method": {
+      "options": {
+        "email": "Codice via email",
+        "phone": "Codice via telefono/SMS",
+        "password": "Password (sperimentale)"
+      }
+    }
   }
 }

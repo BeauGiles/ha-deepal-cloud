@@ -169,5 +169,14 @@
       "title": "A partilha de localização Deepal está desativada",
       "description": "O carro não está a partilhar a sua localização, por isso o rastreador Localização não tem posição. Ative a partilha de localização nas definições de privacidade do carro; este aviso desaparece na próxima atualização. Para deixar de rastrear, desative Localização do veículo em Configurar."
     }
+  },
+  "selector": {
+    "login_method": {
+      "options": {
+        "email": "Código por email",
+        "phone": "Código por telefone/SMS",
+        "password": "Palavra-passe (experimental)"
+      }
+    }
   }
 }
