@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta13) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta14) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -19,14 +19,15 @@ Everything from the 0.4.7 betas (beta1 to beta13) since 0.4.6, in one place. The
 ### Added
 
 - **Live MQTT updates for the S07 (opt-in).** Turn on **Keep a live MQTT connection** in Configure. The car pushes about every 30 seconds while it's awake, and the regular poll keeps running underneath. These update live, each checked against the poll on an Australian S07: doors, front locks, windows, lights, tyre pressures, range, odometer (with tenths), power status, state of charge, charge limit, remaining charge time, AC charging current, battery current, cabin temperature and humidity, and the climate set temperature. The session only listens; it never sends anything to the car.
-- **New S07 sensors from the live pushes:** **Speed**, **Charging power** (kW), **Cabin fan level** (beta, diagnostic), **Bonnet**, **Front boot**, **Front fog lamps**, **Rear fog lamp** and the four tyre pressure warnings. **Outside temperature** (beta, scale unconfirmed) on the S07 too.
+- **Charging type** sensor (None, AC or DC).
+- **New S07 sensors from the live pushes:** **Speed**, **Charging power** (W, 0 when not charging), **Cabin fan level** (beta, diagnostic), **Bonnet**, **Front boot**, **Front fog lamps**, **Rear fog lamp** and the four tyre pressure warnings. **Outside temperature** (beta, scale unconfirmed) on the S07 too.
 - **Location tracker for the S07**, from the poll, and moving with the live pushes when live MQTT is on.
 - **Vehicle location switch** in Configure (S05 and S07). While it's off there is no tracker and the position is dropped from every entity.
 - **Password login (experimental)**, next to the email and SMS codes. Confirmed with an email address on an Australian account; mobile number and password is untested. The password is never stored.
 - **Reconfigure** to log in again without losing entities or settings.
 - **"Code sent" menu at login** to enter the code, resend it, or change the email address or mobile number.
 - **Dashboard warning lights (beta).** Eleven sensors on the S05 (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering), and on the S07 if it ever sends them. A light must stay lit for 60 seconds while the car is ready before the sensor turns on.
-- **Experimental Front defrost switch** (S07), untested on a real car.
+- **Experimental Front defrost switch**, only on cars whose app offers defrost. The S07 has no remote defrost, so it doesn't get one.
 - **"MQTT data" sensor** for the S05, and for the S07 with live MQTT on: every raw signal no entity reads yet. It and the E07's "SDA data" sensor are enabled by default.
 - **Raw signal history while debugging:** with redacted API logging on, the MQTT data and SDA data sensors keep their raw signals in history.
 - **Download diagnostics additions:** an `api_capture` of the last 300 redacted REST and MQTT exchanges (with redacted API logging on), a `live_mqtt` health section, a `location_check` section, and more read-only endpoint probes, now run on the S05 as well.
@@ -52,11 +53,34 @@ Everything from the 0.4.7 betas (beta1 to beta13) since 0.4.6, in one place. The
 - **S07 live values no longer flip back** at each vehicle refresh or new MQTT session, and the odometer keeps its decimal.
 - **Live MQTT sessions no longer drop after about 90 seconds** (S05 too), APAC accounts use the Singapore CA gateway, and live MQTT recovers straight away when the login expires.
 - **"Too many attempts" at login is explained** instead of blaming the email address.
+- **Redacted API logging hides the car's ID** in MQTT topics, command IDs and the command serial too.
 - **Diagnostics probes no longer try three malformed car commands** (`fota_plan`, `charge_validity`, `departure_plans_validity`).
 
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta14] - 2026-12-11
+
+### Fixed
+
+- **Redacted API logging hid the car's ID everywhere.** Three things still showed it in the Home Assistant log and in Download diagnostics (`api_capture`) while **Enable redacted API logging** was on:
+  - The MQTT topics in the `getConnConf` response (`$vdp/<id>/...`). The `mqtt_topics` section of the file was already redacted; the raw response wasn't.
+  - The command ID returned for each remote command, which starts with the vehicle ID. The rest of the ID (time and sequence) is kept for debugging.
+  - The encrypted command serial that `serial-no/get` returns.
+
+  With logging off, nothing was affected. If you've shared a download or log taken with it on, the car's ID may be in it.
+
+### Added
+
+- **Charging type** sensor: None, AC or DC, from which plug the car reports connected.
+
+### Changed
+
+- **Charging power reads 0 W instead of unknown** whenever the car says it isn't charging or nothing is plugged in. It was unknown once the car went to sleep, because the live current stops arriving. It's now in watts (W) with no decimals; you can pick kW in the entity's settings. The `battery_power` attribute is in watts too.
+- **Charging currents show whole amps** (0 A rather than 0.00 A). Change the display precision in the entity's settings if you want decimals.
+- **Charging status icon** is now a plug and battery.
+- **Front defrost is gone from the S07.** The S07's app has no defrost control, the car's feature list has no defrost entry, and Changan's cloud rejects the command (`HW_1_1_01_001`) before it reaches the car. The switch is now only created when the car's feature list includes defrost. On an S07, the old switch shows as no longer provided; delete it from the entity's settings.
 
 ## [0.4.7-beta13] - 2026-12-11
 

@@ -301,6 +301,14 @@
       },
       "tire_lowest_pressure": {
         "name": "Lowest tyre pressure"
+      },
+      "charging_type": {
+        "name": "Charging type",
+        "state": {
+          "none": "None",
+          "ac": "AC",
+          "dc": "DC"
+        }
       }
     },
     "binary_sensor": {

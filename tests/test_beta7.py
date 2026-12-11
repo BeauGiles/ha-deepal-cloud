@@ -322,11 +322,11 @@ class TestChargingPower:
         sensor = _charging_power_sensor(
             {"totalVoltage": 363.2, "totalCurrent": -27.4, "obcChrgInpAcI": 43.7}, self.PLUGGED
         )
-        assert sensor.native_value == 9.95
+        assert sensor.native_value == 9952
         assert sensor.extra_state_attributes == {
             "battery_voltage": 363.2,
             "battery_current": -27.4,
-            "battery_power": 9.95,
+            "battery_power": 9952,
             "ac_charge_current": 43.6,
             "ac_input_current": 43.7,
             "plugged_in": True,
@@ -339,7 +339,7 @@ class TestChargingPower:
     def test_driving_shows_zero_but_keeps_the_signed_power(self):
         sensor = _charging_power_sensor({"totalVoltage": 360.0, "totalCurrent": 50.0}, {"chargeConStatus": 3})
         assert sensor.native_value == 0.0
-        assert sensor.extra_state_attributes["battery_power"] == -18.0
+        assert sensor.extra_state_attributes["battery_power"] == -18000
 
     def test_no_live_data_is_unknown(self):
         assert _charging_power_sensor({}, self.PLUGGED).native_value is None

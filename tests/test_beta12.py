@@ -108,15 +108,15 @@ class TestRegenIsNotCharging:
         # 14:39 on the drive: -98.9 A at 40.2 km/h would have read 37 kW.
         sensor = _power_sensor({"totalVoltage": 377.4, "totalCurrent": -98.9}, self.PLUGGED, speed=40.2)
         assert sensor.native_value == 0.0
-        assert sensor.extra_state_attributes["battery_power"] > 30
+        assert sensor.extra_state_attributes["battery_power"] > 30_000
 
     def test_charging_while_parked_still_reads(self):
         sensor = _power_sensor({"totalVoltage": 363.2, "totalCurrent": -27.4}, self.PLUGGED, speed=0.0)
-        assert sensor.native_value == 9.95
+        assert sensor.native_value == 9952
 
     def test_unknown_speed_does_not_block_it(self):
         sensor = _power_sensor({"totalVoltage": 363.2, "totalCurrent": -27.4}, self.PLUGGED)
-        assert sensor.native_value == 9.95
+        assert sensor.native_value == 9952
 
 
 class TestLocationJumpFilter:
