@@ -1967,6 +1967,43 @@ class DeepalClient:
         self.cac_token = data.get("cacToken")
         return data
 
+    async def login_by_password(
+        self,
+        *,
+        account: str,
+        password: str,
+        sales_country: str,
+        pub_key: str,
+        country_code: str | None = None,
+    ) -> dict[str, Any]:
+        """Experimental: log in with a password, by email or mobile number.
+
+        The app has both routes (``email-pass-in`` and ``login-by-pwd``), but the
+        request body is not known for sure. The fields follow the code logins
+        next to them, as in Sunek0/ha-deepal-alternative (MIT), where this is
+        also unverified. The account and password are RSA-encrypted like the
+        app does, and the password is never stored.
+        """
+        if "@" in account:
+            path = "/intl-app-gw/intl-app-auth/api/login/email-pass-in"
+            body: dict[str, Any] = {"email": self.encrypt_request_value(account)}
+        else:
+            path = "/intl-app-gw/intl-app-auth/api/login/login-by-pwd"
+            body = {"countryCode": country_code, "mobile": self.encrypt_request_value(account)}
+        body.update(
+            {
+                "password": self.encrypt_request_value(password),
+                "salesCountry": sales_country,
+                "pubKey": pub_key,
+            }
+        )
+        data = await self._post(path, body, include_auth=False)
+        if not isinstance(data, dict) or not data.get("token"):
+            raise DeepalAuthError("Login response did not include a token")
+        self.tokens = DeepalTokens(str(data["token"]), data.get("refreshToken"))
+        self.cac_token = data.get("cacToken")
+        return data
+
     async def vehicles(self) -> list[dict[str, Any]]:
         data = await self._post("/intl-app-gw/intl-app-user/api/car/vehicles")
         return data if isinstance(data, list) else []

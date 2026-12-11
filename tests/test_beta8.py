@@ -69,3 +69,44 @@ def test_too_many_attempts_is_a_rate_limit():
     from custom_components.deepal.api import RATE_LIMIT_CODES
 
     assert "CAC_1_1_01_051" in RATE_LIMIT_CODES
+
+
+class TestPasswordLogin:
+    def _client(self):
+        from custom_components.deepal.api import DeepalClient
+
+        client = object.__new__(DeepalClient)
+        client.sent = []
+        client.encrypt_request_value = lambda value: f"enc({value})"
+
+        async def fake_post(path, payload=None, **kwargs):
+            client.sent.append((path, payload, kwargs))
+            return {"token": "T", "refreshToken": "R", "cacToken": "C"}
+
+        client._post = fake_post
+        return client
+
+    def test_email_uses_the_email_route(self):
+        import asyncio
+
+        client = self._client()
+        asyncio.run(client.login_by_password(account="a@example.com", password="pw", sales_country="AU", pub_key="P"))
+        path, body, kwargs = client.sent[0]
+        assert path.endswith("/login/email-pass-in")
+        assert body == {"email": "enc(a@example.com)", "password": "enc(pw)", "salesCountry": "AU", "pubKey": "P"}
+        assert kwargs == {"include_auth": False}
+        assert client.tokens.access_token == "T"
+
+    def test_mobile_uses_the_mobile_route(self):
+        import asyncio
+
+        client = self._client()
+        asyncio.run(client.login_by_password(account="400000000", password="pw", sales_country="AU", pub_key="P", country_code="61"))
+        path, body, _ = client.sent[0]
+        assert path.endswith("/login/login-by-pwd")
+        assert body["countryCode"] == "61" and body["mobile"] == "enc(400000000)"
+
+    def test_the_password_is_redacted_in_logs(self):
+        from custom_components.deepal.api import _redact_for_log
+
+        assert _redact_for_log({"password": "secret"})["password"] != "secret"

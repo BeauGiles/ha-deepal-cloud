@@ -44,6 +44,15 @@
           "mobile": "Mobiel nummer"
         }
       },
+      "password": {
+        "title": "Inloggen met wachtwoord (experimenteel)",
+        "description": "Log in met het wachtwoord van je Deepal-account, met je e-mailadres of je mobiele nummer zonder landnummer. Dit is experimenteel: het verzoekformaat is een inschatting. Het wachtwoord wordt één keer gebruikt en niet opgeslagen, dus bij opnieuw inloggen wordt het opnieuw gevraagd. Werkt het niet, log dan in met een e-mailcode.",
+        "data": {
+          "country": "Land/regio",
+          "account": "E-mailadres of mobiel nummer",
+          "password": "Wachtwoord"
+        }
+      },
       "sms_sent": {
         "title": "Code verzonden",
         "description": "Changan/Deepal stuurt een verificatiecode naar {destination}. Dit kan een paar minuten duren. Komt er geen sms, probeer dan in te loggen met e-mail.",
@@ -84,7 +93,8 @@
       "no_vehicles": "Inloggen is gelukt, maar er zijn geen voertuigen teruggegeven.",
       "wrong_account": "Inloggen is gelukt, maar dit account heeft het voertuig dat al in Home Assistant is geconfigureerd niet teruggegeven.",
       "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld.",
-      "pin_invalid": "Changan heeft deze pincode niet geaccepteerd. Controleer of deze overeenkomt met de bedieningspincode in de Deepal-app voor dit account."
+      "pin_invalid": "Changan heeft deze pincode niet geaccepteerd. Controleer of deze overeenkomt met de bedieningspincode in de Deepal-app voor dit account.",
+      "password_login_failed": "Inloggen met wachtwoord is niet gelukt. De gegevens kunnen onjuist zijn, het account heeft misschien geen wachtwoord of deze experimentele login past niet bij wat Deepal verwacht. Log in met een e-mailcode."
     },
     "abort": {
       "reauth_successful": "Deepal is weer verbonden. Home Assistant gaat de gegevens van je voertuig weer verversen.",

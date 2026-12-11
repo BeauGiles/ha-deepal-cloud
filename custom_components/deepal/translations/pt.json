@@ -44,6 +44,15 @@
           "mobile": "Número de telemóvel"
         }
       },
+      "password": {
+        "title": "Início de sessão com palavra-passe (experimental)",
+        "description": "Inicie sessão com a palavra-passe da sua conta Deepal, usando o email ou o número de telemóvel sem o indicativo internacional. É experimental: o formato do pedido é uma suposição. A palavra-passe é usada uma vez e não é guardada, por isso será pedida de novo ao iniciar sessão outra vez. Se falhar, use o início de sessão com código por email.",
+        "data": {
+          "country": "País/região",
+          "account": "Email ou número de telemóvel",
+          "password": "Palavra-passe"
+        }
+      },
       "sms_sent": {
         "title": "Código enviado",
         "description": "A Changan/Deepal está a enviar um código de verificação para {destination}. Pode demorar alguns minutos. Se não chegar nenhum SMS, experimente o início de sessão por email.",
@@ -84,7 +93,8 @@
       "no_vehicles": "O início de sessão foi bem-sucedido, mas não foi devolvido nenhum veículo.",
       "wrong_account": "O início de sessão foi bem-sucedido, mas esta conta não devolveu o veículo já configurado no Home Assistant.",
       "pin_required": "Introduza o seu PIN de controlo ou deixe os comandos remotos desativados.",
-      "pin_invalid": "A Changan não aceitou este PIN. Verifique se corresponde ao PIN de controlo definido na app Deepal para esta conta."
+      "pin_invalid": "A Changan não aceitou este PIN. Verifique se corresponde ao PIN de controlo definido na app Deepal para esta conta.",
+      "password_login_failed": "O início de sessão com palavra-passe não funcionou. Os dados podem estar errados, a conta pode não ter palavra-passe ou este início experimental não corresponde ao que a Deepal espera. Use o início de sessão com código por email."
     },
     "abort": {
       "reauth_successful": "A Deepal está ligada novamente. O Home Assistant vai retomar a atualização dos dados do seu veículo.",
