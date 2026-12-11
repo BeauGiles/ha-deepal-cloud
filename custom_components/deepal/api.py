@@ -892,6 +892,42 @@ def _sda_mapped_keys() -> frozenset[str]:
     return _signal_keys_used(_sda_condition_from_params)
 
 
+#: S05 warning light signals (the ones mapped above plus the three that
+#: glitch), and the power state that gates them: 2 is ready.
+S05_WARNING_LIGHT_SIGNALS = frozenset(
+    {
+        "batt12VLightStatus",
+        "tpmsLightStatus",
+        "absLightStatus",
+        "airBagLightStatus",
+        "brakeFluidLightStatus",
+        "brakeLightStatus",
+        "epsLightStatus",
+        "powerLimitLightStatus",
+        "powerSystemLightStatus",
+        "bcuBattSocLightStatus",
+        "coolanTemperatureLightStatus",
+    }
+)
+POWER_READY = 2
+
+
+def drop_stale_warning_lights(accumulated: dict[str, Any], params: dict[str, Any]) -> None:
+    """Forget light bits from before the car became ready.
+
+    Within a session, pushes are merged. When a push moves the power state from
+    off (or unknown) to ready, light bits it does not resend come from the wake
+    self-test, so they are dropped rather than carried into the ready state.
+    """
+    incoming = _as_int(params.get("powerStatusFeedBack"))
+    if incoming != POWER_READY:
+        return
+    if _as_int(accumulated.get("powerStatusFeedBack")) == POWER_READY:
+        return
+    for key in S05_WARNING_LIGHT_SIGNALS - params.keys():
+        accumulated.pop(key, None)
+
+
 @functools.cache
 def _mqtt_mapped_keys() -> frozenset[str]:
     return _signal_keys_used(_mqtt_condition_from_params)
@@ -1184,6 +1220,22 @@ def _mqtt_condition_from_params(params: dict[str, Any], drive_side: str | None =
             "leftBack": {"pressure": _as_float(params.get("lrTyrePressure")), "warning": _as_int(params.get("lrPressureWarning"))},
             "rightBack": {"pressure": _as_float(params.get("rrTyrePressure")), "warning": _as_int(params.get("rrPressureWarning"))},
         },
+        # S05 dashboard warning lights, 1 = lit (names and behaviour from
+        # Sunek0/ha-deepal-alternative, MIT). The car raises them for a few
+        # seconds while it wakes, so the binary sensors only trust a light that
+        # stays on while the car is ready. Airbag, ABS and power steering are
+        # left out: their bits glitch to 1 on a healthy car, so those sensors
+        # read the REST vehicleStatus registers instead.
+        "warningLights": {
+            "battery12v": _as_int(params.get("batt12VLightStatus")),
+            "tpms": _as_int(params.get("tpmsLightStatus")),
+            "brakeFluid": _as_int(params.get("brakeFluidLightStatus")),
+            "brake": _as_int(params.get("brakeLightStatus")),
+            "powerLimit": _as_int(params.get("powerLimitLightStatus")),
+            "powerSystem": _as_int(params.get("powerSystemLightStatus")),
+            "tractionBatteryLow": _as_int(params.get("bcuBattSocLightStatus")),
+            "coolantTemperature": _as_int(params.get("coolanTemperatureLightStatus")),
+        },
         # S05 PHEV only; absent entirely on a BEV, so these stay unknown/hidden
         # there and on every other model. No tank-capacity field is known to
         # exist (Sunek0/ha-deepal-alternative, MIT, removed their own attempt
@@ -1395,6 +1447,12 @@ class DeepalCommandAuthError(DeepalAuthError):
 
 class DeepalCommandNotReady(DeepalApiError):
     """Remote command prerequisites are missing."""
+
+
+#: Changan codes meaning "slow down". 033: code requested too often. 051: too
+#: many attempts, seen after repeated email-code requests; the account is
+#: blocked from new codes for a while.
+RATE_LIMIT_CODES = frozenset({"CAC_1_1_01_033", "CAC_1_1_01_051"})
 
 
 class DeepalRateLimitError(DeepalApiError):
@@ -1732,7 +1790,7 @@ class DeepalClient:
         if body.get("success") is False:
             code = body.get("code")
             msg = body.get("msg")
-            if str(code) == "CAC_1_1_01_033":
+            if str(code) in RATE_LIMIT_CODES:
                 raise DeepalRateLimitError(f"Deepal rate limit: {code} {msg}")
             if path.endswith("/serial-no/get") and str(code) == "COMMON_1_1_01_001":
                 raise DeepalCommandAuthError(
@@ -2882,6 +2940,7 @@ class DeepalClient:
                     if not params:
                         continue
                     self._capture("mqtt_push", protocol="mqtt", topic=_redact_topic(topic), signals=params)
+                    drop_stale_warning_lights(accumulated, params)
                     accumulated.update(params)
                     condition = _mqtt_condition_from_params(accumulated, self.drive_side)
                     if condition:

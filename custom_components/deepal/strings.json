@@ -80,7 +80,7 @@
       "login_failed": "Login failed. Check the verification code and account details.",
       "bad_sms_code": "The SMS code was rejected or expired. Request a new code and try again.",
       "bad_email_code": "The email code was rejected or expired. Request a new code and try again.",
-      "too_many_codes": "Too many verification attempts. Wait a while before requesting another code.",
+      "too_many_codes": "Changan is blocking new codes for this account for now: too many attempts. This isn't a problem with your email address or number. Wait a while, then try again.",
       "no_vehicles": "Login succeeded, but no vehicles were returned.",
       "wrong_account": "Login succeeded, but this account did not return the vehicle already configured in Home Assistant.",
       "pin_required": "Enter your control PIN, or leave remote commands disabled.",
@@ -397,6 +397,39 @@
       },
       "tire_low_pressure": {
         "name": "Low tyre pressure"
+      },
+      "warning_12v_battery": {
+        "name": "12 V battery warning light"
+      },
+      "warning_tpms": {
+        "name": "Tyre pressure warning light"
+      },
+      "warning_brake_fluid": {
+        "name": "Brake fluid warning light"
+      },
+      "warning_brake": {
+        "name": "Brake warning light"
+      },
+      "warning_power_limit": {
+        "name": "Power limit warning light"
+      },
+      "warning_power_system": {
+        "name": "Power system warning light"
+      },
+      "warning_traction_battery_low": {
+        "name": "Low traction battery warning light"
+      },
+      "warning_coolant_temperature": {
+        "name": "Coolant temperature warning light"
+      },
+      "warning_airbag": {
+        "name": "Airbag warning light"
+      },
+      "warning_abs": {
+        "name": "ABS warning light"
+      },
+      "warning_eps": {
+        "name": "Power steering warning light"
       }
     },
     "lock": {
