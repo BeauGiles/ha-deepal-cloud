@@ -31,6 +31,7 @@ from .const import (
     COMMAND_SUCCESS_GRACE,
     CONF_ACCESS_TOKEN,
     CONF_ACTIVE_REFRESH_INTERVAL,
+    CONF_CA_TOKEN_KIND,
     CONF_REFRESH_TOKEN,
     DEFAULT_ACTIVE_REFRESH_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
@@ -381,6 +382,11 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if tokens.refresh_token:
             new_data[CONF_REFRESH_TOKEN] = tokens.refresh_token
         self.hass.config_entries.async_update_entry(self.entry, data=new_data)
+
+    def save_ca_token_kind(self, kind: str) -> None:
+        """Store which token the CA gateway accepted, to try it first after a restart."""
+        if self.entry.data.get(CONF_CA_TOKEN_KIND) != kind:
+            self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, CONF_CA_TOKEN_KIND: kind})
 
     async def _async_refresh_session_once(self) -> bool:
         """Refresh the session after a session-invalid answer, at most once per interval.

@@ -4,7 +4,7 @@ What has been checked on a real car, and what still needs checking. If you can c
 
 The automated tests (`pytest`) cover parsing, merging and every fix in the changelog, but they can only use values a real car has already sent. This page is about the real cars.
 
-Last updated for 0.4.7-beta17 (2026-12-11).
+Last updated for 0.4.7-beta18 (2026-12-11).
 
 ## Deepal S07 (`TLV`)
 
@@ -75,6 +75,7 @@ Telemetry confirmed on an Australian E07. No remote controls.
 - Charging status: the mapping comes from one car charging at 7 kW. Needs a charge that finishes, and an unplug.
 - Cable and DC gun connected.
 - Tyre pressures, outside temperature and humidity (not mapped yet; a diagnostics download would show the raw signals).
+- Vehicle data timestamp: from beta18 it moves only when the data changes. Check that it stays put while the car sleeps.
 
 ## Other models
 

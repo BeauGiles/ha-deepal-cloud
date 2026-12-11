@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta17) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta18) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -60,6 +60,14 @@ Everything from the 0.4.7 betas (beta1 to beta17) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta18] - 2026-12-11
+
+### Fixed
+
+- **E07 Vehicle data timestamp moved with every poll.** No time from the car is known in its data, so it now shows when the data last changed. After a restart it starts from the first poll. Untested on a real E07.
+- **Two rejected `invalided token` calls after every restart.** The integration now saves which of your login tokens Changan's connection gateway accepts, and tries that one first.
+- **S07 `unmapped_signals` listed signals that are used.** `carStatus`, the plug states, `totalVoltage` and `frontReqWindLevel` no longer appear there or on the MQTT data sensor.
 
 ## [0.4.7-beta17] - 2026-12-11
 

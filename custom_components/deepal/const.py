@@ -122,6 +122,7 @@ CONF_ACTIVE_REFRESH_INTERVAL = "active_refresh_interval"
 CONF_RC_TOKEN = "rc_token"
 CONF_CONTROL_PIN = "control_pin"
 CONF_CAC_TOKEN = "cac_token"
+CONF_CA_TOKEN_KIND = "ca_token_kind"  # which token the CA gateway accepts
 CONF_USER_ID = "user_id"
 CONF_CA_USER_ID = "ca_user_id"
 CONF_CAC_USER_ID = "cac_user_id"

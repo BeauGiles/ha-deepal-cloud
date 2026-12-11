@@ -316,6 +316,19 @@ class TestUnmappedSignals:
                 "leftAnteriorWindowDegree", "rightAnteriorWindowDegree", "leftRearWindowDegree", "rightRearWindowDegree",
             }
 
+    def test_signals_an_entity_reads_are_not_listed_as_unmapped(self):
+        from custom_components.deepal.api import unmapped_signal_keys
+
+        read = {
+            "totalVoltage": 372.6,
+            "frontReqWindLevel": 5,
+            "carStatus": 2,
+            "acChargeGunConnectionState": 0,
+            "dcDhargeGunConnectionState": 0,
+            "dcChargeGunConnectionState": 0,
+        }
+        assert unmapped_signal_keys({**read, "dcStatus": 1}, sda=False, tlv=True) == ["dcStatus"]
+
     def test_new_signals_show_up_unmapped_and_location_is_redacted(self):
         from custom_components.deepal.api import tlv_unmapped_attributes, unmapped_signal_keys
 
