@@ -634,8 +634,9 @@ class DeepalChargingPowerSensor(DeepalEntity, SensorEntity):
 
     Shows 0 when the car reports no charging gun connected, so a last push
     from a charging session can't leave a stale value once unplugged, and 0
-    while driving (the pack is discharging then). The signed pack power is in
-    the attributes.
+    while driving: the pack is discharging then, and regenerative braking
+    (seen at -98.9 A, which would read as 37 kW) is not charging. The signed
+    pack power is in the attributes.
     """
 
     _attr_translation_key = "charging_power"
@@ -667,9 +668,15 @@ class DeepalChargingPowerSensor(DeepalEntity, SensorEntity):
         voltage, current = self._readings()
         if voltage is None or current is None:
             return None
-        if self._plugged_in() is False:
+        if self._plugged_in() is False or self._moving():
             return 0.0
         return round(max(-voltage * current / 1000, 0.0), 2)
+
+    def _moving(self) -> bool:
+        """Regenerative braking also pushes current into the pack: never count it."""
+        status = self.condition.get("vehicleStatus")
+        speed = _number(status.get("speed")) if isinstance(status, dict) else None
+        return speed is not None and speed > 0
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

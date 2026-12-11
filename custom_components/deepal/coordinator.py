@@ -122,6 +122,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # re-applied over a REST poll that is older than it.
         self._live_overlay: dict[str, Any] | None = None
         self._live_overlay_at_ms = 0
+        self._rest_charge_at_unplug: tuple[Any, ...] | None = None
         self._live_status: dict[str, Any] | None = None
 
     def start_live_mqtt_session(self) -> None:
@@ -264,8 +265,42 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # some live-only fields (the raw MQTT signals, the S07's speed): keep
         # the latest of those so their entities don't drop to unknown until
         # the next push.
+        rest_charge = _charge_fingerprint(condition.get("charge"))
         condition = merge_condition(overlay, condition)
+        condition = self._keep_live_plug_state(condition, overlay, rest_charge)
         return _keep_precise_odometer(condition, overlay)
+
+    def _keep_live_plug_state(
+        self, condition: dict[str, Any], overlay: dict[str, Any], rest_charge: tuple[Any, ...]
+    ) -> dict[str, Any]:
+        """Keep the live plug state over a newer REST poll whose charge data is stale.
+
+        REST's charge block lags: on an AU S07 it still said charging, gun
+        connected and 89 minutes left after the car was unplugged and driven,
+        while both live gun states said 0. A live "nothing plugged in" holds
+        until REST's charge data actually changes from what it said then, even
+        after the pushes stop as the car sleeps, so a stale "Charging" can't come
+        back. A real change in REST (say the car is plugged in while the live
+        session is down) wins. A live "connected" only holds while pushes are
+        fresh.
+        """
+        live = overlay.get("charge")
+        live = live if isinstance(live, dict) else {}
+        if live.get("chargeConStatus") == 0 and live.get("dcChargeGunConnectStatus") == 0:
+            stale = getattr(self, "_rest_charge_at_unplug", None)
+            if stale is None:
+                self._rest_charge_at_unplug = stale = rest_charge
+            if rest_charge != stale:
+                return condition
+            kept = {key: live[key] for key in _UNPLUGGED_FIELDS if key in live}
+        else:
+            self._rest_charge_at_unplug = None
+            if not self._live_pushes_are_fresh():
+                return condition
+            kept = {key: live[key] for key in ("chargeConStatus", "dcChargeGunConnectStatus") if live.get(key) == 3}
+        if not kept:
+            return condition
+        return {**condition, "charge": {**(condition.get("charge") or {}), **kept}}
 
     def _expire_volatile_live_values(self) -> None:
         """Forget live-only values that go stale, once pushes have stopped.
@@ -873,6 +908,15 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.refresh_failure_count,
             err,
         )
+
+
+#: The REST charge fields a live "nothing plugged in" replaces.
+_UNPLUGGED_FIELDS = ("chargeConStatus", "dcChargeGunConnectStatus", "chargeStatus", "remainChargeTime")
+
+
+def _charge_fingerprint(charge: Any) -> tuple[Any, ...]:
+    charge = charge if isinstance(charge, dict) else {}
+    return tuple(charge.get(key) for key in _UNPLUGGED_FIELDS)
 
 
 def _keep_precise_odometer(condition: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:

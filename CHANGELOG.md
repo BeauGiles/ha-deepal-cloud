@@ -2,6 +2,21 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.4.7-beta12] - 2026-12-11
+
+### Fixed
+
+- **S07: charging no longer sticks after unplugging.** The regular poll can keep saying "Charging", cable connected and 89 minutes left long after the car is unplugged and driven away. With **Keep a live MQTT connection** on, the car's own live plug readings now correct it: when both the AC and DC plugs read empty, Charging status shows **Not Charging**, Charging, Charging cable and DC charge gun turn off, and Remaining charge time drops to 0. That holds after the car goes to sleep, until the poll's charge data actually changes. A plug reading connected marks that plug connected; the charging status stays the poll's.
+- **S07: Charging power ignores regenerative braking.** Braking on a drive pushed up to 99 A back into the battery, which showed as 37 kW of charging. Charging power now reads 0 while the car is moving, as well as when unplugged.
+
+### Changed
+
+- **S07 Speed is confirmed.** Seen at 8.7, 40.2 and 21 km/h on a drive, from the live pushes about every 30 seconds.
+
+### Not confirmed yet
+
+- What the live plug readings show on a DC fast charger.
+
 ## [0.4.7-beta11] - 2026-12-11
 
 ### Changed
