@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta19) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta20) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -62,6 +62,12 @@ Everything from the 0.4.7 betas (beta1 to beta19) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta20] - 2026-12-11
+
+### Fixed
+
+- **Diagnostics from beta19 could include the car's location and unit ID.** In beta19 the `condition_v2` probe started working on an S07, and its answer names each value in a way the redaction didn't recognise. Both are now redacted, along with SIM, battery serial and parking space values. **If you shared a diagnostics file made with beta19, remove it.**
 
 ## [0.4.7-beta19] - 2026-12-11
 

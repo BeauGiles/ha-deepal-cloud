@@ -139,6 +139,15 @@ _SENSITIVE_EXACT_KEYS = {
     "platenumber",
     "plateno",
     "qrcode",
+    # Signals in the S07's condition v2 answer that identify the car or where
+    # it is: unit ID, SIM and battery serials, and two more position names.
+    "bcubatttracecoden",
+    "carlocationlatitude",
+    "carlocationlongitude",
+    "iccid",
+    "imei",
+    "parkingnumberdata",
+    "tuid",
 }
 _SENSITIVE_KEY_PARTS = (
     "authorization",
@@ -180,6 +189,23 @@ def _redact_topic(topic: str) -> str:
     return "/".join(parts)
 
 
+def _is_private_signal(name: Any) -> bool:
+    """Whether a raw signal name is exactly one that holds private data."""
+    normalized = str(name).lower().replace("-", "_")
+    return normalized in _SENSITIVE_EXACT_KEYS or normalized.replace("_", "") in _SENSITIVE_EXACT_KEYS
+
+
+def _redact_named_signal(item: dict[Any, Any]) -> dict[Any, Any] | None:
+    """Redact a ``{"attrCode": name, "realTimeCarCondition": value}`` entry.
+
+    The signal name is a value here, so key-based redaction never sees it.
+    Returns None when the entry holds nothing private.
+    """
+    if "attrCode" not in item or not _is_private_signal(item["attrCode"]):
+        return None
+    return {key: value if key in ("attrCode", "attrName") or value == "" else _REDACTED for key, value in item.items()}
+
+
 def _redact_signals(value: Any) -> Any:
     """Redact only exactly-sensitive keys (VIN, plate, location, ids) in raw signals.
 
@@ -187,11 +213,11 @@ def _redact_signals(value: Any) -> Any:
     ``_redact_for_log`` (``key``, ``pin``, ...) would hide legitimate signals.
     """
     if isinstance(value, dict):
+        named = _redact_named_signal(value)
+        if named is not None:
+            return named
         return {
-            key: _REDACTED
-            if str(key).lower().replace("-", "_") in _SENSITIVE_EXACT_KEYS
-            or str(key).lower().replace("-", "_").replace("_", "") in _SENSITIVE_EXACT_KEYS
-            else _redact_signals(item)
+            key: _REDACTED if _is_private_signal(key) else _redact_signals(item)
             for key, item in value.items()
         }
     if isinstance(value, list):
@@ -216,9 +242,12 @@ def _without_serial(path: str, body: Any) -> Any:
 def _redact_for_log(value: Any) -> Any:
     """Return a redacted, log-safe copy of an API payload."""
     if isinstance(value, dict):
+        named = _redact_named_signal(value)
+        if named is not None:
+            return named
         redacted: dict[Any, Any] = {}
         for key, item in value.items():
-            if _is_sensitive_log_key(key):
+            if _is_sensitive_log_key(key) or _is_private_signal(key):
                 redacted[key] = _REDACTED
             elif str(key).lower() == "commandid":
                 redacted[key] = _redact_command_id(item)

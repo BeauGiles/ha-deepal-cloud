@@ -388,3 +388,39 @@ def test_trim_lists_and_strip_url_queries():
     assert trim_lists([1, 2, 3], limit=5) == [1, 2, 3]
     assert trim_lists({"a": [1, 2, 3, 4]}, limit=2) == {"a": [1, 2, "... 2 more not shown"]}
     assert strip_url_queries({"u": ["http://x/y?a=1", "not a url?x=1", 5]}) == {"u": ["http://x/y", "not a url?x=1", 5]}
+
+
+def test_condition_v2_style_lists_are_redacted_by_signal_name():
+    """condition v2 names each value in attrCode, so key-based rules miss it (beta19 leak)."""
+    from custom_components.deepal.api import _redact_for_log, _redact_signals
+
+    private = {
+        "lat": "-12.3456789",
+        "lng": "123.4567891",
+        "alti": "12.5",
+        "heading": "271",
+        "gpsTime": "2026-01-02 03:04:05",
+        "carLocationLatitude": "-23.4567891",
+        "carLocationLongitude": "134.5678912",
+        "iccid": "8961012345678901234",
+        "parkingNumberData": "B2-117",
+        "BCUBattTraceCodeN": "TRACE0001",
+    }
+    answer = {
+        "basicCarCondition": {"tuid": "TUID-000111222", "vin": SECRETS["vin"], "carId": "1"},
+        "serviceConditionList": [
+            {
+                "serviceCode": "car_condition",
+                "serviceDetailList": [
+                    {"attrCode": code, "attrName": "x", "realTimeCarCondition": value}
+                    for code, value in {**private, "soc": "67", "keyLowPower": "0"}.items()
+                ],
+            }
+        ],
+    }
+    for redact in (_redact_for_log, _redact_signals):
+        text = json.dumps(redact(answer))
+        for value in [*private.values(), "TUID-000111222", SECRETS["vin"]]:
+            assert value not in text, value
+        kept = {i["attrCode"]: i["realTimeCarCondition"] for i in redact(answer)["serviceConditionList"][0]["serviceDetailList"]}
+        assert kept["soc"] == "67" and kept["keyLowPower"] == "0"  # ordinary signals stay readable
