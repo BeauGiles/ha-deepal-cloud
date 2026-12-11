@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta14) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta15) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -28,7 +28,7 @@ Everything from the 0.4.7 betas (beta1 to beta14) since 0.4.6, in one place. The
 - **"Code sent" menu at login** to enter the code, resend it, or change the email address or mobile number.
 - **Dashboard warning lights (beta).** Eleven sensors on the S05 (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering), and on the S07 if it ever sends them. A light must stay lit for 60 seconds while the car is ready before the sensor turns on.
 - **Experimental Front defrost switch**, only on cars whose app offers defrost. The S07 has no remote defrost, so it doesn't get one.
-- **"MQTT data" sensor** for the S05, and for the S07 with live MQTT on: every raw signal no entity reads yet. It and the E07's "SDA data" sensor are enabled by default.
+- **"MQTT data" sensor** for the S05, and for the S07 with live MQTT on: every raw signal no entity reads yet. It and the E07's "SDA data" sensor are enabled by default, and stay out of the Activity log.
 - **Raw signal history while debugging:** with redacted API logging on, the MQTT data and SDA data sensors keep their raw signals in history.
 - **Download diagnostics additions:** an `api_capture` of the last 300 redacted REST and MQTT exchanges (with redacted API logging on), a `live_mqtt` health section, a `location_check` section, and more read-only endpoint probes, now run on the S05 as well.
 - **The control PIN is checked with Changan** when you change it in Configure.
@@ -59,6 +59,12 @@ Everything from the 0.4.7 betas (beta1 to beta14) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta15] - 2026-12-11
+
+### Changed
+
+- **MQTT data and SDA data stay out of the Activity log.** Their state, the number of raw signals, now has a unit ("signals"). Home Assistant shows it as a line graph instead of coloured strips, and no longer lists every change in the device's Activity. Their attributes are unchanged.
 
 ## [0.4.7-beta14] - 2026-12-11
 

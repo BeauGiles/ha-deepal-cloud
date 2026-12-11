@@ -84,3 +84,12 @@ def test_charging_type_is_translated():
     for name in ("strings.json", "translations/en.json"):
         states = json.loads((root / name).read_text())["entity"]["sensor"]["charging_type"]["state"]
         assert states == {"none": "None", "ac": "AC", "dc": "DC"}
+
+
+@pytest.mark.parametrize("name", ["DeepalMqttDataSensor", "DeepalSdaDataSensor"])
+def test_raw_signal_sensors_stay_out_of_the_activity_log(name):
+    from custom_components.deepal import sensor
+
+    cls = getattr(sensor, name)
+    assert cls._attr_native_unit_of_measurement == "signals"
+    assert cls._attr_state_class == sensor.SensorStateClass.MEASUREMENT
