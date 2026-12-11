@@ -64,9 +64,11 @@ COUNTRY_DIAL_CODES = {code: country.dial_code for code, country in COUNTRIES.ite
 
 LOGIN_METHOD_EMAIL = "email"
 LOGIN_METHOD_PHONE = "phone"
+LOGIN_METHOD_PASSWORD = "password"
 LOGIN_METHOD_OPTIONS = {
     LOGIN_METHOD_EMAIL: "Email code",
     LOGIN_METHOD_PHONE: "Phone/SMS code",
+    LOGIN_METHOD_PASSWORD: "Password (experimental)",
 }
 
 
@@ -85,6 +87,8 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             if user_input[CONF_LOGIN_METHOD] == LOGIN_METHOD_EMAIL:
                 return await self.async_step_email()
+            if user_input[CONF_LOGIN_METHOD] == LOGIN_METHOD_PASSWORD:
+                return await self.async_step_password()
             return await self.async_step_phone()
 
         schema = vol.Schema(
@@ -175,6 +179,77 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="phone",
             data_schema=schema,
+            errors=errors,
+        )
+
+    def _password_schema(self, account: str = "", country: str | None = None) -> vol.Schema:
+        return vol.Schema(
+            {
+                vol.Required(CONF_COUNTRY, default=country or self._default_country()): vol.In(COUNTRY_OPTIONS),
+                vol.Required("account", default=account): str,
+                vol.Required("password"): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+            }
+        )
+
+    async def async_step_password(self, user_input: dict[str, Any] | None = None):
+        """Experimental: log in with the Deepal account password.
+
+        The password is used once to get a session and is not stored, so a
+        later re-login asks for it again.
+        """
+        errors: dict[str, str] = {}
+        account = ""
+        country: str | None = None
+        if user_input is not None:
+            account = str(user_input.get("account") or "").strip()
+            country = user_input.get(CONF_COUNTRY, DEFAULT_COUNTRY)
+            password = str(user_input.get("password") or "")
+            if not account or not password:
+                errors["base"] = "password_login_failed"
+            else:
+                device_id = secrets.token_hex(16)
+                private_key_pem, pub_key = DeepalClient.generate_login_keypair()
+                info = {
+                    CONF_COUNTRY: country,
+                    CONF_LANGUAGE: DEFAULT_LANGUAGE,
+                    CONF_APP_VERSION: DEFAULT_APP_VERSION,
+                    CONF_DEVICE_ID: device_id,
+                    CONF_PRIVATE_KEY: private_key_pem,
+                    "pub_key": pub_key,
+                }
+                if "@" in account:
+                    info[CONF_EMAIL] = account
+                client = self._code_client(info)
+                try:
+                    login = await client.login_by_password(
+                        account=account,
+                        password=password,
+                        sales_country=country,
+                        pub_key=pub_key,
+                        country_code=COUNTRY_DIAL_CODES.get(country),
+                    )
+                    vehicles = await client.vehicles()
+                except DeepalRateLimitError:
+                    errors["base"] = "too_many_codes"
+                except DeepalApiError as err:
+                    # The error code helps work out the real request format.
+                    _LOGGER.warning("Deepal password login failed for country=%s: %s", country, err)
+                    errors["base"] = "password_login_failed"
+                else:
+                    if not vehicles:
+                        errors["base"] = "no_vehicles"
+                    else:
+                        if self._reauth_entry is not None:
+                            return await self._async_finish_reauth(login, vehicles, info, code_step="password")
+                        self._login_result = {"login": login, "vehicles": vehicles, "info": info}
+                        if vehicle_uses_mqtt(vehicles[0]) and not vehicle_supports_mqtt_commands(vehicles[0]):
+                            return await self._async_create_login_entry(
+                                login, vehicles, info, enable_commands=False, control_pin=""
+                            )
+                        return await self.async_step_commands()
+        return self.async_show_form(
+            step_id="password",
+            data_schema=self._password_schema(account, country),
             errors=errors,
         )
 
@@ -513,11 +588,12 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         existing_vehicle_id = str(self._reauth_entry.data[CONF_VEHICLE_ID])
         vehicle = next((item for item in vehicles if str(item.get("carId")) == existing_vehicle_id), None)
         if vehicle is None:
-            return self.async_show_form(
-                step_id=code_step,
-                data_schema=vol.Schema({vol.Required("auth_code"): str}),
-                errors={"base": "wrong_account"},
+            schema = (
+                self._password_schema(str(info.get(CONF_EMAIL) or ""), info.get(CONF_COUNTRY))
+                if code_step == "password"
+                else vol.Schema({vol.Required("auth_code"): str})
             )
+            return self.async_show_form(step_id=code_step, data_schema=schema, errors={"base": "wrong_account"})
 
         new_data = dict(self._reauth_entry.data)
         new_data.update(

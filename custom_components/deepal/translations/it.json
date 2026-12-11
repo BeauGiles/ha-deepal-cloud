@@ -44,6 +44,15 @@
           "mobile": "Numero di cellulare"
         }
       },
+      "password": {
+        "title": "Accesso con password (sperimentale)",
+        "description": "Accedi con la password del tuo account Deepal, usando l'email o il numero di cellulare senza prefisso internazionale. È sperimentale: il formato della richiesta è un'ipotesi. La password viene usata una volta e non viene salvata, quindi verrà richiesta di nuovo al prossimo accesso. Se non funziona, usa l'accesso con codice via email.",
+        "data": {
+          "country": "Paese/regione",
+          "account": "Email o numero di cellulare",
+          "password": "Password"
+        }
+      },
       "sms_sent": {
         "title": "Codice inviato",
         "description": "Changan/Deepal sta inviando un codice di verifica a {destination}. Può richiedere un paio di minuti. Se non arriva nessun SMS, prova l'accesso via email.",
@@ -84,7 +93,8 @@
       "no_vehicles": "Accesso riuscito, ma non è stato restituito alcun veicolo.",
       "wrong_account": "Accesso riuscito, ma questo account non ha restituito il veicolo già configurato in Home Assistant.",
       "pin_required": "Inserisci il tuo PIN di controllo oppure lascia disattivati i comandi remoti.",
-      "pin_invalid": "Changan non ha accettato questo PIN. Verifica che corrisponda al PIN di controllo impostato nell'app Deepal per questo account."
+      "pin_invalid": "Changan non ha accettato questo PIN. Verifica che corrisponda al PIN di controllo impostato nell'app Deepal per questo account.",
+      "password_login_failed": "L'accesso con password non è riuscito. I dati potrebbero essere errati, l'account potrebbe non avere una password o questo accesso sperimentale non corrisponde a ciò che Deepal si aspetta. Usa l'accesso con codice via email."
     },
     "abort": {
       "reauth_successful": "Deepal è di nuovo connesso. Home Assistant riprenderà ad aggiornare i dati del tuo veicolo.",

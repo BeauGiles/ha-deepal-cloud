@@ -44,6 +44,15 @@
           "mobile": "Mobile number"
         }
       },
+      "password": {
+        "title": "Password login (experimental)",
+        "description": "Log in with your Deepal account password, using your email address or your mobile number without the international prefix. This is experimental: the request format is a best guess. The password is used once and not stored, so logging in again asks for it again. If it fails, use email-code login instead.",
+        "data": {
+          "country": "Country/region",
+          "account": "Email address or mobile number",
+          "password": "Password"
+        }
+      },
       "sms_sent": {
         "title": "Code sent",
         "description": "Changan/Deepal is sending a verification code to {destination}. It can take a couple of minutes. If no SMS arrives, try email login instead.",
@@ -84,7 +93,8 @@
       "no_vehicles": "Login succeeded, but no vehicles were returned.",
       "wrong_account": "Login succeeded, but this account did not return the vehicle already configured in Home Assistant.",
       "pin_required": "Enter your control PIN, or leave remote commands disabled.",
-      "pin_invalid": "Changan didn't accept this PIN. Check it matches the control PIN set in the Deepal app for this account."
+      "pin_invalid": "Changan didn't accept this PIN. Check it matches the control PIN set in the Deepal app for this account.",
+      "password_login_failed": "Password login didn't work. The account details may be wrong, the account may have no password set, or this experimental login doesn't match what Deepal expects. Use email-code login instead."
     },
     "abort": {
       "reauth_successful": "Deepal is connected again. Home Assistant will resume refreshing your vehicle data.",

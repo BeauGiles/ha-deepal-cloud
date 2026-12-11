@@ -2,6 +2,12 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.4.7-beta9] - 2026-12-11
+
+### Added
+
+- **Password login (experimental).** The login now offers **Password (experimental)** next to the email and SMS codes. Enter your email address or mobile number and your Deepal account password. It uses the app's two password routes, but the exact request the app sends isn't known, so the fields are a best guess (also unverified in Sunek0/ha-deepal-alternative). If it fails, the login says so and email-code login still works. The password is used once to get a session and is never stored, so logging in again asks for it again. It is redacted in logs and diagnostics. It doesn't stop the "logged in on another device" logouts: Changan allows one session per account, whatever the login method.
+
 ## [0.4.7-beta8] - 2026-12-11
 
 ### Added
