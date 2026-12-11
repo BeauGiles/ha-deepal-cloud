@@ -185,6 +185,37 @@ class TestTlvStream:
         assert len(publishes) == 1 and b"loginout/req" in publishes[0]  # login only, no condition request
         assert writer.closed
 
+    def test_keepalives_from_a_sleeping_car_are_not_pushes(self, monkeypatch):
+        """A parked AU S07 sent only these two signals about every 4 minutes (2026-12-11)."""
+
+        def report(request_id, params):
+            return _mqtt_publish_packet(
+                "$vdp/car-did/properties/report",
+                {"r": request_id, "e": 0, "z": "unzip", "sers": [{"service_code": "car_condition", "params": params}]},
+            )
+
+        keepalive = {"latestDate": "2026-12-11T06:11:57Z", "connectStatus": 1}
+        client = make_stream_client()
+        reader = FakeReader(
+            [
+                CONNACK_OK,
+                SUBACK,
+                _mqtt_publish_packet(
+                    "$vdp/login-did/loginout/res",
+                    {"r": "l1", "e": 0, "rs": [{"params": {"secretKey": "0123456789abcdef"}}]},
+                ),
+                report("k1", keepalive),  # first report of a new session
+                report("c1", {**keepalive, "vehicleSpeed": 0.0}),
+                report("k2", keepalive),  # after real data
+            ]
+        )
+        patch_connection(monkeypatch, reader, FakeWriter())
+
+        pushed = []
+        asyncio.run(client._mqtt_read_condition_stream(TLV_CONFIG, "token", pushed.append, 0.05, tlv=True))
+
+        assert [condition["vehicleStatus"] for condition in pushed] == [{"speed": 0.0}]
+
     def test_s05_mode_still_needs_the_condition_topic(self, monkeypatch):
         from custom_components.deepal.api import DeepalApiError
 
