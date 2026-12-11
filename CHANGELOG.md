@@ -2,6 +2,61 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.5.0] (Unreleased)
+
+Everything from the 0.4.7 betas (beta1 to beta12) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+
+### Upgrading from 0.4.6
+
+- **Vehicle status reads In use / Parked** instead of 1 / 2. Update any automation that checks for `1` or `2`.
+- **"DC charging current" is now "Battery current".** Only the name changed; the entity ID is the same.
+- **The Max charge limit, Charging schedule start time and Charging schedule end time sensors are gone.** Use the Charge limit number and the Charging schedule start and end time entities instead, and remove the orphaned sensors from Settings → Devices & services → Entities.
+- **Reauthenticate is now Reconfigure**, in the integration's three-dot menu. The "Reauthenticate now" tickbox in Configure is gone.
+- **New setups have Vehicle location off.** Existing entries keep their tracker until you turn the new **Vehicle location** switch off in Configure.
+- **"Vehicle data timestamp" is disabled by default for new installs**, and **"Raw condition data" no longer writes its attributes to the recorder.**
+- **Lamps with no reading show as unknown** instead of on (the car sends 3 for "no reading").
+
+### Added
+
+- **Live MQTT updates for the S07 (opt-in).** Turn on **Keep a live MQTT connection** in Configure. The car pushes about every 30 seconds while it's awake, and the regular poll keeps running underneath. These update live, each checked against the poll on an Australian S07: doors, front locks, windows, lights, tyre pressures, range, odometer (with tenths), power status, state of charge, charge limit, remaining charge time, AC charging current, battery current, cabin temperature and humidity, and the climate set temperature. The session only listens; it never sends anything to the car.
+- **New S07 sensors from the live pushes:** **Speed**, **Charging power** (kW), **Bonnet**, **Front boot**, **Front fog lamps**, **Rear fog lamp** and the four tyre pressure warnings. **Outside temperature** (beta, scale unconfirmed) on the S07 too.
+- **Location tracker for the S07**, from the poll, and moving with the live pushes when live MQTT is on.
+- **Vehicle location switch** in Configure (S05 and S07). While it's off there is no tracker and the position is dropped from every entity.
+- **Password login (experimental)**, next to the email and SMS codes. Confirmed with an email address on an Australian account; mobile number and password is untested. The password is never stored.
+- **Reconfigure** to log in again without losing entities or settings.
+- **"Code sent" menu at login** to enter the code, resend it, or change the email address or mobile number.
+- **Dashboard warning lights (beta).** Eleven sensors on the S05 (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering), and on the S07 if it ever sends them. A light must stay lit for 60 seconds while the car is ready before the sensor turns on.
+- **Experimental Front defrost switch** (S07), untested on a real car.
+- **"MQTT data" sensor** for the S05, and for the S07 with live MQTT on: every raw signal no entity reads yet. It and the E07's "SDA data" sensor are enabled by default.
+- **Download diagnostics additions:** an `api_capture` of the last 300 redacted REST and MQTT exchanges (with redacted API logging on), a `live_mqtt` health section, a `location_check` section, and more read-only endpoint probes, now run on the S05 as well.
+- **The control PIN is checked with Changan** when you change it in Configure.
+- **Documentation:** a shorter README, a separate-account guide, and new pages for [entities](docs/entities.md), [diagnostics](docs/diagnostics.md), [regions](docs/regions.md), [polling, calls and data sources](docs/polling-and-data-sources.md) and [MQTT findings](docs/mqtt-app-findings.md). [TESTING.md](TESTING.md) lists what has been checked on a real car, and [TODO.md](TODO.md) the open work.
+
+### Changed
+
+- **Far fewer calls to Changan's cloud.** An S07 with the defaults went from 4 calls a minute to 1, and with live MQTT on, from roughly 300 to 650 calls an hour to about 80 to 100.
+- **Labels:** Cabin climate mode reads Off / On (the state is still `heat_cool`), and Power status treats 3 as On as well as 2.
+- **Tyre warnings wait 60 seconds before turning on**, since the car can raise them briefly as it wakes.
+- **Speed and Charging power go unknown** when live pushes stop for five minutes, instead of keeping a stale reading.
+- **Configure only shows settings that apply to the car**, with shorter descriptions. The location QR field only shows on an S05 that needs it.
+- **The login form starts on Australia**, and login method names are translated.
+- **More location data is redacted** in logs and diagnostics: altitude, heading, GPS time and the location hash.
+- **Licence notes corrected** for code from danperks/ha-deepal, kobizz/ha-deepal and DylanTusler/ha-deepal.
+
+### Fixed
+
+- **S07 charging no longer sticks after unplugging.** With live MQTT on, the car's plug readings clear Charging status, cable and remaining time when the poll is stale.
+- **Charging power ignores regenerative braking**, and **Charging status only says Charge Complete with a plug in.**
+- **Location: one-off jumps of about 74 km are held back.**
+- **S07 live values no longer flip back** at each vehicle refresh or new MQTT session, and the odometer keeps its decimal.
+- **Live MQTT sessions no longer drop after about 90 seconds** (S05 too), APAC accounts use the Singapore CA gateway, and live MQTT recovers straight away when the login expires.
+- **"Too many attempts" at login is explained** instead of blaming the email address.
+- **Diagnostics probes no longer try three malformed car commands** (`fota_plan`, `charge_validity`, `departure_plans_validity`).
+
+### Not confirmed yet
+
+See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
 ## [0.4.7-beta12] - 2026-12-11
 
 ### Fixed

@@ -5,11 +5,8 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 ## Before 0.5.0
 
 - [ ] Run beta12 on the AU S07 for a few days: unplug after a charge, a couple of drives, overnight sleep. Watch Charging status, Charging power, Vehicle status and the tracker.
-- [ ] Bump the version to 0.5.0 and add a 0.5.0 changelog entry that sums up the 0.4.7 betas, with an **Upgrading** section for the breaking changes:
-  - Vehicle status reads In use / Parked instead of 1 / 2.
-  - "DC charging current" is now "Battery current".
-  - The Max charge limit and charging schedule mirror sensors are gone.
-  - New setups have Vehicle location off.
+- [x] Add a 0.5.0 (Unreleased) changelog entry summing up the 0.4.7 betas, with an **Upgrading from 0.4.6** section.
+- [ ] Bump the version to 0.5.0 and date the changelog entry.
 - [ ] Check the README feature table still matches TESTING.md.
 
 ## S07
