@@ -11,6 +11,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Changed
 
+- **Speed and Charging power go unknown when live pushes stop.** REST has nothing to replace them with, so before this they kept their last live reading after the live session dropped: a parked car could still show 60 km/h. Now, at the first poll after five minutes without a push, both show as unknown (Charging power still shows 0 once the poll says the gun is unplugged). The next push brings them back. Values REST also reports, such as State of charge, already fall back to the poll. Body states such as the bonnet are kept, since they can't change while the car is asleep and not pushing.
 - **Login method names are translated.** "Email code", "Phone/SMS code" and "Password (experimental)" now show in Spanish, Italian, Portuguese and Dutch too.
 - **Email password login is confirmed.** The experimental password login from beta9 worked on an Australian S07 account using an email address: Changan returned a normal session, and polling and live MQTT carried on as usual. Logging in with a mobile number and password is still untested.
 

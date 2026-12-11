@@ -345,7 +345,7 @@ class TestBeta4Fixes:
     def test_a_newer_rest_poll_keeps_the_raw_mqtt_signals(self):
         coordinator, _ = make_coordinator()
         coordinator._live_overlay = {"door": {"driverLock": 1}, "rawMqtt": {"vehicleSpeed": 0}}
-        coordinator._live_overlay_at_ms = 1
+        coordinator._live_overlay_at_ms = int(__import__("time").time() * 1000) - 60_000
         rest = {"lastUpdatedAt": "9999999999999", "door": {"driverLock": 0}}
         assert not coordinator._overlay_is_newer(rest)
         kept = coordinator._merge_live_into_rest(rest)

@@ -60,6 +60,12 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+#: Live-only values are forgotten this long after the last push (see
+#: _expire_volatile_live_values). The S07 sends a snapshot every 30 s while
+#: awake, so five minutes of silence means the session or the car has stopped.
+LIVE_VALUES_STALE_SECONDS = 300
+_VOLATILE_SIGNALS = frozenset({"vehicleSpeed", "totalVoltage", "totalCurrent"})
+
 #: Raw MQTT signals that describe where the car is, dropped with locationGeo
 #: while Vehicle location is off.
 _LOCATION_SIGNALS = frozenset({"lat", "lng", "alti", "heading", "satNum", "gpsTime"})
@@ -243,6 +249,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _merge_live_into_rest(self, condition: dict[str, Any]) -> dict[str, Any]:
         """Combine a fresh S07 REST condition with the latest live push."""
+        self._expire_volatile_live_values()
         if self._overlay_is_newer(condition):
             # A REST poll older than the last live push would otherwise roll
             # the pushed fields back until the next push.
@@ -256,6 +263,26 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # the next push.
         condition = merge_condition(overlay, condition)
         return _keep_precise_odometer(condition, overlay)
+
+    def _expire_volatile_live_values(self) -> None:
+        """Forget live-only values that go stale, once pushes have stopped.
+
+        REST has nothing to replace the S07's speed or the pack voltage and
+        current behind Charging power, so without this they would keep their
+        last pushed reading (a parked car still "doing 60") after the live
+        session drops. Body states such as the bonnet are kept: they can't
+        change while the car sleeps, which is when pushes stop. The next push
+        brings everything back.
+        """
+        overlay = self._live_overlay
+        if not overlay or time.time() * 1000 - self._live_overlay_at_ms < LIVE_VALUES_STALE_SECONDS * 1000:
+            return
+        status = overlay.get("vehicleStatus")
+        raw = overlay.get("rawMqtt")
+        if isinstance(status, dict) and "speed" in status:
+            overlay["vehicleStatus"] = {k: v for k, v in status.items() if k != "speed"}
+        if isinstance(raw, dict) and _VOLATILE_SIGNALS & raw.keys():
+            overlay["rawMqtt"] = {k: v for k, v in raw.items() if k not in _VOLATILE_SIGNALS}
 
     def _overlay_is_newer(self, condition: dict[str, Any]) -> bool:
         """Return whether the live overlay arrived after the REST condition's own timestamp."""
