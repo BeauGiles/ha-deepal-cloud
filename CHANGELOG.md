@@ -14,6 +14,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 ### Changed
 
 - **Cabin climate mode reads Off / On** instead of the raw `off` / `heat_cool`. Only the label changed: the state is still `heat_cool`, so automations keep working.
+- **Vehicle status reads In use / Parked** instead of 1 / 2. On an S07 it read 1 for every drive over a week and 2 while parked. It comes from the regular poll, so it can lag a few minutes behind Power status.
+- **Power status treats 3 as On**, as well as 2.
 - **S07 Speed is confirmed.** Seen at 8.7, 40.2 and 21 km/h on a drive, from the live pushes about every 30 seconds.
 
 ### Not confirmed yet

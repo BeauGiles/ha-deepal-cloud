@@ -375,7 +375,11 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         key="vehicle_status",
         translation_key="vehicle_status",
         entity_category=EntityCategory.DIAGNOSTIC,
+        # Undecoded upstream. On an AU S07 (2026-12-04 to 11) it read 1 for
+        # every drive and 2 while parked, in step with the cabin climate.
+        # It only comes from the poll, so it lags the live Power status.
         path=("vehicleStatus", "status"),
+        value_map={1: "In use", 2: "Parked"},
     ),
     DeepalSensorDescription(
         key="power_status",
@@ -392,7 +396,8 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         # Previously mislabeled here as "Idle"/"Drive", which implied the
         # wrong thing.
         path=("vehicleStatus", "powerStatus"),
-        value_map={0: "Off", 2: "On"},
+        # Sunek0's SDK treats 3 as On as well.
+        value_map={0: "Off", 2: "On", 3: "On"},
     ),
     DeepalSensorDescription(
         key="gear_signal",

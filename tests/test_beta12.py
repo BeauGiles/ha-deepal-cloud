@@ -3,6 +3,8 @@
 import time
 import types
 
+import pytest
+
 from custom_components.deepal.api import _tlv_condition_overlay
 from custom_components.deepal.sensor import DeepalChargingPowerSensor, _charge_status_state
 from tests.test_s07_live_mqtt import make_coordinator
@@ -193,3 +195,13 @@ def test_cabin_climate_mode_shows_on_and_off():
     for path in (root / "strings.json", root / "translations" / "en.json"):
         states = json.loads(path.read_text())["entity"]["sensor"]["ac_status"]["state"]
         assert states == {"off": "Off", "heat_cool": "On"}
+
+
+@pytest.mark.parametrize(("raw", "label"), [(1, "In use"), (2, "Parked"), (5, "Unknown (5)")])
+def test_vehicle_status_labels(raw, label):
+    from custom_components.deepal import sensor
+
+    entity = sensor.DeepalSensor.__new__(sensor.DeepalSensor)
+    entity.entity_description = next(d for d in sensor.SENSORS if d.key == "vehicle_status")
+    entity.coordinator = types.SimpleNamespace(data={"condition": {"vehicleStatus": {"status": raw}}})
+    assert entity.native_value == label
