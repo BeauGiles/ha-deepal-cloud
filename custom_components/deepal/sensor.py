@@ -556,7 +556,12 @@ class DeepalSensor(DeepalEntity, SensorEntity):
             return _derived_charge_current(self.condition)
         if self.entity_description.key == "remain_charge_time":
             minutes = _path_value(self.condition, self.entity_description.path)
-            return None if minutes == 8191 else minutes
+            if minutes != 8191:
+                return minutes
+            # 8191 is "no estimate". With no charge running that just means
+            # nothing left to charge, so show 0 rather than unknown.
+            status = _path_value(self.condition, ("charge", "chargeStatus"))
+            return 0 if status is not None and status != 6 else None
         if self.entity_description.key == "remain_charge_time_hhmm":
             return _format_hours_minutes(_path_value(self.condition, self.entity_description.path))
         if self.entity_description.key == "steering_wheel_heater":

@@ -93,3 +93,15 @@ def test_raw_signal_sensors_stay_out_of_the_activity_log(name):
     cls = getattr(sensor, name)
     assert cls._attr_native_unit_of_measurement == "signals"
     assert cls._attr_state_class == sensor.SensorStateClass.MEASUREMENT
+
+
+@pytest.mark.parametrize(("status", "expected"), [(1, 0), (0, 0), (6, None), (None, None)])
+def test_no_estimate_reads_zero_unless_charging(status, expected):
+    from custom_components.deepal.sensor import SENSORS, DeepalSensor
+
+    description = next(d for d in SENSORS if d.key == "remain_charge_time")
+    sensor = object.__new__(DeepalSensor)
+    sensor.entity_description = description
+    charge = {"remainChargeTime": 8191.0} | ({} if status is None else {"chargeStatus": status})
+    sensor.coordinator = types.SimpleNamespace(data={"condition": {"charge": charge}})
+    assert sensor.native_value == expected

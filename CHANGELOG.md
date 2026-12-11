@@ -66,6 +66,10 @@ See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and f
 
 - **Outside temperature on the S07.** The live signal it came from read the same value (155, shown as 31 °C) in every report, while a weather station at the same place went from 16 to 35 °C. It isn't the outside temperature, so it's no longer mapped. After updating, the old entity shows as no longer provided; delete it from its settings. The raw value stays on the MQTT data sensor. The S05's Outside temperature is unchanged.
 
+### Changed
+
+- **Remaining charge time reads 0 instead of unknown** when the car isn't charging. The car reports "no estimate" (8191) then; it's still unknown while charging until the car has an estimate.
+
 ## [0.4.7-beta15] - 2026-12-11
 
 ### Changed
