@@ -21,7 +21,7 @@ from custom_components.deepal.countries import (
 
 ROOT = Path(__file__).resolve().parents[1]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
-REGIONS = (ROOT / "docs" / "regions.md").read_text(encoding="utf-8")
+REGIONS_PAGE = (ROOT / "docs" / "regions.md").read_text(encoding="utf-8")
 
 
 def test_table_is_well_formed():
@@ -77,11 +77,11 @@ def test_hacs_json_lists_exactly_these_countries_in_table_order():
 
 @pytest.mark.parametrize("country", list(COUNTRIES.values()), ids=list(COUNTRIES))
 def test_regions_page_mentions_every_country(country):
-    assert country.name in REGIONS
+    assert country.name in REGIONS_PAGE
 
 
 def test_regions_page_confirmed_list_matches_the_verified_flags():
-    line = next(text for text in REGIONS.splitlines() if text.startswith("* **Confirmed working:**"))
+    line = next(text for text in REGIONS_PAGE.splitlines() if text.startswith("* **Confirmed working:**"))
     for country in COUNTRIES.values():
         assert (country.name in line) == country.verified, country.name
 
