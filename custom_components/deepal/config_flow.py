@@ -14,7 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import DeepalApiError, DeepalClient, DeepalRateLimitError
+from .api import DeepalApiError, DeepalClient, DeepalRateLimitError, _as_int
 from .const import (
     CONF_ACCESS_TOKEN,
     CONF_ACTIVE_REFRESH_INTERVAL,
@@ -45,6 +45,7 @@ from .const import (
     DEFAULT_LOW_TYRE_PRESSURE_KPA,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    LOGIN_DEFAULT_COUNTRY,
     vehicle_reports_location,
     vehicle_supports_commands,
     vehicle_supports_live_mqtt,
@@ -102,6 +103,14 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 delattr(self, name)
         return await self.async_step_user()
 
+    def _default_country(self) -> str:
+        """Pre-select the entry's own country when logging in again, else Australia."""
+        if self._reauth_entry is not None:
+            country = self._reauth_entry.data.get(CONF_COUNTRY)
+            if country in COUNTRY_OPTIONS:
+                return country
+        return LOGIN_DEFAULT_COUNTRY
+
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None):
         """Log in again from the entry's Reconfigure menu item.
 
@@ -156,7 +165,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_COUNTRY, default=DEFAULT_COUNTRY): vol.In(COUNTRY_OPTIONS),
+                vol.Required(CONF_COUNTRY, default=self._default_country()): vol.In(COUNTRY_OPTIONS),
                 vol.Required("mobile"): str,
             }
         )
@@ -208,7 +217,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Required(CONF_COUNTRY, default=DEFAULT_COUNTRY): vol.In(COUNTRY_OPTIONS),
+                vol.Required(CONF_COUNTRY, default=self._default_country()): vol.In(COUNTRY_OPTIONS),
                 vol.Required(CONF_EMAIL): str,
             }
         )
@@ -479,13 +488,47 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
         vehicle = ((getattr(coordinator, "data", None) or {}).get("vehicle")) if coordinator else None
         return vehicle if isinstance(vehicle, dict) and vehicle else None
 
+    def _stored_pin(self) -> str:
+        """Return the PIN currently saved for this entry."""
+        data = self.config_entry.data | self.config_entry.options
+        return str(data.get(CONF_CONTROL_PIN) or "").strip()
+
+    async def _async_pin_accepted(self, pin: str) -> bool:
+        """Check a changed PIN against the account before saving it.
+
+        Only called when the PIN changed: every wrong try counts against the
+        account's attempt limit, so an unchanged PIN is never re-sent. When
+        the entry isn't loaded there's no session to check with, so the PIN is
+        saved as before and checked at the first command.
+        """
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        client = getattr(coordinator, "client", None)
+        if client is None:
+            return True
+        try:
+            await client.check_control_code(pin)
+        except DeepalApiError as err:
+            _LOGGER.warning("Deepal: the new control PIN was not accepted: %s", err)
+            return False
+        return True
+
+    def _location_sharing_on(self) -> bool:
+        """Return whether the car currently reports location sharing as on."""
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        condition = ((getattr(coordinator, "data", None) or {}).get("condition")) if coordinator else None
+        loc = condition.get("locationGeo") if isinstance(condition, dict) else None
+        return isinstance(loc, dict) and _as_int(loc.get("locationSwitch")) == 1
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         errors: dict[str, str] = {}
         if user_input is not None:
             qr_auth_url = str(user_input.pop(CONF_QR_AUTH_URL, "") or "").strip()
             options = {**self.config_entry.options, **user_input}
-            if options.get(CONF_ENABLE_COMMANDS) and not str(options.get(CONF_CONTROL_PIN) or "").strip():
+            pin = str(options.get(CONF_CONTROL_PIN) or "").strip()
+            if options.get(CONF_ENABLE_COMMANDS) and not pin:
                 errors[CONF_CONTROL_PIN] = "pin_required"
+            elif pin and pin != self._stored_pin() and not await self._async_pin_accepted(pin):
+                errors[CONF_CONTROL_PIN] = "pin_invalid"
             elif qr_auth_url:
                 coordinator = getattr(self.config_entry, "runtime_data", None)
                 try:
@@ -504,7 +547,9 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
         # Unknown vehicle (entry not loaded): show everything rather than guess.
         commands = vehicle is None or vehicle_supports_commands(vehicle)
         live_mqtt = vehicle is None or vehicle_supports_live_mqtt(vehicle)
-        location = vehicle is None or vehicle_reports_location(vehicle)
+        # The QR link only turns location sharing on, so hide it while the car
+        # already shares its position (an S07 normally does, with no QR step).
+        location = vehicle is None or (vehicle_reports_location(vehicle) and not self._location_sharing_on())
 
         fields: dict[Any, Any] = {
             vol.Optional(CONF_SCAN_INTERVAL, default=data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)): selector.NumberSelector(

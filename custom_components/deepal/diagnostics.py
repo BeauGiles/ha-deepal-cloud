@@ -290,6 +290,12 @@ async def async_get_config_entry_diagnostics(
         # without either position (see location_check).
         "location_check": location_check(condition) if vehicle_uses_tlv(vehicle) else None,
         "mqtt_topics": client.last_mqtt_topics,
+        # Recent REST/MQTT exchanges, already redacted when captured. Only
+        # filled while "Enable redacted API logging" is on.
+        "api_capture": {
+            "enabled": bool(getattr(client, "enable_api_logging", False)),
+            "records": list(getattr(client, "api_capture", None) or []),
+        },
         "ota": data.get("ota"),
         "firmware_version": data.get("firmware_version"),
         # Read-only calls to endpoints the official app has but this integration
@@ -302,7 +308,12 @@ async def async_get_config_entry_diagnostics(
     }
     # Key-based log redaction for everything except the raw signal dumps (which
     # get exact-key redaction only, above), then the explicit config keys.
-    raw = {name: report.pop(name) for name in ("raw_sda", "raw_mqtt")}
+    # The capture's signal dumps were redacted on the way in with the same
+    # exact-key rules, so they skip the key-based pass too.
+    raw = {name: report.pop(name) for name in ("raw_sda", "raw_mqtt", "api_capture")}
     redacted = async_redact_data(_redact_for_log(report), TO_REDACT)
+    # Exact-key config redaction (carId, plate, image URL...) still applies to
+    # the capture; it can't hide a signal name the way the substring rules can.
+    raw["api_capture"] = async_redact_data(raw["api_capture"], TO_REDACT)
     redacted.update(raw)
     return redacted

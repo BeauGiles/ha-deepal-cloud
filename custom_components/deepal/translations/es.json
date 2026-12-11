@@ -65,7 +65,8 @@
       "too_many_codes": "Demasiados intentos de verificación. Espera un rato antes de solicitar otro código.",
       "no_vehicles": "Inicio de sesión correcto, pero no se devolvió ningún vehículo.",
       "wrong_account": "Inicio de sesión correcto, pero esta cuenta no devolvió el vehículo ya configurado en Home Assistant.",
-      "pin_required": "Introduce tu PIN de control o deja desactivados los comandos remotos."
+      "pin_required": "Introduce tu PIN de control o deja desactivados los comandos remotos.",
+      "pin_invalid": "Changan no aceptó este PIN. Comprueba que coincide con el PIN de control configurado en la app Deepal para esta cuenta."
     },
     "abort": {
       "reauth_successful": "Deepal está conectado de nuevo. Home Assistant reanudará la actualización de los datos de tu vehículo.",
@@ -90,9 +91,9 @@
         "data_description": {
           "scan_interval": "Con qué frecuencia consulta Home Assistant el estado en caché de la nube. Es una operación ligera y no despierta ni consulta activamente el coche.",
           "active_refresh_interval": "Con qué frecuencia envía Home Assistant el comando de actualización firmado que pide a la nube o al coche datos más recientes. Solo se usa cuando los comandos remotos están activados.",
-          "control_pin": "El mismo PIN que se usa para los controles remotos en la app oficial de Deepal. Obligatorio cuando los comandos remotos están activados.",
+          "control_pin": "El mismo PIN que se usa para los controles remotos en la app oficial de Deepal. Obligatorio cuando los comandos remotos están activados. Se comprueba con Changan cuando lo cambias.",
           "enable_commands": "Permite que Home Assistant envíe comandos firmados al coche, como bloquear, clima, carga y ventanillas. Los controles disponibles dependen del coche.",
-          "enable_api_logging": "Escribe en el registro de Home Assistant las solicitudes y respuestas de la API de Deepal con datos ocultos, para diagnosticar problemas. Se filtran tokens, PIN, firmas, claves e identificadores de cuenta, pero aún pueden aparecer datos del vehículo. Déjalo desactivado salvo que estés depurando.",
+          "enable_api_logging": "Escribe en el registro de Home Assistant las solicitudes y respuestas de la API de Deepal con datos ocultos, para diagnosticar problemas. Se filtran tokens, PIN, firmas, claves e identificadores de cuenta, pero aún pueden aparecer datos del vehículo. Déjalo desactivado salvo que estés depurando. Mientras está activado, los últimos cientos de intercambios también se guardan, ocultados, en Descargar diagnósticos, así basta con un archivo para informar de un error.",
           "enable_live_mqtt": "Experimental. Mantiene una conexión abierta para que algunos valores, como puertas, cierres, presión de neumáticos y cuentakilómetros, se actualicen entre consultas. La consulta periódica sigue funcionando igualmente, así que desactivar esto o perder la conexión nunca deja datos más antiguos que el intervalo de consulta.",
           "low_tyre_pressure_kpa": "Avisa cuando algún neumático baja de esta presión (usado por el sensor Presión baja de neumáticos). Por defecto 230 kPa; súbelo o bájalo para ajustarlo al mínimo de la placa de este coche.",
           "qr_auth_url": "Pega el enlace del código QR de la unidad central del coche (Privacidad → Permiso de ubicación), o el token qrCode a secas. Déjalo en blanco para omitirlo. No se almacena."
@@ -100,7 +101,9 @@
       }
     },
     "error": {
-      "qr_auth_failed": "No se pudo autorizar ese código QR. Abre otra vez la pantalla de permiso de ubicación en el coche y pega la nueva URL."
+      "qr_auth_failed": "No se pudo autorizar ese código QR. Abre otra vez la pantalla de permiso de ubicación en el coche y pega la nueva URL.",
+      "pin_required": "Introduce tu PIN de control o deja desactivados los comandos remotos.",
+      "pin_invalid": "Changan no aceptó este PIN. Comprueba que coincide con el PIN de control configurado en la app Deepal para esta cuenta."
     }
   },
   "issues": {
@@ -124,7 +127,7 @@
         "step": {
           "authorize": {
             "title": "Autorizar el permiso de ubicación de Deepal",
-            "description": "Pega la URL del código QR que se muestra en la unidad central del coche, en Privacidad → Permiso de ubicación. El código cambia cada vez que se abre esa pantalla. Home Assistant la envía a tu cuenta de Deepal; no se necesita el PIN de control.",
+            "description": "Pega la URL del código QR que se muestra en la unidad central del coche, en Privacidad → Permiso de ubicación. El código cambia cada vez que se abre esa pantalla. Home Assistant la envía a tu cuenta de Deepal; no se necesita el PIN de control. Si esa pantalla no muestra ningún código QR, activa el uso compartido de la ubicación en los ajustes de privacidad del coche; este aviso desaparece en la siguiente actualización.",
             "data": {
               "qr_auth_url": "URL del QR"
             }

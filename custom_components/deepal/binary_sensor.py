@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -20,6 +21,20 @@ from .const import CONF_LOW_TYRE_PRESSURE_KPA, DEFAULT_LOW_TYRE_PRESSURE_KPA
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 from .gating import async_add_supported
+
+#: Car-reported fault flags that must stay set this long before they show as
+#: a problem. The car runs a self-test when it wakes and briefly raises
+#: warnings that clear on their own; without this, every wake could fire a
+#: "tyre warning" automation. A cleared flag turns the sensor off at once.
+WARNING_SETTLE_SECONDS = 60
+_SETTLED_WARNING_KEYS = frozenset(
+    {
+        "tire_front_left_warning",
+        "tire_front_right_warning",
+        "tire_rear_left_warning",
+        "tire_rear_right_warning",
+    }
+)
 
 
 def _path_value(data: dict[str, Any], path: tuple[str | int, ...]) -> Any:
@@ -396,6 +411,7 @@ class DeepalBinarySensor(DeepalEntity, BinarySensorEntity):
         super().__init__(coordinator, description.key)
         self.entity_description = description
         self._attr_name = BINARY_SENSOR_NAMES.get(description.key)
+        self._fault_since: float | None = None
 
     @property
     def is_on(self) -> bool | None:
@@ -407,4 +423,17 @@ class DeepalBinarySensor(DeepalEntity, BinarySensorEntity):
                 CONF_LOW_TYRE_PRESSURE_KPA, DEFAULT_LOW_TYRE_PRESSURE_KPA
             )
             return min(pressures) < threshold
-        return self.entity_description.value_fn(self.condition)
+        value = self.entity_description.value_fn(self.condition)
+        if self.entity_description.key in _SETTLED_WARNING_KEYS:
+            return self._settled(value)
+        return value
+
+    def _settled(self, value: bool | None) -> bool | None:
+        """Report a fault only once it has been raised for WARNING_SETTLE_SECONDS."""
+        if not value:
+            self._fault_since = None
+            return value
+        now = time.monotonic()
+        if self._fault_since is None:
+            self._fault_since = now
+        return now - self._fault_since >= WARNING_SETTLE_SECONDS

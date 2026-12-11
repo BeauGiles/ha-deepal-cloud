@@ -65,7 +65,8 @@
       "too_many_codes": "Too many verification attempts. Wait a while before requesting another code.",
       "no_vehicles": "Login succeeded, but no vehicles were returned.",
       "wrong_account": "Login succeeded, but this account did not return the vehicle already configured in Home Assistant.",
-      "pin_required": "Enter your control PIN, or leave remote commands disabled."
+      "pin_required": "Enter your control PIN, or leave remote commands disabled.",
+      "pin_invalid": "Changan didn't accept this PIN. Check it matches the control PIN set in the Deepal app for this account."
     },
     "abort": {
       "reauth_successful": "Deepal is connected again. Home Assistant will resume refreshing your vehicle data.",
@@ -90,9 +91,9 @@
         "data_description": {
           "scan_interval": "How often Home Assistant polls the cached cloud status. This is lightweight and does not wake or actively query the car.",
           "active_refresh_interval": "How often Home Assistant sends the signed refresh command that asks the cloud/car for newer vehicle data. Only used when remote commands are enabled.",
-          "control_pin": "The same PIN used for remote controls in the official Deepal app. Required when remote commands are enabled.",
+          "control_pin": "The same PIN used for remote controls in the official Deepal app. Required when remote commands are enabled. Checked with Changan when you change it.",
           "enable_commands": "Allow Home Assistant to send signed commands to the car, such as lock, climate, charging and windows. Which controls appear depends on the car.",
-          "enable_api_logging": "Write redacted Deepal API requests and responses to the Home Assistant log for troubleshooting. Tokens, PINs, signatures, keys, and account identifiers are filtered, but vehicle data may still appear. Leave disabled unless debugging.",
+          "enable_api_logging": "Write redacted Deepal API requests and responses to the Home Assistant log for troubleshooting. Tokens, PINs, signatures, keys, and account identifiers are filtered, but vehicle data may still appear. Leave disabled unless debugging. While on, the last few hundred exchanges are also kept, redacted, in Download diagnostics, so one file is enough for a bug report.",
           "enable_live_mqtt": "Experimental. Keeps one connection open so some values, such as doors, locks, tyre pressures and the odometer, update between polls. The regular poll keeps running either way, so turning this off or a dropped connection never leaves data older than the poll interval.",
           "low_tyre_pressure_kpa": "Warn when any tyre is below this pressure (used by the Low tyre pressure sensor). Default 230 kPa; lower or raise it to match this car's own placard minimum.",
           "qr_auth_url": "Paste the QR link from the car head unit (Privacy → Location permission), or the bare qrCode token. Leave blank to skip. This is not stored."
@@ -100,7 +101,9 @@
       }
     },
     "error": {
-      "qr_auth_failed": "Could not authorise that QR code. Open the location permission screen on the car again and paste the new URL."
+      "qr_auth_failed": "Could not authorise that QR code. Open the location permission screen on the car again and paste the new URL.",
+      "pin_required": "Enter your control PIN, or leave remote commands disabled.",
+      "pin_invalid": "Changan didn't accept this PIN. Check it matches the control PIN set in the Deepal app for this account."
     }
   },
   "issues": {
@@ -124,7 +127,7 @@
         "step": {
           "authorize": {
             "title": "Authorise Deepal location permission",
-            "description": "Paste the QR URL shown on the car head unit under Privacy → Location permission. The code changes each time that screen is opened. Home Assistant sends it to your Deepal account; no control PIN is required.",
+            "description": "Paste the QR URL shown on the car head unit under Privacy → Location permission. The code changes each time that screen is opened. Home Assistant sends it to your Deepal account; no control PIN is required. If that screen shows no QR code, turn location sharing on in the car's privacy settings instead; this warning clears on the next refresh.",
             "data": {
               "qr_auth_url": "QR URL"
             }

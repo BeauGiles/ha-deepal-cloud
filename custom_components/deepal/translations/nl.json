@@ -65,7 +65,8 @@
       "too_many_codes": "Te veel verificatiepogingen. Wacht even voordat je een nieuwe code aanvraagt.",
       "no_vehicles": "Inloggen is gelukt, maar er zijn geen voertuigen teruggegeven.",
       "wrong_account": "Inloggen is gelukt, maar dit account heeft het voertuig dat al in Home Assistant is geconfigureerd niet teruggegeven.",
-      "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld."
+      "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld.",
+      "pin_invalid": "Changan heeft deze pincode niet geaccepteerd. Controleer of deze overeenkomt met de bedieningspincode in de Deepal-app voor dit account."
     },
     "abort": {
       "reauth_successful": "Deepal is weer verbonden. Home Assistant gaat de gegevens van je voertuig weer verversen.",
@@ -90,9 +91,9 @@
         "data_description": {
           "scan_interval": "Hoe vaak Home Assistant de gecachte cloudstatus opvraagt. Dit is licht en maakt de auto niet wakker en vraagt de auto niet actief iets.",
           "active_refresh_interval": "Hoe vaak Home Assistant het ondertekende verversingscommando verstuurt waarmee de cloud of auto om nieuwere voertuiggegevens wordt gevraagd. Wordt alleen gebruikt als opdrachten op afstand zijn ingeschakeld.",
-          "control_pin": "Dezelfde pincode die je gebruikt voor de bediening op afstand in de officiële Deepal-app. Vereist als opdrachten op afstand zijn ingeschakeld.",
+          "control_pin": "Dezelfde pincode die je gebruikt voor de bediening op afstand in de officiële Deepal-app. Vereist als opdrachten op afstand zijn ingeschakeld. Wordt bij Changan gecontroleerd wanneer je hem wijzigt.",
           "enable_commands": "Laat Home Assistant ondertekende opdrachten naar de auto sturen, zoals vergrendelen, klimaat, laden en ramen. Welke bediening verschijnt, hangt af van de auto.",
-          "enable_api_logging": "Schrijf geredigeerde Deepal API-verzoeken en -antwoorden naar het Home Assistant-logboek voor probleemoplossing. Tokens, pincodes, handtekeningen, sleutels en accountidentificatoren worden gefilterd, maar voertuiggegevens kunnen nog zichtbaar zijn. Laat dit uitgeschakeld, tenzij je aan het debuggen bent.",
+          "enable_api_logging": "Schrijf geredigeerde Deepal API-verzoeken en -antwoorden naar het Home Assistant-logboek voor probleemoplossing. Tokens, pincodes, handtekeningen, sleutels en accountidentificatoren worden gefilterd, maar voertuiggegevens kunnen nog zichtbaar zijn. Laat dit uitgeschakeld, tenzij je aan het debuggen bent. Zolang dit aan staat, worden de laatste paar honderd uitwisselingen ook geredigeerd bewaard in Diagnostiek downloaden, zodat één bestand genoeg is voor een foutmelding.",
           "enable_live_mqtt": "Experimenteel. Houdt één verbinding open zodat sommige waarden, zoals deuren, sloten, bandenspanning en kilometerstand, tussen de peilingen door bijwerken. De gewone peiling blijft hoe dan ook draaien, dus als je dit uitzet of de verbinding wegvalt, zijn de gegevens nooit ouder dan het peilinterval.",
           "low_tyre_pressure_kpa": "Waarschuwt als een band onder deze druk komt (gebruikt door de sensor Lage bandenspanning). Standaard 230 kPa; verhoog of verlaag dit naar het eigen typeplaatje-minimum van deze auto.",
           "qr_auth_url": "Plak de QR-link van de boordcomputer (Privacy → Locatietoestemming), of alleen het qrCode-token. Laat leeg om over te slaan. Dit wordt niet opgeslagen."
@@ -100,7 +101,9 @@
       }
     },
     "error": {
-      "qr_auth_failed": "Deze QR-code kon niet worden geautoriseerd. Open het scherm voor locatietoestemming op de auto opnieuw en plak de nieuwe URL."
+      "qr_auth_failed": "Deze QR-code kon niet worden geautoriseerd. Open het scherm voor locatietoestemming op de auto opnieuw en plak de nieuwe URL.",
+      "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld.",
+      "pin_invalid": "Changan heeft deze pincode niet geaccepteerd. Controleer of deze overeenkomt met de bedieningspincode in de Deepal-app voor dit account."
     }
   },
   "issues": {
@@ -124,7 +127,7 @@
         "step": {
           "authorize": {
             "title": "Deepal-locatietoestemming autoriseren",
-            "description": "Plak de QR-URL die op de boordcomputer van de auto wordt getoond onder Privacy → Locatietoestemming. De code verandert elke keer dat dat scherm wordt geopend. Home Assistant stuurt deze naar je Deepal-account; er is geen bedieningspincode nodig.",
+            "description": "Plak de QR-URL die op de boordcomputer van de auto wordt getoond onder Privacy → Locatietoestemming. De code verandert elke keer dat dat scherm wordt geopend. Home Assistant stuurt deze naar je Deepal-account; er is geen bedieningspincode nodig. Als dat scherm geen QR-code toont, zet locatie delen dan aan in de privacy-instellingen van de auto; deze waarschuwing verdwijnt bij de volgende verversing.",
             "data": {
               "qr_auth_url": "QR-URL"
             }

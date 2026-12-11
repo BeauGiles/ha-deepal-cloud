@@ -113,6 +113,10 @@ CONF_QR_AUTH_URL = "qr_auth_url"
 SERVICE_AUTHORIZE_QR = "authorize_qr"
 
 DEFAULT_COUNTRY = "GB"
+#: Pre-selected country on the login form. Separate from DEFAULT_COUNTRY,
+#: which is also the fallback for older entries that never stored a country
+#: (changing that would move those entries to another cluster).
+LOGIN_DEFAULT_COUNTRY = "AU"
 DEFAULT_LANGUAGE = "en_US"
 DEFAULT_APP_VERSION = "V1.12.0"
 DEFAULT_SCAN_INTERVAL = 60

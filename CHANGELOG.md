@@ -2,6 +2,26 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.4.7-beta7] - 2026-12-11
+
+Ideas taken from testing [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) side by side on the same S07, plus a simpler location setup.
+
+### Added
+
+- **API capture in Download diagnostics.** With *Enable redacted API logging* on, the integration keeps the last 300 REST and MQTT exchanges in memory, redacted, and includes them in the device's **Download diagnostics** file as `api_capture`. One file is now enough for a bug report, with no need to copy lines out of the Home Assistant log. The log lines are still written as before. Nothing is kept while the option is off.
+- **The control PIN is checked when you change it.** Saving a new PIN in Configure now checks it with Changan first, and shows an error instead of saving a PIN the car would reject at the first command. An unchanged PIN is never sent again, since every wrong try counts towards the account's attempt limit.
+
+### Changed
+
+- **The location QR field only shows when it's needed.** Configure hides **Location permission QR URL** while the car reports location sharing as on. An S07 shares its position without any QR step. The repair raised while sharing is off now also says what to do when the head unit shows no QR code.
+- **The login form starts on Australia.** New logins pre-select Australia as the country. Logging in again with Reconfigure pre-selects the entry's own country. The server cluster still follows the country you pick.
+- **Tyre warnings wait 60 seconds before turning on.** The car runs a self-test when it wakes and can briefly raise warning flags. A per-wheel tyre warning (S05) now only turns on once the flag has stayed set for 60 seconds, and turns off as soon as it clears.
+- **The location hash is redacted** in logs and diagnostics, along with the coordinates.
+
+### Fixed
+
+- **S07 live values survive a new MQTT session.** The S07 sends a full snapshot every 30 seconds and small change-only updates in between. Each new 4-minute session replaced the stored live values with its first push, so values that push didn't carry (such as the odometer decimal or tyre pressures) could fall back to the older REST copy until the next full snapshot, and the MQTT data sensor briefly lost raw signals. Pushes now build on the previous ones.
+
 ## [0.4.7-beta6] - 2026-12-10
 
 One diagnostics addition, to find out whether the S07's live MQTT position can drive the location tracker between polls.

@@ -17,6 +17,7 @@ import math
 import ssl
 import struct
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -72,6 +73,9 @@ _S05_VEHICLE_ERROR_MESSAGES = {
 _MQTT_SERVICE_CODES = (None, "car_condition", "BDC_Service", "BMS_Service", "OBC_Service", "THU_Service")
 
 _REDACTED = "[redacted]"
+#: How many redacted API/MQTT exchanges the client keeps for Download
+#: diagnostics while API logging is on (oldest dropped first).
+API_CAPTURE_MAX = 300
 _MAX_LOG_STRING_LENGTH = 500
 _SAFE_LOG_HEADER_KEYS = ("selectcountry", "appversion", "language")
 _SENSITIVE_EXACT_KEYS = {
@@ -121,6 +125,7 @@ _SENSITIVE_EXACT_KEYS = {
     "altitude",
     "gps",
     "gpstime",
+    "hashcode",
     "heading",
     "lat",
     "latitude",
@@ -1457,6 +1462,10 @@ class DeepalClient:
         self.device_id = device_id
         self.enable_commands = enable_commands
         self.enable_api_logging = enable_api_logging
+        # Redacted copies of recent REST/MQTT exchanges, kept only while API
+        # logging is on, so a user can send one Download diagnostics file
+        # instead of digging through the Home Assistant log.
+        self.api_capture: deque[dict[str, Any]] = deque(maxlen=API_CAPTURE_MAX)
         self.rc_token = rc_token
         self.control_pin = control_pin
         self.cac_token = cac_token
@@ -1477,6 +1486,22 @@ class DeepalClient:
         # "RHD"/"LHD" from the vehicle list; set by the coordinator.
         self.drive_side: str | None = None
         self._private_key = self._load_private_key(private_key_pem) if private_key_pem else None
+
+    def _capture(self, event: str, *, signals: Any = None, **fields: Any) -> None:
+        """Keep a redacted record of one exchange while API logging is on.
+
+        ``fields`` go through the same redaction as the debug log; raw vehicle
+        ``signals`` use the exact-key rules so legitimate signal names survive.
+        """
+        if not getattr(self, "enable_api_logging", False):
+            return
+        if getattr(self, "api_capture", None) is None:
+            self.api_capture = deque(maxlen=API_CAPTURE_MAX)
+        record: dict[str, Any] = {"at": datetime.now(UTC).isoformat(timespec="milliseconds"), "event": event}
+        record.update(_redact_for_log(fields))
+        if signals is not None:
+            record["signals"] = _redact_signals(signals)
+        self.api_capture.append(record)
 
     @property
     def commands_available(self) -> bool:
@@ -1579,6 +1604,7 @@ class DeepalClient:
                 _safe_log_headers(headers),
                 _redact_for_log(request_payload),
             )
+            self._capture("rest_request", method=method, path=path, payload=request_payload)
         request_body = json.dumps(request_payload, separators=(",", ":"), ensure_ascii=False)
 
         # Retry only on transient, network-level failures (timeouts, connection
@@ -1611,6 +1637,7 @@ class DeepalClient:
                         time.monotonic() - started_at,
                         type(err).__name__,
                     )
+                    self._capture("rest_http_error", path=path, status=err.status)
                 raise _exception_for_http_error(err.status, getattr(err, "headers", None), path) from err
             except (ClientError, TimeoutError) as err:
                 last_transient_err = err
@@ -1622,6 +1649,7 @@ class DeepalClient:
                         time.monotonic() - started_at,
                         type(err).__name__,
                     )
+                    self._capture("rest_request_error", path=path, attempt=attempt + 1, error=type(err).__name__)
                 if attempt < attempts - 1:
                     _LOGGER.debug(
                         "Deepal: request to %s failed (attempt %d/%d): %s - retrying",
@@ -1645,6 +1673,13 @@ class DeepalClient:
                 status,
                 time.monotonic() - started_at,
                 _redact_for_log(body),
+            )
+            self._capture(
+                "rest_response",
+                path=path,
+                status=status,
+                elapsed_ms=round((time.monotonic() - started_at) * 1000),
+                body=body,
             )
 
         if not isinstance(body, dict):
@@ -2776,6 +2811,7 @@ class DeepalClient:
                         if not params:
                             secret_key = secret_key or self._mqtt_secret_from_payload(payload)
                             continue
+                        self._capture("mqtt_push", protocol="tlv", topic=_redact_topic(topic), signals=params)
                         accumulated.update(params)
                         overlay = _tlv_condition_overlay(accumulated, self.drive_side)
                         if overlay:
@@ -2800,6 +2836,7 @@ class DeepalClient:
                     params = self._mqtt_condition_params_from_payload(payload, secret_key)
                     if not params:
                         continue
+                    self._capture("mqtt_push", protocol="mqtt", topic=_redact_topic(topic), signals=params)
                     accumulated.update(params)
                     condition = _mqtt_condition_from_params(accumulated, self.drive_side)
                     if condition:

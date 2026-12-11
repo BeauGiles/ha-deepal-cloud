@@ -214,8 +214,11 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         status["last_push_at"] = datetime.now(UTC).isoformat()
         if self._live_session_is_tlv:
             # An S07 push is a partial overlay of verified fields: merge it
-            # into the REST condition rather than replacing it.
-            self._live_overlay = condition
+            # into the REST condition rather than replacing it. The car sends
+            # a full snapshot every 30 s and small change-only deltas in
+            # between (seen 2026-12-11), so accumulate pushes: a delta must not
+            # drop the fields or raw signals the previous snapshot set.
+            self._live_overlay = merge_condition(self._live_overlay or {}, condition)
             self._live_overlay_at_ms = int(time.time() * 1000)
             condition = self._apply_live_overlay(current.get("condition") or {})
         self.async_set_updated_data({**current, "condition": condition})
