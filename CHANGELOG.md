@@ -2,6 +2,12 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [Unreleased]
+
+### Changed
+
+- **Email password login is confirmed.** The experimental password login from beta9 worked on an Australian S07 account using an email address: Changan returned a normal session, and polling and live MQTT carried on as usual. Logging in with a mobile number and password is still untested.
+
 ## [0.4.7-beta9] - 2026-12-11
 
 ### Added
