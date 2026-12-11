@@ -68,6 +68,7 @@ See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and f
 
 ### Changed
 
+- **Cabin climate mode shows On while driving on the S07.** The poll that sets it is paused while the car sends live data, so it kept saying Off for the whole drive. It now reads On while the live fan level is above 0, and the poll decides again once the fan stops or the live data does.
 - **Remaining charge time reads 0 instead of unknown** when the car isn't charging. The car reports "no estimate" (8191) then; it's still unknown while charging until the car has an estimate.
 
 ## [0.4.7-beta15] - 2026-12-11

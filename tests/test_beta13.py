@@ -77,3 +77,34 @@ def test_raw_signal_sensors_record_history_only_while_debugging():
     assert sensor.DeepalSdaDataSensor._unrecorded_attributes == frozenset({MATCH_ALL})
     assert sensor.DeepalMqttDataSensorRecorded._unrecorded_attributes == frozenset()
     assert sensor.DeepalSdaDataSensorRecorded._unrecorded_attributes == frozenset()
+
+
+class TestLiveClimateOn:
+    REST_OFF = {"lastUpdatedAt": "9999999999999", "vehicleStatus": {"status": 2}, "hvac": {"acStatus": 0}}
+
+    def _coordinator(self, age_s, signals):
+        coordinator, _ = make_coordinator()
+        coordinator._live_overlay = _tlv_condition_overlay(signals)
+        coordinator._live_overlay_at_ms = int(time.time() * 1000) - age_s * 1000
+        return coordinator
+
+    def test_fan_running_shows_on_over_a_stale_off_poll(self):
+        merged = self._coordinator(30, END_OF_DRIVE)._merge_live_into_rest(self.REST_OFF)
+        assert merged["hvac"]["acStatus"] == 1
+
+    def test_fan_running_shows_on_when_the_push_is_newer(self):
+        rest = {**self.REST_OFF, "lastUpdatedAt": "1"}
+        merged = self._coordinator(0, END_OF_DRIVE)._merge_live_into_rest(rest)
+        assert merged["hvac"]["acStatus"] == 1
+
+    def test_fan_off_leaves_the_poll_alone(self):
+        rest = {**self.REST_OFF, "hvac": {"acStatus": 1}}
+        merged = self._coordinator(30, PARKED)._merge_live_into_rest(rest)
+        assert merged["hvac"]["acStatus"] == 1
+
+    def test_the_poll_decides_once_pushes_stop(self):
+        merged = self._coordinator(3600, END_OF_DRIVE)._merge_live_into_rest(self.REST_OFF)
+        assert merged["hvac"]["acStatus"] == 0
+
+    def test_live_air_status_is_not_used(self):
+        assert "acStatus" not in _tlv_condition_overlay({"airStatus": 1}).get("hvac", {})

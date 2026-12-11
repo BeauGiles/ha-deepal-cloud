@@ -41,7 +41,7 @@ Tested on an Australian S07 and a UK S07.
 | Charge Complete | Let a charge reach the charge limit while plugged in | Not yet seen at the limit with a plug in |
 | Seat and steering wheel heating (live) | Turn them on from Home Assistant with live MQTT on, then download diagnostics | Live seats read 6 and steering 1 in every download while the poll said off, so they look fixed; not used |
 | Vehicle status (live) | Turn on redacted API logging, drive, then check Vehicle status history | `carStatus` read 1 at the end of a drive and 2 just after power-on; may mean driving rather than car on |
-| Cabin fan level | Run the climate with the car parked, then drive with it off | `frontReqWindLevel` read 7 after power-on and 0 when off. `airConditioningHairRatings` reads 7 and then 0 within seconds in the same burst, so it isn't the fan speed |
+| Cabin fan level and climate mode (live) | Run the climate with the car parked, then drive with it off | `frontReqWindLevel` read 5 then 7 after power-on and 0 at power-off on a drive, and Cabin climate mode follows it while pushing. Not yet seen during remote climate or with the A/C off while driving. `airConditioningHairRatings` reads 7 and then 0 within seconds in the same burst, so it isn't the fan speed |
 | Tyre pressure warnings | Only if one happens | Never seen on; warnings wait 60 seconds before turning on |
 | Dashboard warning lights | Only if the car sends them | Not seen on an S07 yet |
 | Live MQTT token lifetime | Leave live MQTT on for several days | Recovers when the login expires; how long the token lasts is unknown |

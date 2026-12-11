@@ -257,7 +257,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._overlay_is_newer(condition):
             # A REST poll older than the last live push would otherwise roll
             # the pushed fields back until the next push.
-            return self._apply_live_overlay(condition)
+            return self._keep_live_climate_on(self._apply_live_overlay(condition))
         overlay = self._live_overlay
         if not overlay:
             return condition
@@ -269,7 +269,27 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         condition = merge_condition(overlay, condition)
         condition = self._keep_live_plug_state(condition, overlay, rest_charge)
         condition = self._keep_live_car_status(condition, overlay)
+        condition = self._keep_live_climate_on(condition)
         return _keep_precise_odometer(condition, overlay)
+
+    def _keep_live_climate_on(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Show the climate on while pushes are fresh and the live fan is running.
+
+        REST's acStatus only changes at a vehicle refresh, which is skipped
+        while pushes arrive, so on a drive it kept saying off. The S07's live
+        airStatus reads 1 even with the climate off, but frontReqWindLevel is
+        5 to 7 whenever the car is on and 0 when it's off. A live 0 doesn't
+        override REST, which may know about remote climate the fan level
+        doesn't show.
+        """
+        raw = (self._live_overlay or {}).get("rawMqtt")
+        fan = raw.get("frontReqWindLevel") if isinstance(raw, dict) else None
+        hvac = condition.get("hvac")
+        if not isinstance(fan, int | float) or fan <= 0 or not isinstance(hvac, dict):
+            return condition
+        if not self._live_pushes_are_fresh():
+            return condition
+        return {**condition, "hvac": {**hvac, "acStatus": 1}}
 
     def _keep_live_car_status(self, condition: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
         """Keep the live Vehicle status over a newer REST poll while pushes are fresh.
