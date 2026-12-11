@@ -19,6 +19,7 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 ## Backburner
 
 - [ ] Charge plan validity ([#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74)): the S07's charging plan always reads `isValid: 0`, and the Charging schedule switch never sends the signed `charge/validity` command. Check in the app whether turning the schedule on changes `isValid` before building anything.
+- [ ] OTA install appointment (`control/fota-plan`, [#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74)): it schedules a real firmware install. Leave it until the app actually offers scheduling an update.
 
 ## S05
 
