@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta13) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta14) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -52,11 +52,23 @@ Everything from the 0.4.7 betas (beta1 to beta13) since 0.4.6, in one place. The
 - **S07 live values no longer flip back** at each vehicle refresh or new MQTT session, and the odometer keeps its decimal.
 - **Live MQTT sessions no longer drop after about 90 seconds** (S05 too), APAC accounts use the Singapore CA gateway, and live MQTT recovers straight away when the login expires.
 - **"Too many attempts" at login is explained** instead of blaming the email address.
+- **Redacted API logging hides the car's ID** in MQTT topics, command IDs and the command serial too.
 - **Diagnostics probes no longer try three malformed car commands** (`fota_plan`, `charge_validity`, `departure_plans_validity`).
 
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta14] - 2026-12-11
+
+### Fixed
+
+- **Redacted API logging hid the car's ID everywhere.** Three things still showed it in the Home Assistant log and in Download diagnostics (`api_capture`) while **Enable redacted API logging** was on:
+  - The MQTT topics in the `getConnConf` response (`$vdp/<id>/...`). The `mqtt_topics` section of the file was already redacted; the raw response wasn't.
+  - The command ID returned for each remote command, which starts with the vehicle ID. The rest of the ID (time and sequence) is kept for debugging.
+  - The encrypted command serial that `serial-no/get` returns.
+
+  With logging off, nothing was affected. If you've shared a download or log taken with it on, the car's ID may be in it.
 
 ## [0.4.7-beta13] - 2026-12-11
 

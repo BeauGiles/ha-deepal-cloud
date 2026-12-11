@@ -199,18 +199,40 @@ def _redact_signals(value: Any) -> Any:
     return value
 
 
+def _redact_command_id(value: Any) -> Any:
+    """Hide the vehicle ID that starts a command ID ("<vehicle id>_<time>_<n>")."""
+    text = str(value)
+    head, sep, tail = text.partition("_")
+    return f"{_REDACTED}{sep}{tail}" if sep and head.isdigit() else _REDACTED
+
+
+def _without_serial(path: str, body: Any) -> Any:
+    """Hide the encrypted command serial that /serial-no/get returns."""
+    if path.endswith("/serial-no/get") and isinstance(body, dict) and "data" in body:
+        return {**body, "data": _REDACTED}
+    return body
+
+
 def _redact_for_log(value: Any) -> Any:
     """Return a redacted, log-safe copy of an API payload."""
     if isinstance(value, dict):
-        return {
-            key: _REDACTED if _is_sensitive_log_key(key) else _redact_for_log(item)
-            for key, item in value.items()
-        }
+        redacted: dict[Any, Any] = {}
+        for key, item in value.items():
+            if _is_sensitive_log_key(key):
+                redacted[key] = _REDACTED
+            elif str(key).lower() == "commandid":
+                redacted[key] = _redact_command_id(item)
+            else:
+                redacted[key] = _redact_for_log(item)
+        return redacted
     if isinstance(value, list):
         return [_redact_for_log(item) for item in value]
     if isinstance(value, tuple):
         return tuple(_redact_for_log(item) for item in value)
     if isinstance(value, str):
+        # MQTT topics carry the car's or device's ID: $vdp/<id>/...
+        if value.startswith("$vdp/"):
+            return _redact_topic(value)
         if len(value) > _MAX_LOG_STRING_LENGTH:
             return f"{value[:_MAX_LOG_STRING_LENGTH]}...[truncated {len(value) - _MAX_LOG_STRING_LENGTH} chars]"
         return value
@@ -1870,14 +1892,14 @@ class DeepalClient:
                 path,
                 status,
                 time.monotonic() - started_at,
-                _redact_for_log(body),
+                _redact_for_log(_without_serial(path, body)),
             )
             self._capture(
                 "rest_response",
                 path=path,
                 status=status,
                 elapsed_ms=round((time.monotonic() - started_at) * 1000),
-                body=body,
+                body=_without_serial(path, body),
             )
 
         if not isinstance(body, dict):

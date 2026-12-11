@@ -4,7 +4,7 @@ What has been checked on a real car, and what still needs checking. If you can c
 
 The automated tests (`pytest`) cover parsing, merging and every fix in the changelog, but they can only use values a real car has already sent. This page is about the real cars.
 
-Last updated for 0.4.7-beta13 (2026-12-11).
+Last updated for 0.4.7-beta14 (2026-12-11).
 
 ## Deepal S07 (`TLV`)
 
