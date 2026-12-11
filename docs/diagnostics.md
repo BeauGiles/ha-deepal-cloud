@@ -1,31 +1,49 @@
 # Diagnostics
 
-**Download diagnostics** on the device page gives one file with protocol detection, mapped and raw signals, which signals no entity reads yet and, with **Enable redacted API logging** on, the last 300 REST and MQTT exchanges (`api_capture`). VIN, plate, location and tokens are redacted, but check before sharing.
+**Download diagnostics** on the device page gives one file for a bug report. VIN, plate, tokens, PIN, keys and account IDs are redacted, and so are the position, altitude, heading, GPS time and location hash. Vehicle data such as doors and charge level is not, so check before sharing.
+
+## What's in the file
+
+| Section | What it shows |
+| --- | --- |
+| `integration_version`, `vehicle` | The version, and the car as the cloud lists it (model, protocol, drive side) |
+| `detection` | Which protocol the integration picked (`TLV` = S07, `MQTT` = S05, `SDA-MQTT` = E07), where the data comes from, and the cloud hosts for the account's region |
+| `config_entry_data`, `config_entry_options` | The login (tokens, keys and IDs redacted) and your Configure settings |
+| `refresh` | Whether the last poll worked, how many failed in a row, and the poll interval |
+| `live_mqtt` | With **Keep a live MQTT connection** on: sessions completed, pushes received, the last push and the last error. A car that's asleep shows no recent pushes and no error |
+| `mapped_telemetry` | The car's data as the entities read it, after the poll and live pushes are merged |
+| `raw_mqtt`, `raw_sda` | Every raw signal from the last MQTT push (S05, S07 with live MQTT) or SDA read (E07) |
+| `unmapped_signals` | Raw signals no entity reads yet |
+| `location_check` | S07 with live MQTT: how far the pushed position is from the polled one, in metres only (over 50 km shows as "over 50 km"), and the format of each |
+| `mqtt_topics` | The MQTT topics the account is given, with the car's ID redacted |
+| `ota`, `firmware_version` | S07: the OTA status and software version |
+| `endpoint_probes` | The read-only probes below |
+| `api_capture` | With **Enable redacted API logging** on: the last 300 REST and MQTT exchanges, redacted |
 
 ## Endpoint probes
 
-Beyond the regular telemetry sensors, every **Download diagnostics** click also tries a handful of read-only endpoints found in the official app (v1.12.0) that this integration doesn't otherwise use, under `endpoint_probes` in the file. They're reported for visibility only - nothing in the integration acts on the result, and none of them ever change what you see in Home Assistant. This is the only way anything here gets upgraded from "found in the app binary" to "confirmed real data" - if you're on an S05 or E07 and willing to share a download, it directly helps close these gaps.
+Every **Download diagnostics** click also tries some read-only endpoints found in the official app (v1.12.0) that the integration doesn't otherwise use, under `endpoint_probes`. Nothing acts on the results. They are here to find out which endpoints return useful data on each car.
 
-✅ confirmed to return data · ⚠️ confirmed to fail (reported why, harmless) · 🆕 untested, never tried against a real car
+✅ returns data · ⚠️ fails (harmless; the error is in the file) · 🆕 never tried on a real car
 
-**REST (S07) and MQTT (S05) - same set, called the same way:**
+**S07 (REST) and S05 (MQTT), called the same way.** The S07 column is from an Australian S07, the same in four downloads on 2026-12-11:
 
 | Probe | S07 | S05 |
 | --- | :---: | :---: |
-| `function-config` (v1) | ✅ | 🆕 |
-| `function-config` (v2) | ⚠️ 404 - doesn't exist | 🆕 |
-| `vehicle/condition` (v2) | ⚠️ generic server error | 🆕 |
-| `departure-plans/plan-list` | ✅ (empty on every car seen so far) | 🆕 |
-| `ota/check-latest-version` | ✅ | 🆕 |
-| `charge/plans` | 🆕 | 🆕 |
-| `car/detail` | 🆕 | 🆕 |
-| `car/get-vehicle-model` | 🆕 | 🆕 |
-| `car/setting` | 🆕 | 🆕 |
-| `shares/vehicle-permissions` | 🆕 | 🆕 |
+| `function-config` (v1) | ✅ the app's feature list for the car | 🆕 |
+| `function-config` (v2) | ⚠️ 404, doesn't exist | 🆕 |
+| `vehicle/condition` (v2) | ⚠️ `COMMON_1_1_01_005` | 🆕 |
+| `departure-plans/plan-list` | ✅ empty (no departure plan set) | 🆕 |
+| `ota/check-latest-version` | ✅ installed version | 🆕 |
+| `charge/plans` | ⚠️ `COMMON_1_1_01_001` | 🆕 |
+| `car/detail` | ⚠️ `COMMON_1_1_01_005` | 🆕 |
+| `car/get-vehicle-model` | ⚠️ `COMMON_1_1_01_005` | 🆕 |
+| `car/setting` | ⚠️ `COMMON_1_1_01_005` | 🆕 |
+| `shares/vehicle-permissions` | ✅ empty (car not shared) | 🆕 |
 
-S05 probing is itself new - previously skipped entirely, since nobody had ever confirmed this fork works on a real S05 at all.
+`vehicle/condition` v2 may be the MQTT side of the condition fetch, so only an S05 download can tell. `car/setting` probably needs a car-sharing ID. See [issue #74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74) for these and the write commands that used to be probed by mistake.
 
-**SDA (E07) - a separate set, over the SDA gateway instead:**
+**E07 (SDA), a separate set over the SDA gateway:**
 
 | Probe | E07 |
 | --- | :---: |
@@ -39,9 +57,11 @@ S05 probing is itself new - previously skipped entirely, since nobody had ever c
 | `car-auth/get-car-auth-list` | 🆕 |
 | `pin/get-pin-status` | 🆕 |
 
-Every single E07 probe is untested - no diagnostics download with any of them has ever been shared (see [issue #5](https://github.com/BeauGiles/ha-deepal-cloud/issues/5)). The `ota/*` ones on both sides are of particular interest: the device's Firmware/software version only works on REST (S07) today (see [Entities and services](entities.md)), because that's the only vehicle type where an OTA version string has actually been confirmed. If `ota/check-latest-version` (S05) or any of the E07 OTA probes turn out to return a usable version too, that's the path to adding it there as well.
+Every E07 probe is untested: no diagnostics download with them has been shared yet (see [issue #5](https://github.com/BeauGiles/ha-deepal-cloud/issues/5)). The `ota/*` ones matter most: the software version only shows on the S07 today, and an OTA probe that returns a version on the S05 or E07 would let it show there too.
 
-**Live, not just in a download:** the "SDA data" and "MQTT data" diagnostic sensors list every raw signal the car reports that no entity reads yet, live and continuously - not just once per diagnostics download. They're enabled by default while support for these cars is this early-stage. Their attributes are normally kept out of history, since they change with every report. While **Enable redacted API logging** is on, they are recorded too, so you can look back over the last days (as long as Home Assistant keeps history, 10 days by default) to see how a signal changed on a drive or a charge.
+## Raw-signal sensors
+
+The "SDA data" and "MQTT data" diagnostic sensors list every raw signal the car reports that no entity reads yet, live rather than once per download. They're enabled by default. Their attributes are normally kept out of history, since they change with every report. While **Enable redacted API logging** is on, they are recorded too, so you can look back over the last days (as long as Home Assistant keeps history, 10 days by default) to see how a signal changed on a drive or a charge.
 
 | Car | Protocol | Raw-signal sensor | When it's created |
 |---|---|---|---|
