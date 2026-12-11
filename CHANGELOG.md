@@ -15,6 +15,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Added
 
+- **README: a separate account for Home Assistant.** How to share the car to a second account so the phone app and Home Assistant stop logging each other out, as recommended by Sunek0/ha-deepal-alternative (not yet tried here). The feature table now lists the newer sensors (speed, charging power, bonnet, front boot, fog lamps, warning lights, location, live updates), and the vehicle table has a row for untested models.
 - **Polling documentation.** A new **Polling and intervals** section in the README, and [Polling, calls and data sources](docs/polling-and-data-sources.md): every call per model, what each costs, and which S07 values come from the poll or from live MQTT.
 
 ## [0.4.7-beta10] - 2026-12-11

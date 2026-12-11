@@ -49,8 +49,9 @@ See the full [Disclaimer](#disclaimer) at the bottom of this page.
 | **Deepal S07** | REST cloud API, plus opt-in live MQTT updates | Lock, windows, boot, climate, charging, lights, horn, seat and steering-wheel heating | UK and AU S07 |
 | **Deepal S05** | MQTT | Lock, windows and boot only; off until you enable commands with the control PIN | Telemetry by upstream authors (Portugal, Israel). The MQTT commands, wake and changes in this fork have **not** been tested on an S05 |
 | **Deepal E07** | SDA REST endpoint (`protocolType: SDA-MQTT`) | **None** | Telemetry confirmed on an AU E07 |
+| **Other models** (SL03, L07 and others) | Depends on the `protocolType` the car reports | Depends on the `protocolType` | **Untested.** Reports welcome |
 
-The integration chooses its behaviour from the `protocolType` the cloud reports for your car, not from its model name, so other models may work if they report one of these types. They are untested.
+The integration chooses its behaviour from the `protocolType` the cloud reports for your car, not from its model name. A model that reports `TLV` should behave like the S07, `MQTT` like the S05 and `SDA-MQTT` like the E07, but none has been tried. If you have one, a **Download diagnostics** file (with **Enable redacted API logging** on) shows what it reports.
 
 ## Supported Regions
 
@@ -101,10 +102,18 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Cabin climate status | ✅ | ✅ | ✅ |
 | Inside temperature, cabin humidity | ✅ | ◐ | ◐ |
 | Cabin air quality / PM2.5 | ◐ | ◐ | ➖ |
-| Outside temperature | ➖ | ✅ | ➖ |
+| Outside temperature | 🧪³ ⁴ | ◐ | ➖ |
 | Tyre pressure | ✅ | ✅ | ➖ |
-| Tyre pressure warning flag | ➖ | ✅ | ➖ |
+| Tyre pressure warning flag | 🧪³ | ✅ | ➖ |
 | Lights (beams, position, turn signals) | ✅ | ✅ | ✅ |
+| Fog lamps | 🧪³ | ◐ | ➖ |
+| Bonnet | 🧪³ | ◐ | ◐ |
+| Front boot | 🧪³ | ➖ | ➖ |
+| Speed | 🧪³ | ➖ | ◐ |
+| Charging power (kW) | ✅³ | ➖ | ➖ |
+| Dashboard warning lights | 🧪³ ⁵ | 🧪 | ➖ |
+| Location (device tracker) | ✅⁶ | 🧪⁶ | ➖ |
+| Live updates between polls | ✅³ | 🧪³ | ➖ |
 | Seat heating / ventilation status | ✅ | ✅ | ◐ |
 | Steering wheel heater status | ✅ | ➖ | ➖ |
 | Odometer | ✅ | ✅ | ✅ |
@@ -112,6 +121,10 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 
 ¹ Opt-in, and untested on a real S05.
 ² BEV only; not implemented for the S05 PHEV, whose charging-schedule plan behaves differently.
+³ With **Keep a live MQTT connection** on. On the S07 these come from the live pushes; REST doesn't have them.
+⁴ The scale is a best guess from one reading; see the changelog.
+⁵ Only if the car sends the same signals as the S05. Not seen on an S07 yet.
+⁶ With **Vehicle location** on in **Configure** (off for new setups). See [Location](#location).
 
 ### Control
 
@@ -225,6 +238,18 @@ On an S07, changing the option reloads the integration, so the sensor appears or
 
 - **Home Assistant 2026.3.0 or newer.** That is the first version that reads the integration's own brand icons, and the newest releases are what this integration is developed against; older versions are not tested.
 - The setup, options and repair screens are available in English, Spanish, Portuguese, Italian and Dutch (first drafts, not reviewed by native speakers; corrections welcome). Entity names stay in English so entity IDs and the dashboard examples are the same for everyone.
+
+## Recommended: a separate account for Home Assistant
+
+Changan allows one session per account. When the same account logs in somewhere else, such as the Deepal app on your phone, Home Assistant is logged out ("logged in on another device") and needs a new login. The same happens the other way round.
+
+[Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) recommends giving Home Assistant its own account, with the car shared to it. We haven't tried this ourselves yet.
+
+1. In the Deepal app, create a second account with a different email address.
+2. Signed in with your **main** account, open the car, tap **Share** and invite the new account.
+3. Sign in to the app with the **new** account and accept the shared car.
+4. For lock, window and boot commands, create the control PIN with the new account: try one of those commands in the app and it asks you to create a PIN. Climate, lights and horn don't need it.
+5. Sign out of the app, then add the integration in Home Assistant with the **new** account. Your phone can stay signed in with the main account.
 
 ## Installation
 
