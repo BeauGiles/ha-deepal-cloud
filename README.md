@@ -261,6 +261,7 @@ Entities by platform, and the two services, are listed in [Entities and services
 - [Example automations](docs/example-automations.md): alerts for low tyre pressure, a door left open, lights left on, a lost cloud connection and more.
 - [Charging on your Lock Screen](docs/live-activities.md): iOS Live Activities or Android Live Updates with just the Home Assistant Companion app.
 - [Migrating from danperks/ha-deepal](docs/migrating-from-danperks.md): every renamed entity.
+- [Testing](TESTING.md): what has been checked on a real car, and what still needs checking. Open work is in [TODO.md](TODO.md).
 - Developer notes: [MQTT on every car](docs/mqtt-app-findings.md) and [the E07 (SDA) interface](docs/sda-app-findings.md).
 
 ## Credits
