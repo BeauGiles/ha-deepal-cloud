@@ -179,7 +179,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Cabin climate status | ✅ | ✅ | ✅ |
 | Inside temperature, cabin humidity | ✅ | ◐ | ◐ |
 | Cabin air quality / PM2.5 | ◐ | ◐ | ➖ |
-| Outside temperature | 🧪³ ⁴ | ◐ | ➖ |
+| Outside temperature | ➖ | ◐ | ➖ |
 | Tyre pressure | ✅ | ✅ | ➖ |
 | Tyre pressure warning flag | 🧪³ | ✅ | ➖ |
 | Lights (beams, position, turn signals) | ✅ | ✅ | ✅ |
@@ -199,7 +199,6 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 ¹ Opt-in, and untested on a real S05.
 ² BEV only; not implemented for the S05 PHEV, whose charging-schedule plan behaves differently.
 ³ With **Keep a live MQTT connection** on. On the S07 these come from the live pushes; REST doesn't have them.
-⁴ The scale is a best guess from one reading; see the changelog.
 ⁵ Only if the car sends the same signals as the S05. Not seen on an S07 yet.
 ⁶ With **Vehicle location** on in **Configure** (off for new setups). See [Location](#location).
 

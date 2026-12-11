@@ -367,8 +367,9 @@ class TestS07LiveMappings:
         assert overlay["door"]["hood"] == 0 and overlay["door"]["frontTrunk"] == 3
         assert overlay["lamp"]["frontFoglamp"] == 3 and overlay["lamp"]["rearFoglamp"] == 0
 
-    def test_outside_temperature_is_value_over_five_in_tenths(self):
-        assert self._overlay()["hvac"]["outsideTemp"] == 310
+    def test_environmental_temp_is_not_the_outside_temperature(self):
+        # A fixed 155 while the real temperature went from 16 to 35 C.
+        assert "outsideTemp" not in self._overlay().get("hvac", {})
 
     def test_position_is_used_as_is(self):
         geo = self._overlay()["locationGeo"]

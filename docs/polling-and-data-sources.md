@@ -80,7 +80,7 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Climate on/off, defrost | Yes | No | Live `airStatus` and `frontDefrostStatus` read 1 in every report, so they aren't used |
 | Seat heating and ventilation | Yes | No | Live sends 6 while REST says off |
 | Steering wheel heating | Yes | No | Live sends 1 while REST says off |
-| Outside temperature | No | Yes (beta) | Scale not confirmed |
+| Outside temperature | No | No | Live `environmentalTemp` reads 155 whatever the weather, so it isn't used |
 | Speed | No | Yes (beta) | Unknown 5 minutes after pushes stop |
 | Position (tracker) | Yes | Yes | Needs Vehicle location on |
 | Location sharing on/off | Yes | No | |
