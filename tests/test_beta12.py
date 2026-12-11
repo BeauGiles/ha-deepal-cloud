@@ -4,7 +4,7 @@ import time
 import types
 
 from custom_components.deepal.api import _tlv_condition_overlay
-from custom_components.deepal.sensor import DeepalChargingPowerSensor
+from custom_components.deepal.sensor import DeepalChargingPowerSensor, _charge_status_state
 from tests.test_s07_live_mqtt import make_coordinator
 
 # Live signals from an AU S07 a few minutes after unplugging (2026-12-11).
@@ -162,3 +162,34 @@ class TestLocationJumpFilter:
         jumps = self._filter()
         jumps.update(self.HOME, 1796960000000)
         assert jumps.update(self.GLITCH, 1796960005000) == self.HOME
+
+
+class TestChargeCompleteNeedsPlug:
+    """REST chargeStatus 0 with no plug in is Not Charging, not Charge Complete."""
+
+    def test_unplugged_after_drive(self):
+        condition = {"charge": {"chargeStatus": 0, "chargeConStatus": 0, "dcChargeGunConnectStatus": 0}}
+        assert _charge_status_state(condition) == "Not Charging"
+
+    def test_plugged_in_stays_complete(self):
+        condition = {"charge": {"chargeStatus": 0, "chargeConStatus": 3, "dcChargeGunConnectStatus": 1}}
+        assert _charge_status_state(condition) == "Charge Complete"
+
+    def test_plug_unknown_keeps_complete(self):
+        assert _charge_status_state({"charge": {"chargeStatus": 0}}) == "Charge Complete"
+
+    def test_other_values(self):
+        assert _charge_status_state({"charge": {"chargeStatus": 6, "chargeConStatus": 3}}) == "Charging"
+        assert _charge_status_state({"charge": {"chargeStatus": 1}}) == "Not Charging"
+        assert _charge_status_state({"charge": {"chargeStatus": 9}}) == "Unknown (9)"
+        assert _charge_status_state({"charge": {}}) is None
+
+
+def test_cabin_climate_mode_shows_on_and_off():
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).parent.parent / "custom_components" / "deepal"
+    for path in (root / "strings.json", root / "translations" / "en.json"):
+        states = json.loads(path.read_text())["entity"]["sensor"]["ac_status"]["state"]
+        assert states == {"off": "Off", "heat_cool": "On"}
