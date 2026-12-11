@@ -185,6 +185,28 @@ class TestReadConditionStream:
         assert pushed[1]["vehicleStatus"]["soc"] == 77
         assert pushed[1]["vehicleStatus"]["totalMileage"] == 1234
 
+    def test_keepalives_do_not_replace_the_condition(self, monkeypatch):
+        """Only seen from an S07 so far; an S05 push replaces the whole condition."""
+        keepalive = {"latestDate": "2026-12-11T06:11:57Z", "connectStatus": 1}
+        client = make_client()
+        topic = "$vdp/device-did/properties/get/res"
+        reader = FakeReader(
+            [
+                CONNACK_OK,
+                SUBACK,
+                _publish(topic, secret_payload()),
+                _publish(topic, condition_payload("k1", keepalive)),
+                _publish(topic, condition_payload("r2", {"soc": 77})),
+                _publish(topic, condition_payload("k2", keepalive)),
+            ]
+        )
+        patch_connection(monkeypatch, reader, FakeWriter())
+
+        pushed = []
+        asyncio.run(client._mqtt_read_condition_stream(MQTT_CONFIG, "token", pushed.append, 0.05))
+
+        assert [condition["vehicleStatus"]["soc"] for condition in pushed] == [77]
+
     def test_rejects_missing_topics(self, monkeypatch):
         client = make_client()
         patch_connection(monkeypatch, FakeReader([]), FakeWriter())

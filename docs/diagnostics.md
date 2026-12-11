@@ -10,7 +10,7 @@
 | `detection` | Which protocol the integration picked (`TLV` = S07, `MQTT` = S05, `SDA-MQTT` = E07), where the data comes from, and the cloud hosts for the account's region |
 | `config_entry_data`, `config_entry_options` | The login (tokens, keys and IDs redacted) and your Configure settings |
 | `refresh` | Whether the last poll worked, how many failed in a row, and the poll interval |
-| `live_mqtt` | With **Keep a live MQTT connection** on: sessions completed, pushes received, the last push and the last error. A car that's asleep shows no recent pushes and no error |
+| `live_mqtt` | With **Keep a live MQTT connection** on: sessions completed, pushes received, the last push and the last error. A car that's asleep shows no recent pushes and no error (S07 keep-alives aren't counted) |
 | `mapped_telemetry` | The car's data as the entities read it, after the poll and live pushes are merged |
 | `raw_mqtt`, `raw_sda` | Every raw signal from the last MQTT push (S05, S07 with live MQTT) or SDA read (E07) |
 | `unmapped_signals` | Raw signals no entity reads yet |
