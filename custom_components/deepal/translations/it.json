@@ -80,7 +80,7 @@
       "login_failed": "Accesso non riuscito. Controlla il codice di verifica e i dati dell'account.",
       "bad_sms_code": "Il codice SMS è stato rifiutato o è scaduto. Richiedi un nuovo codice e riprova.",
       "bad_email_code": "Il codice email è stato rifiutato o è scaduto. Richiedi un nuovo codice e riprova.",
-      "too_many_codes": "Troppi tentativi di verifica. Attendi un po' prima di richiedere un altro codice.",
+      "too_many_codes": "Changan sta bloccando nuovi codici per questo account per ora: troppi tentativi. Non è un problema dell'email o del numero. Attendi un po' e riprova.",
       "no_vehicles": "Accesso riuscito, ma non è stato restituito alcun veicolo.",
       "wrong_account": "Accesso riuscito, ma questo account non ha restituito il veicolo già configurato in Home Assistant.",
       "pin_required": "Inserisci il tuo PIN di controllo oppure lascia disattivati i comandi remoti.",

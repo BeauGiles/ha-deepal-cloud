@@ -80,7 +80,7 @@
       "login_failed": "Error al iniciar sesión. Comprueba el código de verificación y los datos de la cuenta.",
       "bad_sms_code": "El código SMS fue rechazado o ha caducado. Solicita un código nuevo e inténtalo de nuevo.",
       "bad_email_code": "El código del correo fue rechazado o ha caducado. Solicita un código nuevo e inténtalo de nuevo.",
-      "too_many_codes": "Demasiados intentos de verificación. Espera un rato antes de solicitar otro código.",
+      "too_many_codes": "Changan está bloqueando nuevos códigos para esta cuenta por ahora: demasiados intentos. No es un problema de tu correo o número. Espera un rato y vuelve a intentarlo.",
       "no_vehicles": "Inicio de sesión correcto, pero no se devolvió ningún vehículo.",
       "wrong_account": "Inicio de sesión correcto, pero esta cuenta no devolvió el vehículo ya configurado en Home Assistant.",
       "pin_required": "Introduce tu PIN de control o deja desactivados los comandos remotos.",

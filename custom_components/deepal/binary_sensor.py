@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .api import POWER_READY
 from .const import CONF_LOW_TYRE_PRESSURE_KPA, DEFAULT_LOW_TYRE_PRESSURE_KPA
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
@@ -33,8 +34,60 @@ _SETTLED_WARNING_KEYS = frozenset(
         "tire_front_right_warning",
         "tire_rear_left_warning",
         "tire_rear_right_warning",
+        "warning_12v_battery",
+        "warning_tpms",
+        "warning_brake_fluid",
+        "warning_brake",
+        "warning_power_limit",
+        "warning_power_system",
+        "warning_traction_battery_low",
+        "warning_coolant_temperature",
+        "warning_airbag",
+        "warning_abs",
+        "warning_eps",
     }
 )
+
+
+#: S05 dashboard warning lights: sensor key -> where the light is read.
+#: Most come from the MQTT bits; airbag, ABS and power steering come from the
+#: REST registers (0 healthy), since their MQTT bits glitch on a healthy car.
+_WARNING_LIGHTS: dict[str, tuple[str, ...]] = {
+    "warning_12v_battery": ("warningLights", "battery12v"),
+    "warning_tpms": ("warningLights", "tpms"),
+    "warning_brake_fluid": ("warningLights", "brakeFluid"),
+    "warning_brake": ("warningLights", "brake"),
+    "warning_power_limit": ("warningLights", "powerLimit"),
+    "warning_power_system": ("warningLights", "powerSystem"),
+    "warning_traction_battery_low": ("warningLights", "tractionBatteryLow"),
+    "warning_coolant_temperature": ("warningLights", "coolantTemperature"),
+    "warning_airbag": ("vehicleStatus", "airBagSysStatus"),
+    "warning_abs": ("vehicleStatus", "absAntiLockBrakingSysStatus"),
+    "warning_eps": ("vehicleStatus", "powerSteeringSysStatus"),
+}
+
+
+def _warning_light(data: dict[str, Any], key: str) -> bool | None:
+    """Return a warning light as reported, or None where it can't be trusted.
+
+    A lit light is unknown unless the car is ready (power state 2): a sleeping
+    or waking car reports lights on a healthy vehicle. The S05 PHEV reports the
+    coolant light lit all the time, so it is unknown on a car with a fuel tank.
+    """
+    value = _path_value(data, _WARNING_LIGHTS[key])
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    if key == "warning_coolant_temperature" and _is_phev(data):
+        return None
+    if value == 0:
+        return False
+    power = _path_value(data, ("vehicleStatus", "powerStatus"))
+    return True if power == POWER_READY else None
+
+
+def _is_phev(data: dict[str, Any]) -> bool:
+    fuel = data.get("fuel")
+    return isinstance(fuel, dict) and any(fuel.get(k) is not None for k in ("levelPercent", "volumeL"))
 
 
 def _path_value(data: dict[str, Any], path: tuple[str | int, ...]) -> Any:
@@ -136,6 +189,17 @@ BINARY_SENSOR_NAMES = {
     "tire_rear_left_warning": "Rear left tyre pressure warning",
     "tire_rear_right_warning": "Rear right tyre pressure warning",
     "tire_low_pressure": "Low tyre pressure",
+    "warning_12v_battery": "12 V battery warning light",
+    "warning_tpms": "Tyre pressure warning light",
+    "warning_brake_fluid": "Brake fluid warning light",
+    "warning_brake": "Brake warning light",
+    "warning_power_limit": "Power limit warning light",
+    "warning_power_system": "Power system warning light",
+    "warning_traction_battery_low": "Low traction battery warning light",
+    "warning_coolant_temperature": "Coolant temperature warning light",
+    "warning_airbag": "Airbag warning light",
+    "warning_abs": "ABS warning light",
+    "warning_eps": "Power steering warning light",
 }
 
 
@@ -422,11 +486,89 @@ BINARY_SENSORS: tuple[DeepalBinarySensorDescription, ...] = (
             min(_tire_pressures(data)) < DEFAULT_LOW_TYRE_PRESSURE_KPA if _tire_pressures(data) else None
         ),
     ),
+    # S05 dashboard warning lights (beta). Hidden on cars that don't report them.
+    DeepalBinarySensorDescription(
+        key="warning_12v_battery",
+        translation_key="warning_12v_battery",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_12v_battery": _warning_light(data, key),
+    ),
+    DeepalBinarySensorDescription(
+        key="warning_tpms",
+        translation_key="warning_tpms",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_tpms": _warning_light(data, key),
+    ),
+    DeepalBinarySensorDescription(
+        key="warning_brake_fluid",
+        translation_key="warning_brake_fluid",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_brake_fluid": _warning_light(data, key),
+    ),
+    DeepalBinarySensorDescription(
+        key="warning_brake",
+        translation_key="warning_brake",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_brake": _warning_light(data, key),
+    ),
+    DeepalBinarySensorDescription(
+        key="warning_power_limit",
+        translation_key="warning_power_limit",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_power_limit": _warning_light(data, key),
+    ),
+    DeepalBinarySensorDescription(
+        key="warning_power_system",
+        translation_key="warning_power_system",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_power_system": _warning_light(data, key),
+    ),
+    DeepalBinarySensorDescription(
+        key="warning_traction_battery_low",
+        translation_key="warning_traction_battery_low",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_traction_battery_low": _warning_light(data, key),
+    ),
+    DeepalBinarySensorDescription(
+        key="warning_coolant_temperature",
+        translation_key="warning_coolant_temperature",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_coolant_temperature": _warning_light(data, key),
+    ),
+    DeepalBinarySensorDescription(
+        key="warning_airbag",
+        translation_key="warning_airbag",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_airbag": _warning_light(data, key),
+    ),
+    DeepalBinarySensorDescription(
+        key="warning_abs",
+        translation_key="warning_abs",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_abs": _warning_light(data, key),
+    ),
+    DeepalBinarySensorDescription(
+        key="warning_eps",
+        translation_key="warning_eps",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=lambda data, key="warning_eps": _warning_light(data, key),
+    ),
 )
 
 
 def _binary_supported(description: DeepalBinarySensorDescription):
     """Return a predicate telling whether the vehicle reports this sensor's data."""
+    light_path = _WARNING_LIGHTS.get(description.key)
+    if light_path is not None:
+        # Created whenever the car reports the light, even while it is unknown;
+        # never for the PHEV's always-lit coolant light.
+        def _light_supported(data: dict[str, Any]) -> bool:
+            condition = data.get("condition") or {}
+            if description.key == "warning_coolant_temperature" and _is_phev(condition):
+                return False
+            return _path_value(condition, light_path) is not None
+
+        return _light_supported
     lamp_key = _LAMP_KEYS.get(description.key)
     if lamp_key is not None:
         # A lamp reporting 3 ("no reading") is still a lamp this car has.

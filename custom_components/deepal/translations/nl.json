@@ -80,7 +80,7 @@
       "login_failed": "Inloggen mislukt. Controleer de verificatiecode en de accountgegevens.",
       "bad_sms_code": "De sms-code is geweigerd of verlopen. Vraag een nieuwe code aan en probeer het opnieuw.",
       "bad_email_code": "De e-mailcode is geweigerd of verlopen. Vraag een nieuwe code aan en probeer het opnieuw.",
-      "too_many_codes": "Te veel verificatiepogingen. Wacht even voordat je een nieuwe code aanvraagt.",
+      "too_many_codes": "Changan blokkeert voorlopig nieuwe codes voor dit account: te veel pogingen. Er is niets mis met je e-mailadres of nummer. Wacht even en probeer het dan opnieuw.",
       "no_vehicles": "Inloggen is gelukt, maar er zijn geen voertuigen teruggegeven.",
       "wrong_account": "Inloggen is gelukt, maar dit account heeft het voertuig dat al in Home Assistant is geconfigureerd niet teruggegeven.",
       "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld.",

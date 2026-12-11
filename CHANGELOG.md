@@ -2,6 +2,23 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.4.7-beta8] - 2026-12-11
+
+### Added
+
+- **S05 dashboard warning lights (beta).** Eleven new problem sensors, one per light the S05 reports: 12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS and power steering. Names and behaviour come from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative), which found that the car lights them up for a few seconds while it wakes. To keep that from firing automations:
+  - A lit light only counts while the car is ready (power state 2). Otherwise it shows as unknown.
+  - It must stay lit for 60 seconds before the sensor turns on, like the tyre warnings. It turns off at once.
+  - Light bits left over from before the car became ready are dropped.
+  - Airbag, ABS and power steering read the REST status registers, since their live bits glitch on a healthy car. They only appear if your car's REST data has those registers.
+  - The S05 PHEV reports the coolant light as always on, so that sensor isn't created on a PHEV.
+
+  The S07 and E07 report none of these, so the sensors don't appear there.
+
+### Fixed
+
+- **"Too many attempts" at login is explained.** When Changan blocks new verification codes for a while (`CAC_1_1_01_051`, after several code requests in a row), the login now says so, instead of "Could not request an email code. Check the email address". The account and address are fine; wait a while before trying again.
+
 ## [0.4.7-beta7] - 2026-12-11
 
 Ideas taken from testing [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) side by side on the same S07, plus a simpler location setup.

@@ -23,6 +23,18 @@ S07_NEVER_REPORTED = {
     ("binary", "rear_fog_lamp"),
     ("binary", "hood"),
     ("binary", "front_trunk"),
+    # S05 dashboard warning lights (beta8); the S07 sends none.
+    ("binary", "warning_12v_battery"),
+    ("binary", "warning_tpms"),
+    ("binary", "warning_brake_fluid"),
+    ("binary", "warning_brake"),
+    ("binary", "warning_power_limit"),
+    ("binary", "warning_power_system"),
+    ("binary", "warning_traction_battery_low"),
+    ("binary", "warning_coolant_temperature"),
+    ("binary", "warning_airbag"),
+    ("binary", "warning_abs"),
+    ("binary", "warning_eps"),
     ("sensor", "inside_pm25"),
     ("sensor", "inside_air_quality_level"),
     # charge_current is NOT here: this S07 never sends a plain chargeCurrent

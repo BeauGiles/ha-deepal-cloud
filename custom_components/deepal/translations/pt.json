@@ -80,7 +80,7 @@
       "login_failed": "Falha no início de sessão. Verifique o código de verificação e os dados da conta.",
       "bad_sms_code": "O código SMS foi rejeitado ou expirou. Peça um novo código e tente novamente.",
       "bad_email_code": "O código do email foi rejeitado ou expirou. Peça um novo código e tente novamente.",
-      "too_many_codes": "Demasiadas tentativas de verificação. Aguarde um pouco antes de pedir outro código.",
+      "too_many_codes": "A Changan está a bloquear novos códigos para esta conta por agora: demasiadas tentativas. Não é um problema do email ou número. Aguarde um pouco e tente novamente.",
       "no_vehicles": "O início de sessão foi bem-sucedido, mas não foi devolvido nenhum veículo.",
       "wrong_account": "O início de sessão foi bem-sucedido, mas esta conta não devolveu o veículo já configurado no Home Assistant.",
       "pin_required": "Introduza o seu PIN de controlo ou deixe os comandos remotos desativados.",
