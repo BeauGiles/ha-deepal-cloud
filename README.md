@@ -112,7 +112,7 @@ After a code is sent you can enter it, resend it, or change the email address or
 
 Changan allows one session per account. When the same account logs in somewhere else, such as the Deepal app on your phone, Home Assistant is logged out ("logged in on another device") and needs a new login. The same happens the other way round.
 
-[Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) recommends giving Home Assistant its own account, with the car shared to it. We haven't tried this ourselves yet.
+The fix is to give Home Assistant its own account, with the car shared to it from your main account:
 
 1. In the Deepal app, create a second account with a different email address.
 2. Signed in with your **main** account, open the car, tap **Share** and invite the new account.
