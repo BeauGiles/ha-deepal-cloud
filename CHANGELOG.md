@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta16) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta17) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -60,6 +60,13 @@ Everything from the 0.4.7 betas (beta1 to beta16) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta17] - 2026-12-11
+
+### Fixed
+
+- **S07 keep-alives no longer count as live data.** A parked car sends a report with only a date and a connection flag about every 4 minutes. Each one made the last readings look current again, so **Vehicle data timestamp** kept moving while the car slept, Speed and the live pack voltage and current never expired, and old live values could briefly override the poll. They're now ignored, and no longer counted in the diagnostics' `live_mqtt` pushes.
+- **S05 live connection ignores them too (untested on a real S05).** Keep-alives have only been seen from an S07. If an S05 sends one, it would have replaced the whole condition and left most values unknown.
 
 ## [0.4.7-beta16] - 2026-12-11
 

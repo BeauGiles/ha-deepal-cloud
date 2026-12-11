@@ -10,7 +10,7 @@ All three are under **Settings → Devices & services → Changan Deepal Cloud �
 | --- | --- | --- | --- |
 | **Status poll interval** | 60 s | How often Home Assistant reads the car's status from the cloud. This reads what the cloud already has; it doesn't wake the car. | Every model |
 | **Vehicle refresh interval** | 300 s | How often Home Assistant sends a signed "send me fresh data" request to the car (`condition-inquiry`), so the cloud copy doesn't go stale while the car is awake. Only runs with **Enable remote commands** on, and is skipped while live pushes are arriving. | S07 with remote commands. The S05 gets fresh data over MQTT, so it doesn't have this setting. |
-| **Keep a live MQTT connection** | Off | Keeps a connection open so the car pushes changes between polls. Not an interval: the car decides when to push (about every 30 s while awake, nothing while asleep). | S05 and S07 |
+| **Keep a live MQTT connection** | Off | Keeps a connection open so the car pushes changes between polls. Not an interval: the car decides when to push (about every 30 s while awake; asleep, an S07 only sends a keep-alive about every 4 minutes, which is ignored). | S05 and S07 |
 
 **Reconfigure**, in the integration's three-dot menu, is only for logging in again. The intervals stay under **Configure**.
 

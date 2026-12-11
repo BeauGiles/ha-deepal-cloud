@@ -1309,6 +1309,12 @@ def _drop_none(value: Any) -> Any:
     return out
 
 
+#: A live report holding nothing but these is a keep-alive: a parked AU S07 sent
+#: one about every 4 minutes (2026-12-11). Not seen from an S05, but skipped
+#: there too, where a push replaces the whole condition.
+_KEEPALIVE_KEYS = frozenset({"latestDate", "connectStatus"})
+
+
 #: Raw S07 (TLV) signals _tlv_condition_overlay maps. Listed explicitly: the
 #: AST scan used for the other mappers misses keys looked up in loops.
 _TLV_MAPPED_KEYS = frozenset(
@@ -3062,6 +3068,10 @@ class DeepalClient:
                             secret_key = secret_key or self._mqtt_secret_from_payload(payload)
                             continue
                         self._capture("mqtt_push", protocol="tlv", topic=_redact_topic(topic), signals=params)
+                        if params.keys() <= _KEEPALIVE_KEYS:
+                            # No telemetry: passing it on would restamp the
+                            # last values as live, so they'd never expire.
+                            continue
                         drop_stale_warning_lights(accumulated, params)
                         accumulated.update(params)
                         overlay = _tlv_condition_overlay(accumulated, self.drive_side)
@@ -3088,6 +3098,8 @@ class DeepalClient:
                     if not params:
                         continue
                     self._capture("mqtt_push", protocol="mqtt", topic=_redact_topic(topic), signals=params)
+                    if params.keys() <= _KEEPALIVE_KEYS:
+                        continue
                     drop_stale_warning_lights(accumulated, params)
                     accumulated.update(params)
                     condition = _mqtt_condition_from_params(accumulated, self.drive_side)

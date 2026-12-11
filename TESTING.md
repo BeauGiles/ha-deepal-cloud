@@ -4,7 +4,7 @@ What has been checked on a real car, and what still needs checking. If you can c
 
 The automated tests (`pytest`) cover parsing, merging and every fix in the changelog, but they can only use values a real car has already sent. This page is about the real cars.
 
-Last updated for 0.4.7-beta16 (2026-12-11).
+Last updated for 0.4.7-beta17 (2026-12-11).
 
 ## Deepal S07 (`TLV`)
 
@@ -26,7 +26,7 @@ Tested on an Australian S07 and a UK S07.
 - **Fewer cloud calls (beta11):** about 1 call a minute with the defaults.
 - **No outside temperature:** the live `environmentalTemp` read 155 in every download on 2026-12-11 while a weather station at the same place went from 16 to 35 °C, so it isn't mapped from beta16.
 - **No remote defrost:** the app has no defrost control, the feature list has no defrost entry, and the cloud rejects the command with `HW_1_1_01_001` (2026-12-11). Front defrost isn't created on the S07 from beta14.
-- **Climate signals arrive in bursts:** the 30-second live pushes carry the same 54 signals and no climate ones. Fan, set temperature, defrost, battery current and remaining time come in a burst right after any vehicle refresh or remote command, then the car pushes for about 4 minutes and goes quiet.
+- **Climate signals arrive in bursts:** the 30-second live pushes carry the same 54 signals and no climate ones. Fan, set temperature, defrost, battery current and remaining time come in a burst right after any vehicle refresh or remote command, then the car pushes for about 4 minutes. After that it only sends a keep-alive (`latestDate` and `connectStatus`) about every 4 minutes, ignored from beta17.
 
 ### Needs checking
 
