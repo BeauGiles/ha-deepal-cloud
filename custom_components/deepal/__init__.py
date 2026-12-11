@@ -8,6 +8,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 
 from .api import DeepalApiError, DeepalClient
 from .const import (
@@ -39,6 +40,7 @@ from .const import (
     vehicle_uses_tlv,
 )
 from .coordinator import DeepalDataUpdateCoordinator
+from .frontend import async_register_frontend
 
 _AUTHORIZE_QR_SCHEMA = vol.Schema(
     {
@@ -48,8 +50,15 @@ _AUTHORIZE_QR_SCHEMA = vol.Schema(
 )
 
 
+async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
+    """Set up the Deepal component and register the Lovelace vehicle card."""
+    await async_register_frontend(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Deepal from a config entry."""
+    await async_register_frontend(hass)
     _async_clear_legacy_token_invalid_issue(hass)
     session = async_get_clientsession(hass)
     data = entry.data | entry.options
