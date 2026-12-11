@@ -38,7 +38,7 @@ Full details are in [CHANGELOG.md](CHANGELOG.md).
 > **Unofficial and unsupported.** This is a community project, not endorsed by, affiliated with, or supported by Changan or Deepal. It was built by reverse-engineering the official app's own cloud traffic, not from a published API, and either can change or block it at any time without notice.
 
 - This integration cannot be used to drive the car. It does not implement the BLE/digital key path required for drive authorization.
-- Logging in through this integration can log you out of the official Deepal app or other devices. Likewise, logging back into the official app may invalidate the Home Assistant session. Consider creating a separate Deepal user/account for Home Assistant and then 'sharing' car access from your main account in the Deepal app.
+- Logging in through this integration can log you out of the official Deepal app or other devices. Likewise, logging back into the official app may invalidate the Home Assistant session. See [Recommended: a separate account for Home Assistant](#recommended-a-separate-account-for-home-assistant).
 
 See the full [Disclaimer](#disclaimer) at the bottom of this page.
 
@@ -77,7 +77,7 @@ If login fails for a region, the account may be homed on a different cluster: pl
 ## Current Features
 
 **All vehicles**
-- Email-code and phone/SMS login through Home Assistant, with native reauthentication/repair when the cloud session is invalidated.
+- Email-code, phone/SMS-code and (experimental) password login through Home Assistant, with native reauthentication/repair when the cloud session is invalidated. Email password login is confirmed on an Australian account; mobile password login is untested.
 - Telemetry sensors and binary sensors with friendly names, including **Any door** and **Any window** (on if any door or window is open). Entities are only created for data your car actually reports, and added later if it first appears later.
 - **Download diagnostics** on the device page: protocol detection, mapped and raw signals, and which signals no entity reads yet. VIN, plate, location and tokens are redacted.
 - Manual *Refresh vehicle data* button. On MQTT vehicles it wakes a car whose last report is stale, at most once per 5 minutes; the periodic poll never wakes the car.
