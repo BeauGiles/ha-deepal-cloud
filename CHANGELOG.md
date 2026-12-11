@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta20) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta21) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -62,6 +62,12 @@ Everything from the 0.4.7 betas (beta1 to beta20) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta21] - 2026-12-11
+
+### Fixed
+
+- **False low tyre pressure alerts.** The car sometimes sends 0 kPa for all four tyres when it has no reading, which turned **Low tyre pressure** on. Four zeros now keep the last real pressures (unknown if there are none since Home Assistant started). A single tyre at 0 is still reported.
 
 ## [0.4.7-beta20] - 2026-12-11
 
