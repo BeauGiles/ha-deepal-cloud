@@ -44,7 +44,9 @@ Every 5 minutes by default, and only while live pushes aren't arriving: if a pus
 3. Every 2 seconds, check the request's result and re-read the car status (2 calls each time), until the car's status timestamp changes or 30 seconds pass.
 4. If the cloud says success but the data hasn't changed after 8 seconds: one more inquiry and status read (3 calls).
 
-So one refresh costs **about 4 to 33 calls**. When the car answers quickly it's at the low end; when it's asleep and the 30 seconds run out, it's at the high end. At the default 5 minutes, that's between about 50 and 400 calls an hour while live pushes aren't arriving.
+With live MQTT on, the interval stretches to 30 minutes (or your setting, if longer) while the car reports Parked, power off and no plug. Each refresh wakes the car, which then pushes for about four minutes, so at 5 minutes it was awake most of the time while parked. Switching the car on or plugging it in starts pushes without a refresh, and the shorter interval applies again at the next poll.
+
+So one refresh costs **about 4 to 33 calls**. When the car answers quickly it's at the low end; when it's asleep and the 30 seconds run out, it's at the high end. At the default 5 minutes, that's between about 50 and 400 calls an hour while live pushes aren't arriving, and a sixth of that while parked with live MQTT on.
 
 The same follow-up (steps 3 and 4) runs after every command you send, such as locking or starting the climate.
 
@@ -69,6 +71,7 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Plugged in / gun connected | Yes | Yes | Live 0 = empty, 1 = connected. Both empty clears a stale poll until the poll's charge data changes |
 | Charge schedule | Yes | No | |
 | Charging power | No | Yes | Voltage × current; live only |
+| Battery power | No | Yes | Voltage × current, + out of the battery, - into it; live only, 0 once parked and off |
 | Doors, front locks, windows | Yes | Yes | |
 | Boot, rear door locks | Yes | No | Live sends 3, "no reading" |
 | Bonnet, front boot | No | Yes | |
@@ -89,7 +92,7 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Cabin fan level | No | Yes (beta) | Diagnostic; looks like the fan speed |
 | OTA updates, firmware version | Separate calls | No | |
 
-Live-only values (Speed, Charging power, Cabin fan level) go unknown at the first poll after 5 minutes without a push, and come back with the next push. Bonnet, front boot and position keep their last value, since they can't change while the car is asleep.
+Live-only values (Speed, Charging power, Battery power, Cabin fan level) go unknown at the first poll after 5 minutes without a push, and come back with the next push. Bonnet, front boot and position keep their last value, since they can't change while the car is asleep.
 
 ## Call budget
 

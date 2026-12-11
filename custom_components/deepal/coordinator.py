@@ -44,6 +44,7 @@ from .const import (
     MQTT_LIVE_RECONNECT_DELAY,
     MQTT_LIVE_SESSION_DURATION,
     OTA_REFRESH_INTERVAL,
+    PARKED_ACTIVE_REFRESH_INTERVAL,
     RATE_LIMIT_MAX_BACKOFF,
     RATE_LIMIT_MIN_BACKOFF,
     SESSION_REFRESH_MIN_INTERVAL,
@@ -108,7 +109,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_refresh_failure: str | None = None
         self._command_lock = asyncio.Lock()
         self._queued_commands = 0  # running + waiting
-        self._next_active_refresh_at = 0.0
+        self._last_active_refresh_at: float | None = None
         self._last_wake_at: float | None = None
         self._mqtt_failures = 0
         self._mqtt_next_attempt = 0.0
@@ -746,15 +747,17 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         loop = asyncio.get_running_loop()
         now = loop.time()
-        if now < self._next_active_refresh_at:
+        # Worked out at each poll, so plugging in or driving off shortens the
+        # wait straight away.
+        interval = self._active_refresh_interval()
+        if self._last_active_refresh_at is not None and now < self._last_active_refresh_at + interval:
             return
         if self._live_pushes_are_fresh():
             # The car is awake and pushing, so the data is already fresh; check
             # again at the next poll.
             return
 
-        interval = self.entry.options.get(CONF_ACTIVE_REFRESH_INTERVAL, DEFAULT_ACTIVE_REFRESH_INTERVAL)
-        self._next_active_refresh_at = now + interval
+        self._last_active_refresh_at = now
         try:
             await self.async_execute_command(
                 lambda: self.client.control_condition_inquiry(vehicle_id=self.vehicle_id),
@@ -763,6 +766,27 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         except (DeepalApiError, DeepalAuthError, HomeAssistantError) as err:
             _LOGGER.warning("Deepal active condition refresh failed: %s", err)
+
+    def _active_refresh_interval(self) -> float:
+        """Return the active refresh interval: longer while the S07 sleeps parked.
+
+        Only with the live session running, which brings the data in as soon
+        as the car is switched on or plugged in. Anything unknown keeps the
+        configured interval.
+        """
+        interval = float(self.entry.options.get(CONF_ACTIVE_REFRESH_INTERVAL, DEFAULT_ACTIVE_REFRESH_INTERVAL))
+        task = self._live_mqtt_task
+        if task is None or task.done():
+            return interval
+        condition = (self.data or {}).get("condition") or {}
+        status = condition.get("vehicleStatus")
+        charge = condition.get("charge")
+        if not isinstance(status, dict) or not isinstance(charge, dict):
+            return interval
+        guns = (charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus"))
+        parked = status.get("status") == 2 and status.get("powerStatus") == 0
+        unplugged = None not in guns and 3 not in guns and charge.get("chargeStatus") != 6
+        return max(interval, PARKED_ACTIVE_REFRESH_INTERVAL) if parked and unplugged else interval
 
     async def async_execute_command(
         self,
