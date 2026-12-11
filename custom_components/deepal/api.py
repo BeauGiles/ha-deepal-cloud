@@ -1365,6 +1365,14 @@ _TLV_MAPPED_KEYS = frozenset(
         "satNum",
         "gpsTime",
         "powerStatusFeedBack",
+        "carStatus",
+        "acChargeGunConnectionState",
+        "dcDhargeGunConnectionState",
+        "dcChargeGunConnectionState",
+        # Read straight from the raw signals by Charging power, Battery power,
+        # Cabin fan level and the climate mode.
+        "totalVoltage",
+        "frontReqWindLevel",
     }
 )
 
@@ -1664,6 +1672,7 @@ class DeepalClient:
         rc_token: str | None = None,
         control_pin: str | None = None,
         cac_token: str | None = None,
+        ca_token_kind: str | None = None,
         user_id: str | None = None,
     ) -> None:
         self._session = session
@@ -1698,7 +1707,9 @@ class DeepalClient:
         # waiting poll or command isn't stuck behind its full ~4-minute cycle.
         self._mqtt_connection_lock = asyncio.Lock()
         self._mqtt_exclusive_requested = asyncio.Event()
-        self._ca_tsp_token: str | None = None  # token the CA gateway accepted last
+        # Which login token the CA gateway accepted last (see _ca_tsp_tokens).
+        self.ca_token_kind = ca_token_kind
+        self.on_ca_token_kind: Callable[[str], None] | None = None
         # CA bootstrap results reused across MQTT sessions (see MQTT_*_TTL).
         self._mqtt_config_cache: dict[str, tuple[dict[str, Any], float]] = {}
         self._mqtt_token_cache: tuple[str, float] | None = None
@@ -1924,7 +1935,7 @@ class DeepalClient:
             raise DeepalApiError(f"Deepal API error for {path}: {code} {msg}")
         return body if return_body else body.get("data")
 
-    def _ca_tsp_candidates(self) -> list[str]:
+    def _ca_tsp_tokens(self) -> dict[str, str]:
         """Tokens that may be accepted as the CA gateway's X-Tsp-User-Token.
 
         Accounts differ: for some the gateway wants the cacToken, for others the
@@ -1934,25 +1945,25 @@ class DeepalClient:
         """
         full = (self.tokens.access_token or "").strip()
         access = full.removeprefix("Bearer ").partition("|")[0].strip()
-        candidates: list[str] = []
-        for token in (self.cac_token, access, full):
-            if token and token not in candidates:
-                candidates.append(token)
-        return candidates
+        tokens: dict[str, str] = {}
+        for kind, token in (("cac", self.cac_token), ("access", access), ("full", full)):
+            if token and token not in tokens.values():
+                tokens[kind] = token
+        return tokens
 
     async def _post_ca(self, path: str, payload: dict[str, Any] | None = None) -> Any:
         """POST to the CA gateway used by MQTT setup endpoints.
 
         If the gateway rejects the user token (``APIGW_`` errors such as
-        "invalided token"), try the other candidate token once and remember the one
-        that works. Idea from danperks/ha-deepal.
+        "invalided token"), try the other candidate tokens once each and remember
+        which kind works. The kind is saved, not the token, so it still applies
+        after a restart or a token refresh. Idea from danperks/ha-deepal.
         """
-        candidates = self._ca_tsp_candidates()
-        remembered = self._ca_tsp_token
-        ordered = ([remembered] if remembered in candidates else []) + [c for c in candidates if c != remembered]
+        tokens = self._ca_tsp_tokens()
+        ordered = sorted(tokens.items(), key=lambda item: item[0] != self.ca_token_kind)
         if not ordered:
             return await self._post(path, payload, base_url=self.ca_base_url)
-        for index, token in enumerate(ordered):
+        for index, (kind, token) in enumerate(ordered):
             try:
                 data = await self._post(
                     path,
@@ -1966,7 +1977,10 @@ class DeepalClient:
                 if "APIGW_" not in str(err) or index == len(ordered) - 1:
                     raise
                 continue
-            self._ca_tsp_token = token
+            if kind != self.ca_token_kind:
+                self.ca_token_kind = kind
+                if self.on_ca_token_kind is not None:
+                    self.on_ca_token_kind(kind)
             return data
         raise DeepalApiError("No token is available for the CA gateway")  # pragma: no cover
 
@@ -2300,7 +2314,15 @@ class DeepalClient:
                 continue
             params = _sda_params_from_body(body)
             if params:
-                return _sda_condition_from_params(params, self.drive_side)
+                condition = _sda_condition_from_params(params, self.drive_side)
+                # No car timestamp is known in this response, so keep the time
+                # the data last changed rather than the time of this poll.
+                last = getattr(self, "_sda_last_change", None)
+                if last is not None and last[0] == params:
+                    condition["lastUpdatedAt"] = last[1]
+                else:
+                    self._sda_last_change = (params, condition["lastUpdatedAt"])
+                return condition
             last_error = DeepalApiError(
                 "SDA condition response had no recognised signals; "
                 f"top-level keys: {sorted(body) if isinstance(body, dict) else type(body).__name__}"

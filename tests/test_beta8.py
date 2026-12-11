@@ -145,7 +145,7 @@ class TestBeta10LiveCharging:
         from custom_components.deepal.api import tlv_unmapped_attributes
 
         attrs = tlv_unmapped_attributes(dict(self.PUSH))
-        assert set(attrs) == {"chargeStatus", "acChargeGunConnectionState", "totalVoltage", "environmentalTemp"}
+        assert set(attrs) == {"chargeStatus", "environmentalTemp"}
 
     @pytest.mark.parametrize(("value", "expected"), [(0, 0), (1, 1), (3, None), (2, None)])
     def test_s07_lights_only_count_1_as_lit(self, value, expected):

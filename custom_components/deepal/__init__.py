@@ -13,6 +13,7 @@ from .api import DeepalApiError, DeepalClient
 from .const import (
     CONF_ACCESS_TOKEN,
     CONF_APP_VERSION,
+    CONF_CA_TOKEN_KIND,
     CONF_CA_USER_ID,
     CONF_CAC_TOKEN,
     CONF_CAC_USER_ID,
@@ -67,9 +68,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         rc_token=data.get(CONF_RC_TOKEN),
         control_pin=data.get(CONF_CONTROL_PIN),
         cac_token=data.get(CONF_CAC_TOKEN),
+        ca_token_kind=data.get(CONF_CA_TOKEN_KIND),
         user_id=data.get(CONF_USER_ID) or data.get(CONF_CA_USER_ID) or data.get(CONF_CAC_USER_ID),
     )
     coordinator = DeepalDataUpdateCoordinator(hass, entry, client, str(data[CONF_VEHICLE_ID]))
+    client.on_ca_token_kind = coordinator.save_ca_token_kind
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
