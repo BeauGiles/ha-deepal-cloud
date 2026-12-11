@@ -1,6 +1,6 @@
 # Polling, calls and data sources
 
-How often the integration talks to Changan's cloud, what each call does, and which values come from the REST poll or from live MQTT. Written for 0.4.7-beta11, from the code and an Australian S07 (December 2026).
+How often the integration talks to Changan's cloud, what each call does, and which values come from the REST poll or from live MQTT. Written for 0.4.7-beta11 and updated for beta13, from the code and an Australian S07 (December 2026).
 
 ## The settings you can change
 
@@ -65,8 +65,8 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Remaining charge time | Yes | Yes | |
 | AC charging current | Yes | Yes | |
 | Battery current | Yes | Yes | |
-| Charging status (charging, complete) | Yes | No | Live uses different numbers |
-| Plugged in / gun connected | Yes | No | Live uses different numbers |
+| Charging status (charging, complete) | Yes | Partly | Live uses different numbers, but both live plugs reading empty set Not Charging over a stale poll (beta12) |
+| Plugged in / gun connected | Yes | Yes | Live 0 = empty, 1 = connected. Both empty clears a stale poll until the poll's charge data changes |
 | Charge schedule | Yes | No | |
 | Charging power | No | Yes | Voltage × current; live only |
 | Doors, front locks, windows | Yes | Yes | |
@@ -77,7 +77,7 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Tyre warnings | Yes | Yes | |
 | Cabin temperature, humidity | Yes | Yes | |
 | Climate set temperature | Yes | Yes | |
-| Climate on/off, defrost | Yes | No | Live uses different numbers |
+| Climate on/off, defrost | Yes | No | Live `airStatus` and `frontDefrostStatus` read 1 in every report, so they aren't used |
 | Seat heating and ventilation | Yes | No | Live sends 6 while REST says off |
 | Steering wheel heating | Yes | No | Live sends 1 while REST says off |
 | Outside temperature | No | Yes (beta) | Scale not confirmed |

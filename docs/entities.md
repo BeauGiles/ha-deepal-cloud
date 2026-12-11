@@ -4,7 +4,7 @@ Entities are only created once your car reports the data they need, so you will 
 
 | Platform | Examples |
 | --- | --- |
-| Sensor | State of charge, Estimated range, Odometer, Speed, Charging power, Battery current, Charging status, Charging current, Remaining charge time, Tyre pressures, Lowest tyre pressure, Inside/Outside temperature, Cabin humidity, Power status, OTA status, Vehicle image URL |
+| Sensor | State of charge, Estimated range, Odometer, Speed, Charging power, Battery current, Charging status, Charging current, Remaining charge time, Tyre pressures, Lowest tyre pressure, Inside/Outside temperature, Cabin humidity, Cabin climate mode, Power status, Vehicle status (In use, Parked), OTA status, Vehicle image URL. Diagnostic: MQTT data or SDA data, Cabin fan level (S07 live, beta), Raw condition data |
 | Binary sensor | Any door, Any window, individual doors/windows, Boot, Driver/Passenger door locked, Charging cable, DC charge gun, Charging, Charging schedule enabled, Vehicle connected, lights, Seat heater/ventilation on, Tyre pressure warnings, Low tyre pressure, Bonnet, Front boot, Fog lamps, Dashboard warning lights (S05) |
 | Lock | Door lock (S07, opt-in S05) |
 | Climate | Cabin climate (control on S07, read-only elsewhere) |

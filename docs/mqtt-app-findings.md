@@ -44,9 +44,17 @@ The broker set-up is the same for both. Only the S07 rows marked APAC were check
 
 | Matched REST (used by the integration) | Did not match REST (left to REST) |
 |---|---|
-| doors, front locks, high/low/turn/position lamps, tyre pressures (more precise), range (`remainedPowerMile`), odometer (`totalOdometer`), power status (`powerStatusFeedBack`), window positions | `trunk` (3 vs 0), seat heat/vent (6 vs 0), `steeringWheelHeating` (1 vs 0), rear door locks (3), `chargeStatus` (3 vs 1). `chargeSoc` is the charge limit, not the state of charge |
+| doors, front locks, lamps, tyre pressures (more precise), range (`remainedPowerMile`), odometer (`totalOdometer`), power status (`powerStatusFeedBack`), window positions, state of charge (`soc`, `socDsp`), charge limit (`chargeSoc`), remaining charge time (`chargDeltMins`, 8191 = no estimate), AC charging current (`obcChrgInpAcI`), battery current (`totalCurrent`), cabin temperature and humidity, climate set temperature | `trunk` (3 vs 0), seat heat/vent (6 vs 0), `steeringWheelHeating` (1 vs 0), rear door locks (3), `chargeStatus` (3 vs 1) |
 
-The integration maps only the first column: `driverDoor`, `passengerDoor`, `leftRearDoor`, `rightRearDoor`, `driverDoorLock`, `passengerDoorLock`, the four `…WindowDegree` signals, `highBeam`, `lowBeam`, `positionLamp`, `turnLndicatorLeft`, `turnLndicatorRight`, the four `…TyrePressure` signals, `remainedPowerMile`, `totalOdometer` and `powerStatusFeedBack`. Every other signal shows on the **MQTT data** diagnostic sensor and in the diagnostics download.
+Also used, with their own rules:
+
+- **Plug state** (`acChargeGunConnectionState`, `dcDhargeGunConnectionState`, beta12): 0 = empty, 1 = connected. Both empty clears a stale "charging" from the poll.
+- **Vehicle status** (`carStatus`, beta13): the same codes as REST (1 = in use, 2 = parked).
+- **Live only, nothing in REST:** speed (`vehicleSpeed`), charging power (`totalVoltage` x `totalCurrent`), bonnet (`hood`), front boot (`energytrunk`), fog lamps, tyre warnings, outside temperature (`environmentalTemp`, scale unconfirmed) and cabin fan level (`frontReqWindLevel`).
+
+**Signals that never change.** In every report so far, `airStatus`, `frontDefrostStatus`, `steeringWheelHeating` and `dcStatus` read 1, the seat heat and vent signals 6, and `environmentalTemp` 155, whatever the car was doing. They aren't used as on/off states.
+
+[Polling, calls and data sources](polling-and-data-sources.md) has the full list of which values come from the poll or from live MQTT. Every signal shows on the **MQTT data** diagnostic sensor and in the diagnostics download.
 
 **The value 3 means "no reading".** Parked and locked, the AU S07 sends `3` for every lamp (high/low beam, both turn signals, both fog lamps), the boot and the rear door locks, over REST and MQTT alike. The lamps "matched REST" only because both said 3. The integration shows a lamp reporting 3 as unknown rather than on (since 0.4.7-beta4). The boot and rear locks are left to REST anyway.
 
