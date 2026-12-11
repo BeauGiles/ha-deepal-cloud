@@ -10,6 +10,7 @@ Ideas taken from testing [Sunek0/ha-deepal-alternative](https://github.com/Sunek
 
 - **API capture in Download diagnostics.** With *Enable redacted API logging* on, the integration keeps the last 300 REST and MQTT exchanges in memory, redacted, and includes them in the device's **Download diagnostics** file as `api_capture`. One file is now enough for a bug report, with no need to copy lines out of the Home Assistant log. The log lines are still written as before. Nothing is kept while the option is off.
 - **The control PIN is checked when you change it.** Saving a new PIN in Configure now checks it with Changan first, and shows an error instead of saving a PIN the car would reject at the first command. An unchanged PIN is never sent again, since every wrong try counts towards the account's attempt limit.
+- **S07 speed (beta).** With live MQTT on, the S07's `vehicleSpeed` signal now feeds the **Speed** sensor. It has only been seen at 0 on a parked car, so check it on a drive. A newer REST poll no longer drops live-only values such as this one, since REST has no speed.
 - **Vehicle location option, off by default.** **Configure** has a new **Vehicle location** switch on the S05 and S07. While it is off there is no Location tracker, no location repair, and the position is dropped from the car's data, so no entity (including Raw condition data) holds it. New setups start with it off. Entries set up before this release keep their tracker until you turn it off.
 
 ### Changed

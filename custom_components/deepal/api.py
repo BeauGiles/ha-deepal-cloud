@@ -1260,6 +1260,7 @@ _TLV_MAPPED_KEYS = frozenset(
         "rrTyrePressure",
         "remainedPowerMile",
         "totalOdometer",
+        "vehicleSpeed",
         "powerStatusFeedBack",
     }
 )
@@ -1299,6 +1300,9 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             "drvMileage": _as_int(params.get("remainedPowerMile")),
             "totalMileage": _as_float(params.get("totalOdometer")),
             "powerStatus": _as_int(params.get("powerStatusFeedBack")),
+            # Beta, unconfirmed: only ever seen as 0.0 on a parked car. REST
+            # has no speed at all, so this is the S07's only source.
+            "speed": _as_float(params.get("vehicleSpeed")),
         },
         "door": {
             "doors": doors if None not in doors else None,

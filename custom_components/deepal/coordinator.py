@@ -243,13 +243,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # A REST poll older than the last live push would otherwise roll
             # the pushed fields back until the next push.
             return self._apply_live_overlay(condition)
-        overlay = self._live_overlay or {}
-        raw = overlay.get("rawMqtt")
-        if isinstance(raw, dict):
-            # A newer REST poll wins for the mapped fields, but REST never has
-            # the raw MQTT signals: keep the latest ones so the MQTT data
-            # sensor doesn't drop to unknown until the next push.
-            condition = {**condition, "rawMqtt": raw}
+        overlay = self._live_overlay
+        if not overlay:
+            return condition
+        # A newer REST poll wins for every field it has, but REST never has
+        # some live-only fields (the raw MQTT signals, the S07's speed): keep
+        # the latest of those so their entities don't drop to unknown until
+        # the next push.
+        condition = merge_condition(overlay, condition)
         return _keep_precise_odometer(condition, overlay)
 
     def _overlay_is_newer(self, condition: dict[str, Any]) -> bool:

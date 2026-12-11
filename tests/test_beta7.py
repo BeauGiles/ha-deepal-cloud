@@ -287,3 +287,20 @@ class TestTrackerFollowsTheOption:
         asyncio.run(device_tracker.async_setup_entry(None, types.SimpleNamespace(runtime_data=coordinator), entities.extend))
         assert entities == []
         assert removed == ["device_tracker.veh-1_location"]
+
+
+class TestS07Speed:
+    def test_vehicle_speed_maps_to_the_speed_sensor_path(self):
+        from custom_components.deepal.api import _tlv_condition_overlay
+
+        assert _tlv_condition_overlay({"vehicleSpeed": "42.5"})["vehicleStatus"]["speed"] == 42.5
+
+    def test_a_newer_rest_poll_keeps_live_only_fields(self):
+        coordinator, _ = make_coordinator()
+        coordinator._live_overlay = {"vehicleStatus": {"speed": 42.5, "soc": 10}, "door": {"driverLock": 1}}
+        coordinator._live_overlay_at_ms = 1
+        rest = {"lastUpdatedAt": "9999999999999", "vehicleStatus": {"soc": 74}, "door": {"driverLock": 0}}
+        kept = coordinator._merge_live_into_rest(rest)
+        assert kept["vehicleStatus"] == {"speed": 42.5, "soc": 74}
+        assert kept["door"] == {"driverLock": 0}
+        assert kept["lastUpdatedAt"] == "9999999999999"
