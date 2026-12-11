@@ -820,6 +820,10 @@ class DeepalSdaDataSensor(DeepalEntity, SensorEntity):
     _attr_translation_key = "sda_data"
     _attr_name = "SDA data"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # A unit keeps the changing count out of the device's Activity log
+    # (the logbook skips sensors with one).
+    _attr_native_unit_of_measurement = "signals"
+    _attr_state_class = SensorStateClass.MEASUREMENT
     _unrecorded_attributes = frozenset({MATCH_ALL})
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
@@ -855,6 +859,10 @@ class DeepalMqttDataSensor(DeepalEntity, SensorEntity):
     _attr_translation_key = "mqtt_data"
     _attr_name = "MQTT data"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # A unit keeps the changing count out of the device's Activity log
+    # (the logbook skips sensors with one).
+    _attr_native_unit_of_measurement = "signals"
+    _attr_state_class = SensorStateClass.MEASUREMENT
     _unrecorded_attributes = frozenset({MATCH_ALL})
     _tlv = False
 
