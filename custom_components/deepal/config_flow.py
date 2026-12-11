@@ -728,20 +728,22 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
             ),
         }
         if commands:
-            fields[
-                vol.Optional(
-                    CONF_ACTIVE_REFRESH_INTERVAL,
-                    default=data.get(CONF_ACTIVE_REFRESH_INTERVAL, DEFAULT_ACTIVE_REFRESH_INTERVAL),
+            # The S05 gets fresh data over MQTT and never uses the vehicle refresh.
+            if not (vehicle is not None and vehicle_uses_mqtt(vehicle)):
+                fields[
+                    vol.Optional(
+                        CONF_ACTIVE_REFRESH_INTERVAL,
+                        default=data.get(CONF_ACTIVE_REFRESH_INTERVAL, DEFAULT_ACTIVE_REFRESH_INTERVAL),
+                    )
+                ] = selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=60,
+                        max=3600,
+                        mode=selector.NumberSelectorMode.BOX,
+                        step=1,
+                        unit_of_measurement="s",
+                    )
                 )
-            ] = selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=60,
-                    max=3600,
-                    mode=selector.NumberSelectorMode.BOX,
-                    step=1,
-                    unit_of_measurement="s",
-                )
-            )
             fields[vol.Optional(CONF_CONTROL_PIN, default=data.get(CONF_CONTROL_PIN, ""))] = str
             fields[vol.Optional(CONF_ENABLE_COMMANDS, default=data.get(CONF_ENABLE_COMMANDS, False))] = bool
         fields[vol.Optional(CONF_ENABLE_API_LOGGING, default=data.get(CONF_ENABLE_API_LOGGING, False))] = bool

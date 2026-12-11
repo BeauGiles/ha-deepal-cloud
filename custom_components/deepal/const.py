@@ -198,6 +198,14 @@ WAKE_COOLDOWN = 300  # minimum seconds between wakes
 WAKE_REPORT_TIMEOUT = 60  # seconds to wait for a fresh report after a wake
 WAKE_POLL_INTERVAL = 5  # seconds between report reads while waiting
 
+# Call budget (see docs/polling-and-data-sources.md). These change rarely, so
+# they are re-read on a slower schedule than the status poll (and at startup).
+OTA_REFRESH_INTERVAL = 6 * 3600  # seconds between OTA status / firmware version checks
+VEHICLE_LIST_REFRESH_INTERVAL = 3600  # seconds between vehicle list reads
+# The S07's vehicle refresh is skipped while live pushes are this recent: the
+# data is already fresh, and each refresh costs up to about 30 calls.
+LIVE_PUSH_FRESH_SECONDS = 120
+
 BASE_URL = "https://m.iov.changanauto.com.de"
 CA_BASE_URL = "https://ca-m.iov.changanauto.com.de"
 SDA_BASE_URL = "https://sda-m.iov.changanauto.com.de"
