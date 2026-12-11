@@ -32,6 +32,11 @@ class TestSeatRoles:
     def test_unknown_side_defaults_to_rhd(self):
         assert add_seat_roles(SEATS, None)["seat"]["driver"]["heatStatus"] == 3
 
+    @pytest.mark.parametrize("side", ["RHD", "LHD", None])
+    def test_an_s07_reports_the_driver_as_left_front_on_either_side(self, side):
+        seat = add_seat_roles(SEATS, side, by_role=True)["seat"]
+        assert (seat["driver"]["heatStatus"], seat["passenger"]["heatStatus"]) == (1, 3)
+
     def test_condition_without_seats_is_untouched(self):
         assert add_seat_roles({"x": 1}, "RHD") == {"x": 1}
 

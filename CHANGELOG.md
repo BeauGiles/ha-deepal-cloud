@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta18) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta19) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -15,6 +15,7 @@ Everything from the 0.4.7 betas (beta1 to beta18) since 0.4.6, in one place. The
 - **New setups have Vehicle location off.** Existing entries keep their tracker until you turn the new **Vehicle location** switch off in Configure.
 - **"Vehicle data timestamp" is disabled by default for new installs**, and **"Raw condition data" no longer writes its attributes to the recorder.**
 - **Lamps with no reading show as unknown** instead of on (the car sends 3 for "no reading").
+- **Right-hand-drive S07: the driver and front passenger seat entities swap seats**, because they were the wrong way round. Their earlier history belongs to the other seat.
 
 ### Added
 
@@ -55,11 +56,30 @@ Everything from the 0.4.7 betas (beta1 to beta18) since 0.4.6, in one place. The
 - **Live MQTT sessions no longer drop after about 90 seconds** (S05 too), APAC accounts use the Singapore CA gateway, and live MQTT recovers straight away when the login expires.
 - **"Too many attempts" at login is explained** instead of blaming the email address.
 - **Redacted API logging hides the car's ID** in MQTT topics, command IDs and the command serial too.
+- **S07 climate commands wait for the car to change state**, so on and off no longer need pressing twice.
 - **Diagnostics probes no longer try three malformed car commands** (`fota_plan`, `charge_validity`, `departure_plans_validity`).
 
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta19] - 2026-12-11
+
+### Changed
+
+- **E07 diagnostics probes send the car's ID as `car_id` too.** They only sent `carId`, while the app's own screens use `car_id`, so some may have failed for that reason alone. Untested on a real E07.
+- **Five S07 and S05 probes send `carId` too** (`condition` v2, `charge/plans`, `car/detail`, `car/get-vehicle-model`, `car/setting`). They failed on an S07 with `vehicleId` alone; whether this is why is not known yet.
+
+### Fixed
+
+- **S07 climate on/off no longer needs pressing twice.** A climate command was treated as finished as soon as the data timestamp changed, which live updates do constantly, so Home Assistant could stop checking while the car still reported the old state. It now waits for the climate state, and live updates show the climate on when the fan starts and off when it stops. Tested in code only.
+- **S07 right-hand-drive cars: driver and passenger seat readings are the right way round.** Setting the driver's seat showed the change on the passenger's, and the reverse. Upgrading swaps which seat those sensors and sliders report, so their earlier history belongs to the other seat.
+- **E07 high and low beam show unknown, not Off, when the car sends nothing for them.**
+
+### Added
+
+- **S07 steering wheel heating updates from live data** (1 is off, 2 is on), instead of waiting for the next car refresh.
+- **E07 probe for a second condition source** (`condition/latest/get`). Only the shape of the answer is saved (field names and types, no values).
 
 ## [0.4.7-beta18] - 2026-12-11
 

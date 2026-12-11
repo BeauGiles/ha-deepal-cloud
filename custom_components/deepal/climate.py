@@ -181,6 +181,11 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, ClimateEntity):
         self._raise_if_read_only()
         await self._async_send(enabled=False, target_temperature=self._target_temperature_c() or 21)
 
+    def _climate_is(self, enabled: bool) -> bool:
+        """Whether the car reports the climate in the wanted state (or reports none)."""
+        status = (self.condition.get("hvac") or {}).get("acStatus")
+        return status is None or (status != 0) is enabled
+
     def _raise_if_read_only(self) -> None:
         if not self._mqtt_commands_supported:
             raise HomeAssistantError("Climate control is not supported for this vehicle/configuration")
@@ -196,12 +201,18 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, ClimateEntity):
                     )
                 )
             else:
+                note_on = getattr(self.coordinator, "note_climate_on_requested", None)
+                if enabled and note_on is not None:
+                    note_on()
                 await self.async_execute_command(
                     lambda: self.coordinator.client.control_air_conditioner(
                         vehicle_id=self.coordinator.vehicle_id,
                         enabled=enabled,
                         target_temp_c=target_temperature,
-                    )
+                    ),
+                    # Live pushes move lastUpdatedAt all the time, so wait for
+                    # the climate state itself.
+                    is_done=lambda: self._climate_is(enabled),
                 )
         except DeepalCommandAuthError as err:
             self.raise_command_reauth_required(err)
