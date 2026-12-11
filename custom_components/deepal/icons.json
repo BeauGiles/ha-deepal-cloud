@@ -5,7 +5,7 @@
         "default": "mdi:air-filter"
       },
       "charge_status": {
-        "default": "mdi:ev-station"
+        "default": "mdi:power-plug-battery"
       },
       "remain_charge_time": {
         "default": "mdi:timer-sand"
@@ -66,6 +66,9 @@
       },
       "dc_charge_current": {
         "default": "mdi:current-dc"
+      },
+      "charging_type": {
+        "default": "mdi:ev-station"
       }
     },
     "binary_sensor": {

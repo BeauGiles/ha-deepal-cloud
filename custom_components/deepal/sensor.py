@@ -97,6 +97,7 @@ class DeepalSensorDescription(SensorEntityDescription):
 
 SENSOR_NAMES = {
     "soc": "State of charge",
+    "charging_type": "Charging type",
     "drv_mileage": "Estimated range",
     "total_mileage": "Odometer",
     "speed": "Speed",
@@ -238,11 +239,19 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         path=("charge", "chargeStatus"),
     ),
     DeepalSensorDescription(
+        key="charging_type",
+        translation_key="charging_type",
+        device_class=SensorDeviceClass.ENUM,
+        options=["none", "ac", "dc"],
+        path=("charge", "chargeConStatus"),
+    ),
+    DeepalSensorDescription(
         key="charge_current",
         translation_key="charge_current",
         native_unit_of_measurement="A",
         device_class=SensorDeviceClass.CURRENT,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("charge", "chargeCurrent"),
     ),
     DeepalSensorDescription(
@@ -252,6 +261,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         device_class=SensorDeviceClass.CURRENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("charge", "acChargeCurrent"),
     ),
     DeepalSensorDescription(
@@ -261,6 +271,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         device_class=SensorDeviceClass.CURRENT,
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("charge", "dcChargeCurrent"),
     ),
     DeepalSensorDescription(
@@ -469,6 +480,8 @@ def _sensor_supported(description: DeepalSensorDescription):
         return lambda data: _path_value(_condition(data), ("vehicleStatus", "steeringWheelHeater")) is not None
     if key == "tire_lowest_pressure":
         return lambda data: bool(_tire_pressures(_condition(data)))
+    if key == "charging_type":
+        return lambda data: _plugged_in(_condition(data)) is not None
     if key == "charge_current":
         return lambda data: (
             _path_value(_condition(data), ("charge", "chargeCurrent")) is not None
@@ -530,6 +543,8 @@ class DeepalSensor(DeepalEntity, SensorEntity):
             return _cabin_climate_mode_state(self.condition)
         if self.entity_description.key == "charge_status":
             return _charge_status_state(self.condition)
+        if self.entity_description.key == "charging_type":
+            return _charging_type(self.condition)
         if self.entity_description.key == "charge_current":
             value = _path_value(self.condition, self.entity_description.path)
             if value is not None:
@@ -645,6 +660,17 @@ def _plugged_in(condition: dict[str, Any]) -> bool | None:
     return 3 in statuses
 
 
+def _charging_type(condition: dict[str, Any]) -> str | None:
+    """Return none, ac or dc from which plug the car reports connected (3)."""
+    charge = condition.get("charge")
+    charge = charge if isinstance(charge, dict) else {}
+    if charge.get("dcChargeGunConnectStatus") == 3:
+        return "dc"
+    if charge.get("chargeConStatus") == 3:
+        return "ac"
+    return None if _plugged_in(condition) is None else "none"
+
+
 _CHARGE_STATUS_NAMES = {0: "Charge Complete", 1: "Not Charging", 6: "Charging"}
 
 
@@ -725,11 +751,11 @@ class DeepalChargingPowerSensor(DeepalEntity, SensorEntity):
 
     _attr_translation_key = "charging_power"
     _attr_name = "Charging power"
-    _attr_icon = "mdi:ev-station"
+    _attr_icon = "mdi:flash"
     _attr_device_class = SensorDeviceClass.POWER
     _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_native_unit_of_measurement = UnitOfPower.KILO_WATT
-    _attr_suggested_display_precision = 2
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_suggested_display_precision = 0
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
         super().__init__(coordinator, "charging_power")
@@ -744,12 +770,18 @@ class DeepalChargingPowerSensor(DeepalEntity, SensorEntity):
 
     @property
     def native_value(self) -> float | None:
+        # 0 rather than unknown whenever the car says it isn't charging: the
+        # live current stops arriving once it sleeps.
+        if self._plugged_in() is False or self._moving() or self._not_charging():
+            return 0.0
         voltage, current = self._readings()
         if voltage is None or current is None:
             return None
-        if self._plugged_in() is False or self._moving():
-            return 0.0
-        return round(max(-voltage * current / 1000, 0.0), 2)
+        return round(max(-voltage * current, 0.0))
+
+    def _not_charging(self) -> bool:
+        status = _path_value(self.condition, ("charge", "chargeStatus"))
+        return status is not None and status != 6
 
     def _moving(self) -> bool:
         """Regenerative braking also pushes current into the pack: never count it."""
@@ -767,8 +799,8 @@ class DeepalChargingPowerSensor(DeepalEntity, SensorEntity):
         return {
             "battery_voltage": voltage,
             "battery_current": current,
-            # Positive into the battery, negative out of it (driving).
-            "battery_power": None if voltage is None or current is None else round(-voltage * current / 1000, 2),
+            # Watts, positive into the battery, negative out of it (driving).
+            "battery_power": None if voltage is None or current is None else round(-voltage * current),
             "ac_charge_current": _number(charge.get("acChargeCurrent")),
             "ac_input_current": _number(raw.get("obcChrgInpAcI")),
             "plugged_in": self._plugged_in(),

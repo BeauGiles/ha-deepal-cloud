@@ -19,7 +19,8 @@ Everything from the 0.4.7 betas (beta1 to beta14) since 0.4.6, in one place. The
 ### Added
 
 - **Live MQTT updates for the S07 (opt-in).** Turn on **Keep a live MQTT connection** in Configure. The car pushes about every 30 seconds while it's awake, and the regular poll keeps running underneath. These update live, each checked against the poll on an Australian S07: doors, front locks, windows, lights, tyre pressures, range, odometer (with tenths), power status, state of charge, charge limit, remaining charge time, AC charging current, battery current, cabin temperature and humidity, and the climate set temperature. The session only listens; it never sends anything to the car.
-- **New S07 sensors from the live pushes:** **Speed**, **Charging power** (kW), **Cabin fan level** (beta, diagnostic), **Bonnet**, **Front boot**, **Front fog lamps**, **Rear fog lamp** and the four tyre pressure warnings. **Outside temperature** (beta, scale unconfirmed) on the S07 too.
+- **Charging type** sensor (None, AC or DC).
+- **New S07 sensors from the live pushes:** **Speed**, **Charging power** (W, 0 when not charging), **Cabin fan level** (beta, diagnostic), **Bonnet**, **Front boot**, **Front fog lamps**, **Rear fog lamp** and the four tyre pressure warnings. **Outside temperature** (beta, scale unconfirmed) on the S07 too.
 - **Location tracker for the S07**, from the poll, and moving with the live pushes when live MQTT is on.
 - **Vehicle location switch** in Configure (S05 and S07). While it's off there is no tracker and the position is dropped from every entity.
 - **Password login (experimental)**, next to the email and SMS codes. Confirmed with an email address on an Australian account; mobile number and password is untested. The password is never stored.
@@ -70,8 +71,15 @@ See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and f
 
   With logging off, nothing was affected. If you've shared a download or log taken with it on, the car's ID may be in it.
 
+### Added
+
+- **Charging type** sensor: None, AC or DC, from which plug the car reports connected.
+
 ### Changed
 
+- **Charging power reads 0 W instead of unknown** whenever the car says it isn't charging or nothing is plugged in. It was unknown once the car went to sleep, because the live current stops arriving. It's now in watts (W) with no decimals; you can pick kW in the entity's settings. The `battery_power` attribute is in watts too.
+- **Charging currents show whole amps** (0 A rather than 0.00 A). Change the display precision in the entity's settings if you want decimals.
+- **Charging status icon** is now a plug and battery.
 - **Front defrost is gone from the S07.** The S07's app has no defrost control, the car's feature list has no defrost entry, and Changan's cloud rejects the command (`HW_1_1_01_001`) before it reaches the car. The switch is now only created when the car's feature list includes defrost. On an S07, the old switch shows as no longer provided; delete it from the entity's settings.
 
 ## [0.4.7-beta13] - 2026-12-11
