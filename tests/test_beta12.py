@@ -115,3 +115,50 @@ class TestRegenIsNotCharging:
     def test_unknown_speed_does_not_block_it(self):
         sensor = _power_sensor({"totalVoltage": 363.2, "totalCurrent": -27.4}, self.PLUGGED)
         assert sensor.native_value == 9.95
+
+
+class TestLocationJumpFilter:
+    HOME = (-33.70, 150.70)
+    GLITCH = (-33.0333, 150.70)  # 40 arc-minutes of latitude off, as seen twice
+    NEARBY = (-33.701, 150.69)
+
+    def _filter(self):
+        from custom_components.deepal.device_tracker import _JumpFilter
+
+        return _JumpFilter()
+
+    def test_a_single_glitch_is_held_back(self):
+        jumps = self._filter()
+        jumps.update(self.HOME, "2026-12-11 03:16:02")
+        assert jumps.update(self.GLITCH, "2026-12-11 03:16:07") == self.HOME
+        assert jumps.update(self.NEARBY, "2026-12-11 03:16:32") == self.NEARBY
+
+    def test_a_real_move_is_accepted_when_the_next_reading_agrees(self):
+        jumps = self._filter()
+        jumps.update(self.HOME, "2026-12-11 03:16:02")
+        far = (-33.0333, 150.70)
+        assert jumps.update(far, "2026-12-11 03:16:07") == self.HOME
+        assert jumps.update((-33.0335, 150.7001), "2026-12-11 03:16:32") == (-33.0335, 150.7001)
+
+    def test_normal_driving_passes(self):
+        jumps = self._filter()
+        jumps.update(self.HOME, "2026-12-11 03:39:02")
+        # about 1.5 km in 30 s: 180 km/h, fast but possible
+        step = (-33.70, 150.716)
+        assert jumps.update(step, "2026-12-11 03:39:32") == step
+
+    def test_a_long_gap_allows_a_big_move(self):
+        jumps = self._filter()
+        jumps.update(self.HOME, "2026-12-11 01:00:00")
+        assert jumps.update(self.GLITCH, "2026-12-11 03:00:00") == self.GLITCH
+
+    def test_the_same_reading_repeated_is_not_a_second_vote(self):
+        jumps = self._filter()
+        jumps.update(self.HOME, "2026-12-11 03:16:02")
+        jumps.update(self.GLITCH, "2026-12-11 03:16:07")
+        assert jumps.update(self.GLITCH, "2026-12-11 03:16:07") == self.HOME
+
+    def test_epoch_milliseconds_work_too(self):
+        jumps = self._filter()
+        jumps.update(self.HOME, 1796960000000)
+        assert jumps.update(self.GLITCH, 1796960005000) == self.HOME

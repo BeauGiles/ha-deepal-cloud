@@ -9,6 +9,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 - **S07: charging no longer sticks after unplugging.** The regular poll can keep saying "Charging", cable connected and 89 minutes left long after the car is unplugged and driven away. With **Keep a live MQTT connection** on, the car's own live plug readings now correct it: when both the AC and DC plugs read empty, Charging status shows **Not Charging**, Charging, Charging cable and DC charge gun turn off, and Remaining charge time drops to 0. That holds after the car goes to sleep, until the poll's charge data actually changes. A plug reading connected marks that plug connected; the charging status stays the poll's.
 - **S07: Charging power ignores regenerative braking.** Braking on a drive pushed up to 99 A back into the battery, which showed as 37 kW of charging. Charging power now reads 0 while the car is moving, as well as when unplugged.
 
+- **Location: one-off jumps are held back.** One kind of cloud report sometimes puts the car about 74 km away for a single update (the latitude out by exactly 40 arc-minutes), which flipped the tracker from Home to Away and back. A reading that would mean travelling faster than 300 km/h is now held back; if the next reading agrees, the move was real and it's accepted.
+
 ### Changed
 
 - **S07 Speed is confirmed.** Seen at 8.7, 40.2 and 21 km/h on a drive, from the live pushes about every 30 seconds.
