@@ -190,6 +190,9 @@
       "charging_power": {
         "name": "Charging power"
       },
+      "battery_power": {
+        "name": "Battery power"
+      },
       "cabin_fan_level": {
         "name": "Cabin fan level"
       },

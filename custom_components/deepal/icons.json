@@ -69,6 +69,9 @@
       },
       "charging_type": {
         "default": "mdi:ev-station"
+      },
+      "battery_power": {
+        "default": "mdi:car-battery"
       }
     },
     "binary_sensor": {

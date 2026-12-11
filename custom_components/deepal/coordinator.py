@@ -44,6 +44,7 @@ from .const import (
     MQTT_LIVE_RECONNECT_DELAY,
     MQTT_LIVE_SESSION_DURATION,
     OTA_REFRESH_INTERVAL,
+    PARKED_ACTIVE_REFRESH_INTERVAL,
     RATE_LIMIT_MAX_BACKOFF,
     RATE_LIMIT_MIN_BACKOFF,
     SESSION_REFRESH_MIN_INTERVAL,
@@ -108,7 +109,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_refresh_failure: str | None = None
         self._command_lock = asyncio.Lock()
         self._queued_commands = 0  # running + waiting
-        self._next_active_refresh_at = 0.0
+        self._last_active_refresh_at: float | None = None
         self._last_wake_at: float | None = None
         self._mqtt_failures = 0
         self._mqtt_next_attempt = 0.0
@@ -257,7 +258,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._overlay_is_newer(condition):
             # A REST poll older than the last live push would otherwise roll
             # the pushed fields back until the next push.
-            return self._apply_live_overlay(condition)
+            return self._keep_live_climate_on(self._apply_live_overlay(condition))
         overlay = self._live_overlay
         if not overlay:
             return condition
@@ -269,7 +270,27 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         condition = merge_condition(overlay, condition)
         condition = self._keep_live_plug_state(condition, overlay, rest_charge)
         condition = self._keep_live_car_status(condition, overlay)
+        condition = self._keep_live_climate_on(condition)
         return _keep_precise_odometer(condition, overlay)
+
+    def _keep_live_climate_on(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Show the climate on while pushes are fresh and the live fan is running.
+
+        REST's acStatus only changes at a vehicle refresh, which is skipped
+        while pushes arrive, so on a drive it kept saying off. The S07's live
+        airStatus reads 1 even with the climate off, but frontReqWindLevel is
+        5 to 7 whenever the car is on and 0 when it's off. A live 0 doesn't
+        override REST, which may know about remote climate the fan level
+        doesn't show.
+        """
+        raw = (self._live_overlay or {}).get("rawMqtt")
+        fan = raw.get("frontReqWindLevel") if isinstance(raw, dict) else None
+        hvac = condition.get("hvac")
+        if not isinstance(fan, int | float) or fan <= 0 or not isinstance(hvac, dict):
+            return condition
+        if not self._live_pushes_are_fresh():
+            return condition
+        return {**condition, "hvac": {**hvac, "acStatus": 1}}
 
     def _keep_live_car_status(self, condition: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
         """Keep the live Vehicle status over a newer REST poll while pushes are fresh.
@@ -726,15 +747,17 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         loop = asyncio.get_running_loop()
         now = loop.time()
-        if now < self._next_active_refresh_at:
+        # Worked out at each poll, so plugging in or driving off shortens the
+        # wait straight away.
+        interval = self._active_refresh_interval()
+        if self._last_active_refresh_at is not None and now < self._last_active_refresh_at + interval:
             return
         if self._live_pushes_are_fresh():
             # The car is awake and pushing, so the data is already fresh; check
             # again at the next poll.
             return
 
-        interval = self.entry.options.get(CONF_ACTIVE_REFRESH_INTERVAL, DEFAULT_ACTIVE_REFRESH_INTERVAL)
-        self._next_active_refresh_at = now + interval
+        self._last_active_refresh_at = now
         try:
             await self.async_execute_command(
                 lambda: self.client.control_condition_inquiry(vehicle_id=self.vehicle_id),
@@ -743,6 +766,27 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         except (DeepalApiError, DeepalAuthError, HomeAssistantError) as err:
             _LOGGER.warning("Deepal active condition refresh failed: %s", err)
+
+    def _active_refresh_interval(self) -> float:
+        """Return the active refresh interval: longer while the S07 sleeps parked.
+
+        Only with the live session running, which brings the data in as soon
+        as the car is switched on or plugged in. Anything unknown keeps the
+        configured interval.
+        """
+        interval = float(self.entry.options.get(CONF_ACTIVE_REFRESH_INTERVAL, DEFAULT_ACTIVE_REFRESH_INTERVAL))
+        task = self._live_mqtt_task
+        if task is None or task.done():
+            return interval
+        condition = (self.data or {}).get("condition") or {}
+        status = condition.get("vehicleStatus")
+        charge = condition.get("charge")
+        if not isinstance(status, dict) or not isinstance(charge, dict):
+            return interval
+        guns = (charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus"))
+        parked = status.get("status") == 2 and status.get("powerStatus") == 0
+        unplugged = None not in guns and 3 not in guns and charge.get("chargeStatus") != 6
+        return max(interval, PARKED_ACTIVE_REFRESH_INTERVAL) if parked and unplugged else interval
 
     async def async_execute_command(
         self,

@@ -129,11 +129,11 @@ After setup, **Configure** holds the poll intervals and options, and only shows 
 **Configure** has two intervals, and shows only the ones that apply to your car:
 
 - **Status poll interval** (default 60 s): how often Home Assistant reads the car's status from the cloud. It reads the cloud's copy and never wakes the car.
-- **Vehicle refresh interval** (default 300 s, S07 with remote commands on): how often Home Assistant asks the car to send fresh data to the cloud. Each request is followed by a few quick status checks, so it costs more calls than a status poll. It's skipped while live pushes are arriving, since the data is already fresh. The S05 doesn't have it: it gets fresh data over MQTT.
+- **Vehicle refresh interval** (default 300 s, S07 with remote commands on): how often Home Assistant asks the car to send fresh data to the cloud. Each request is followed by a few quick status checks, so it costs more calls than a status poll. It's skipped while live pushes are arriving, since the data is already fresh. With live MQTT on, it slows to every 30 minutes while the car is parked, off and unplugged, since switching it on or plugging it in starts pushes by itself. The S05 doesn't have it: it gets fresh data over MQTT.
 
 The vehicle list is read hourly, and the S07's OTA status and firmware version every 6 hours, since they rarely change. All three are also read at startup.
 
-**Keep a live MQTT connection** (S05 and S07) isn't an interval: the car pushes changes about every 30 seconds while it's awake, and the polls keep running underneath. Values the poll doesn't have, such as Speed and Charging power, go unknown five minutes after the pushes stop and come back with the next one.
+**Keep a live MQTT connection** (S05 and S07) isn't an interval: the car pushes changes about every 30 seconds while it's awake, and the polls keep running underneath. Values the poll doesn't have, such as Speed, Charging power and Battery power, go unknown five minutes after the pushes stop and come back with the next one.
 
 [Polling, calls and data sources](docs/polling-and-data-sources.md) lists every call per model, what each costs, and which values come from the poll or from live MQTT.
 
@@ -179,7 +179,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Cabin climate status | ✅ | ✅ | ✅ |
 | Inside temperature, cabin humidity | ✅ | ◐ | ◐ |
 | Cabin air quality / PM2.5 | ◐ | ◐ | ➖ |
-| Outside temperature | 🧪³ ⁴ | ◐ | ➖ |
+| Outside temperature | ➖ | ◐ | ➖ |
 | Tyre pressure | ✅ | ✅ | ➖ |
 | Tyre pressure warning flag | 🧪³ | ✅ | ➖ |
 | Lights (beams, position, turn signals) | ✅ | ✅ | ✅ |
@@ -188,6 +188,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Front boot | 🧪³ | ➖ | ➖ |
 | Speed | ✅³ | ➖ | ◐ |
 | Charging power (kW) | ✅³ | ➖ | ➖ |
+| Battery power (kW, driving and regen) | ✅³ | ➖ | ➖ |
 | Dashboard warning lights | 🧪³ ⁵ | 🧪 | ➖ |
 | Location (device tracker) | ✅⁶ | 🧪⁶ | ➖ |
 | Live updates between polls | ✅³ | 🧪³ | ➖ |
@@ -199,7 +200,6 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 ¹ Opt-in, and untested on a real S05.
 ² BEV only; not implemented for the S05 PHEV, whose charging-schedule plan behaves differently.
 ³ With **Keep a live MQTT connection** on. On the S07 these come from the live pushes; REST doesn't have them.
-⁴ The scale is a best guess from one reading; see the changelog.
 ⁵ Only if the car sends the same signals as the S05. Not seen on an S07 yet.
 ⁶ With **Vehicle location** on in **Configure** (off for new setups). See [Location](#location).
 
