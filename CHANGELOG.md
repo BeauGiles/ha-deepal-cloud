@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta22) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -51,7 +51,7 @@ Everything from the 0.4.7 betas (beta1 to beta22) since 0.4.6, in one place. The
 
 - **S07 charging no longer sticks after unplugging.** With live MQTT on, the car's plug readings clear Charging status, cable and remaining time when the poll is stale.
 - **Charging power ignores regenerative braking**, and **Charging status only says Charge Complete with a plug in.**
-- **Location: one-off jumps of about 74 km are held back.**
+- **Location: jumps of about 74 km are held back**, including the ones that come as the parked car wakes, and the tracker keeps its last position when a wake-up has no GPS fix.
 - **S07 Charge status no longer sticks on Not Charging** after plugging in with live MQTT on.
 - **S07 live values no longer flip back** at each vehicle refresh or new MQTT session, and the odometer keeps its decimal.
 - **Live MQTT sessions no longer drop after about 90 seconds** (S05 too), APAC accounts use the Singapore CA gateway, and live MQTT recovers straight away when the login expires.
@@ -63,6 +63,13 @@ Everything from the 0.4.7 betas (beta1 to beta22) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta23] - 2026-12-12
+
+### Fixed
+
+- **Location still jumped about 74 km while parked.** The parked S07 wakes about every 30 minutes, and its first GPS fix is sometimes 40 arc-minutes of latitude out. Beta12 only held back moves faster than 300 km/h, and 74 km in the 30 minutes the car slept looked like 168 km/h, so on an AU S07 the tracker went Away for about 30 seconds several times a night. That slip, and any move of over 1 km while the car has stayed parked and off, now needs a minute of readings at the new place before the tracker follows. A real drive still moves it straight away.
+- **Location went unknown for a few seconds** each time the parked S07 woke with no GPS fix yet. It now keeps the last position. Turning location sharing off in the car still clears it.
 
 ## [0.4.7-beta22] - 2026-12-12
 
