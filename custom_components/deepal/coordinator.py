@@ -245,6 +245,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # a full snapshot every 30 s and small change-only deltas in
             # between (seen 2026-12-11), so accumulate pushes: a delta must not
             # drop the fields or raw signals the previous snapshot set.
+            self._forget_unplugged_state(condition)
             self._live_overlay = merge_condition(self._live_overlay or {}, condition)
             self._live_overlay_at_ms = int(time.time() * 1000)
             self._track_live_fan(condition)
@@ -359,6 +360,29 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if live is None or not isinstance(status, dict) or not self._live_pushes_are_fresh():
             return condition
         return {**condition, "vehicleStatus": {**status, "status": live}}
+
+    def _forget_unplugged_state(self, push: dict[str, Any]) -> None:
+        """Drop the "not charging" an earlier unplugged push left in the overlay.
+
+        Both guns at 0 also set the charging status to not charging and the
+        time left to 0. A later push with a gun connected only sets that gun,
+        and pushes accumulate, so the old "not charging" stayed and was applied
+        over the poll for the whole charge (AU S07, 2026-12-12: Charge status
+        said Not Charging at 44 A until the integration was reloaded).
+        """
+        charge = push.get("charge")
+        if not isinstance(charge, dict) or 3 not in (charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus")):
+            return
+        kept = (self._live_overlay or {}).get("charge")
+        if not isinstance(kept, dict):
+            return
+        stale = {"chargeStatus", "remainChargeTime"} - charge.keys()
+        self._live_overlay["charge"] = {
+            key: value
+            for key, value in kept.items()
+            if key not in stale and not (key in ("chargeConStatus", "dcChargeGunConnectStatus") and value == 0)
+        }
+
 
     def _keep_live_plug_state(
         self, condition: dict[str, Any], overlay: dict[str, Any], rest_charge: tuple[Any, ...]
