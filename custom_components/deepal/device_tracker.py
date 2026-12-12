@@ -74,6 +74,34 @@ def _gps_coordinates(condition: dict[str, Any]) -> tuple[float | None, float | N
 MAX_PLAUSIBLE_KMH = 300.0
 #: Readings this close count as the same place (GPS wander, the zone edge).
 SAME_PLACE_KM = 1.0
+#: The bad fix seen on an AU S07: latitude out by 40 arc-minutes, longitude right.
+LATITUDE_SLIP_DEG = 40 / 60
+#: How close a reading has to be to that slip to count as one (about 300 m).
+SLIP_TOLERANCE_DEG = 0.003
+#: A reading held back as a slip or as a parked car moving is only believed
+#: once readings at that place span at least this much GPS time.
+CONFIRM_SECONDS = 60.0
+
+
+def _is_parked(condition: dict[str, Any]) -> bool | None:
+    """True when the car is parked and off, False when it's on or in use, None if unknown.
+
+    Same test as the coordinator's parked refresh: Vehicle status 2 (Parked)
+    and power status 0 (off).
+    """
+    status = condition.get("vehicleStatus") if isinstance(condition, dict) else None
+    if not isinstance(status, dict):
+        return None
+    car, power = _as_int(status.get("status")), _as_int(status.get("powerStatus"))
+    if car is None and power is None:
+        return None
+    return car == 2 and power == 0
+
+
+def _is_latitude_slip(a: tuple[float, float], b: tuple[float, float]) -> bool:
+    """True when b is a out by 40 arc-minutes of latitude with the longitude unchanged."""
+    lat_off = abs(abs(a[0] - b[0]) - LATITUDE_SLIP_DEG)
+    return lat_off <= SLIP_TOLERANCE_DEG and abs(a[1] - b[1]) <= SLIP_TOLERANCE_DEG
 
 
 def _distance_km(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -97,22 +125,36 @@ def _gps_seconds(value: Any) -> float | None:
 
 
 class _JumpFilter:
-    """Hold back a single reading that jumps further than the car could travel.
+    """Hold back readings that jump further than the car could have gone.
 
-    On an AU S07 (2026-12-11) one kind of cloud report twice put the car about
-    74 km away for one update: the latitude out by exactly 40 arc-minutes,
-    the longitude right, and the next live push back where the car was. A
-    reading that would mean more than ``MAX_PLAUSIBLE_KMH`` is held back;
-    if the next one agrees with it, the move was real and it is accepted.
+    On an AU S07 (2026-12-11 and 12) one kind of report put the car about
+    74 km away: the latitude out by exactly 40 arc-minutes, the longitude
+    right, and a later reading back where the car was. It comes as the parked
+    car wakes, about every 30 minutes, sometimes twice a few seconds apart.
+
+    A reading is held back when it would mean more than ``MAX_PLAUSIBLE_KMH``.
+    If the next reading agrees with it, the move was real and it is accepted.
+
+    Two kinds are held back even after a long gap, because 74 km in the 30
+    minutes the car slept looks like a normal speed: the 40 arc-minute slip,
+    and any move of over ``SAME_PLACE_KM`` while the car has stayed parked and
+    off since the last accepted reading. These need readings at the new place
+    spanning ``CONFIRM_SECONDS``, or a reading that moves on from it at a
+    possible speed (a drive the parked flag missed).
     """
 
     def __init__(self) -> None:
         self.accepted: tuple[float, float] | None = None
         self._accepted_at: float | None = None
         self._pending: tuple[float, float] | None = None
+        self._pending_at: float | None = None
+        self._pending_strict = False
+        self._parked_since_accept = False
         self._last_key: tuple[Any, ...] | None = None
 
-    def update(self, fix: tuple[float, float], gps_time: Any) -> tuple[float, float]:
+    def update(self, fix: tuple[float, float], gps_time: Any, parked: bool | None = None) -> tuple[float, float]:
+        if parked is False:
+            self._parked_since_accept = False  # switched on or driven since
         key = (*fix, gps_time)
         if key == self._last_key and self.accepted is not None:
             return self.accepted
@@ -120,23 +162,51 @@ class _JumpFilter:
         at = _gps_seconds(gps_time)
         if at is None:
             at = time.time()
-        if self.accepted is None or self._plausible(fix, at):
-            self._accept(fix, at)
-        elif self._pending is not None and _distance_km(fix, self._pending) <= SAME_PLACE_KM:
-            self._accept(fix, at)  # two readings agree: the car really moved
+        if self.accepted is None:
+            self._accept(fix, at, parked)
+            return self.accepted
+        strict = self._strict(fix, parked)
+        if self._plausible(fix, at, strict):
+            self._accept(fix, at, parked)
+        elif self._confirms_pending(fix, at):
+            self._accept(fix, at, parked)  # the car really moved
         else:
-            self._pending = fix
+            if self._pending is None or _distance_km(fix, self._pending) > SAME_PLACE_KM:
+                self._pending, self._pending_at = fix, at
+            self._pending_strict = strict
         return self.accepted
 
-    def _plausible(self, fix: tuple[float, float], at: float) -> bool:
+    def _strict(self, fix: tuple[float, float], parked: bool | None) -> bool:
+        """True when the move is the known slip, or a parked car moving."""
+        if _distance_km(self.accepted, fix) <= SAME_PLACE_KM:
+            return False
+        if _is_latitude_slip(self.accepted, fix):
+            return True
+        return parked is True and self._parked_since_accept
+
+    def _plausible(self, fix: tuple[float, float], at: float, strict: bool) -> bool:
         distance = _distance_km(self.accepted, fix)
         if distance <= SAME_PLACE_KM:
             return True
+        if strict:
+            return False
         hours = max(at - (self._accepted_at or at), 0.0) / 3600
         return hours > 0 and distance / hours <= MAX_PLAUSIBLE_KMH
 
-    def _accept(self, fix: tuple[float, float], at: float) -> None:
-        self.accepted, self._accepted_at, self._pending = fix, at, None
+    def _confirms_pending(self, fix: tuple[float, float], at: float) -> bool:
+        if self._pending is None:
+            return False
+        distance = _distance_km(fix, self._pending)
+        since = at - (self._pending_at or at)
+        if distance <= SAME_PLACE_KM:
+            return not self._pending_strict or since >= CONFIRM_SECONDS
+        # Moving on from the held reading at a possible speed: a real drive.
+        return self._pending_strict and since > 0 and distance / (since / 3600) <= MAX_PLAUSIBLE_KMH
+
+    def _accept(self, fix: tuple[float, float], at: float, parked: bool | None) -> None:
+        self.accepted, self._accepted_at = fix, at
+        self._pending, self._pending_at, self._pending_strict = None, None, False
+        self._parked_since_accept = parked is True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
@@ -173,11 +243,16 @@ class DeepalLocationTracker(DeepalEntity, TrackerEntity):
         return SourceType.GPS
 
     def _fix(self) -> tuple[float | None, float | None]:
-        lat, lng = _gps_coordinates(self.condition)
+        condition = self.condition
+        loc = condition.get("locationGeo") if isinstance(condition, dict) else None
+        if isinstance(loc, dict) and _as_int(loc.get("locationSwitch")) == 0:
+            return None, None  # location sharing switched off in the car
+        lat, lng = _gps_coordinates(condition)
         if lat is None or lng is None:
-            return None, None
-        loc = self.condition.get("locationGeo") or {}
-        return self._jumps.update((lat, lng), loc.get("gpsTime"))
+            # The parked S07 often wakes with no fix yet (blank GPS time, no
+            # satellites). Keep the last good position instead of going unknown.
+            return self._jumps.accepted or (None, None)
+        return self._jumps.update((lat, lng), loc.get("gpsTime"), _is_parked(condition))
 
     @property
     def latitude(self) -> float | None:

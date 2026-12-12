@@ -136,11 +136,12 @@ class TestLocationJumpFilter:
         assert jumps.update(self.NEARBY, "2026-12-11 03:16:32") == self.NEARBY
 
     def test_a_real_move_is_accepted_when_the_next_reading_agrees(self):
+        # Not the 40 arc-minute slip: from beta23 that needs a minute of readings.
         jumps = self._filter()
         jumps.update(self.HOME, "2026-12-11 03:16:02")
-        far = (-33.1984, 151.2099)
+        far = (-34.40, 151.21)
         assert jumps.update(far, "2026-12-11 03:16:07") == self.HOME
-        assert jumps.update((-33.1986, 151.2100), "2026-12-11 03:16:32") == (-33.1986, 151.2100)
+        assert jumps.update((-34.4002, 151.2101), "2026-12-11 03:16:32") == (-34.4002, 151.2101)
 
     def test_normal_driving_passes(self):
         jumps = self._filter()
@@ -152,7 +153,8 @@ class TestLocationJumpFilter:
     def test_a_long_gap_allows_a_big_move(self):
         jumps = self._filter()
         jumps.update(self.HOME, "2026-12-11 01:00:00")
-        assert jumps.update(self.GLITCH, "2026-12-11 03:00:00") == self.GLITCH
+        far = (-34.40, 151.21)
+        assert jumps.update(far, "2026-12-11 03:00:00") == far
 
     def test_the_same_reading_repeated_is_not_a_second_vote(self):
         jumps = self._filter()
