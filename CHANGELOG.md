@@ -4,7 +4,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.0] (Unreleased)
 
-Everything from the 0.4.7 betas (beta1 to beta21) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta22) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -52,6 +52,7 @@ Everything from the 0.4.7 betas (beta1 to beta21) since 0.4.6, in one place. The
 - **S07 charging no longer sticks after unplugging.** With live MQTT on, the car's plug readings clear Charging status, cable and remaining time when the poll is stale.
 - **Charging power ignores regenerative braking**, and **Charging status only says Charge Complete with a plug in.**
 - **Location: one-off jumps of about 74 km are held back.**
+- **S07 Charge status no longer sticks on Not Charging** after plugging in with live MQTT on.
 - **S07 live values no longer flip back** at each vehicle refresh or new MQTT session, and the odometer keeps its decimal.
 - **Live MQTT sessions no longer drop after about 90 seconds** (S05 too), APAC accounts use the Singapore CA gateway, and live MQTT recovers straight away when the login expires.
 - **"Too many attempts" at login is explained** instead of blaming the email address.
@@ -62,6 +63,12 @@ Everything from the 0.4.7 betas (beta1 to beta21) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta22] - 2026-12-12
+
+### Fixed
+
+- **Charge status stuck on Not Charging after plugging in (S07 with live MQTT).** When the car last reported no plug, the integration also stored "not charging, 0 minutes left". Plugging in updated the plug but left that stored, so Charge status said Not Charging and Charging power read 0 for the whole charge until the integration was reloaded. Plugging in now clears it.
 
 ## [0.4.7-beta21] - 2026-12-11
 
