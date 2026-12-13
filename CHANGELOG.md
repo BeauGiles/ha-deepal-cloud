@@ -53,6 +53,7 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 - **Charging power ignores regenerative braking**, and **Charging status only says Charge Complete with a plug in.**
 - **Location: jumps of about 74 km are held back**, including the ones that come as the parked car wakes, and the tracker keeps its last position when a wake-up has no GPS fix.
 - **S07 Charge status no longer sticks on Not Charging** after plugging in with live MQTT on.
+- **S07 Speed stays at 0 while parked** instead of flipping between 0 and unknown.
 - **S07 live values no longer flip back** at each vehicle refresh or new MQTT session, and the odometer keeps its decimal.
 - **Live MQTT sessions no longer drop after about 90 seconds** (S05 too), APAC accounts use the Singapore CA gateway, and live MQTT recovers straight away when the login expires.
 - **"Too many attempts" at login is explained** instead of blaming the email address.
@@ -63,6 +64,12 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta24] - 2026-12-13
+
+### Fixed
+
+- **Speed flipped between 0 and unknown while parked (S07 with live MQTT).** Speed is only sent in the live pushes, so it is forgotten five minutes after the last one to avoid a parked car still "doing 60". That also threw away a last reading of 0, so the parked history was a row of gaps. A last speed of 0 is now kept; a speed above 0 is still cleared.
 
 ## [0.4.7-beta23] - 2026-12-12
 

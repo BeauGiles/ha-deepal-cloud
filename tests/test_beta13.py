@@ -69,6 +69,22 @@ class TestCabinFanLevel:
         assert "airConditioningHairRatings" not in raw
         assert raw["carStatus"] == 1
 
+    def test_parked_zero_speed_survives_expiry(self):
+        coordinator, _ = make_coordinator()
+        coordinator._live_overlay = {"vehicleStatus": {"speed": 0.0}, "rawMqtt": {"vehicleSpeed": 0, "totalVoltage": 400}}
+        coordinator._live_overlay_at_ms = int(time.time() * 1000) - 3600 * 1000
+        coordinator._expire_volatile_live_values()
+        assert coordinator._live_overlay["vehicleStatus"]["speed"] == 0
+        assert coordinator._live_overlay["rawMqtt"] == {"vehicleSpeed": 0}
+
+    def test_moving_speed_still_expires(self):
+        coordinator, _ = make_coordinator()
+        coordinator._live_overlay = {"vehicleStatus": {"speed": 60.0}, "rawMqtt": {"vehicleSpeed": 60}}
+        coordinator._live_overlay_at_ms = int(time.time() * 1000) - 3600 * 1000
+        coordinator._expire_volatile_live_values()
+        assert "speed" not in coordinator._live_overlay["vehicleStatus"]
+        assert coordinator._live_overlay["rawMqtt"] == {}
+
 
 def test_raw_signal_sensors_record_history_only_while_debugging():
     from homeassistant.const import MATCH_ALL
