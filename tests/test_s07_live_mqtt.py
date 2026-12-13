@@ -429,5 +429,5 @@ class TestBeta4Fixes:
         from custom_components.deepal import sensor as s
 
         stamp = next(d for d in s.SENSORS if d.key == "last_updated_at")
-        assert stamp.entity_registry_enabled_default is False
+        assert stamp.entity_registry_enabled_default is True
         assert s.DeepalRawConditionSensor._unrecorded_attributes == frozenset({MATCH_ALL})

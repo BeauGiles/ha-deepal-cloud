@@ -65,6 +65,12 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
 
+## [0.4.7-beta25] - 2026-12-13
+
+### Changed
+
+- **Vehicle data timestamp (`last_updated_at`) is enabled by default** for new installs. The vehicle card uses it for the “Updated … ago” line when telematics are stale. Existing installs that already have the entity disabled stay as they are — enable it under the device if you want it. Disable it again if the logbook feels noisy.
+
 ## [0.4.7-beta24] - 2026-12-13
 
 ### Fixed

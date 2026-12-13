@@ -177,9 +177,9 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         path=("lastUpdatedAt",),
         timestamp_ms=True,
-        # Changes on every poll and live push, so it mostly adds history and
-        # logbook noise. Off for new installs; enable it if you want it.
-        entity_registry_enabled_default=False,
+        # Useful for the vehicle card “Updated …” line when telematics are stale.
+        # Still a diagnostic; disable it if the logbook feels noisy.
+        entity_registry_enabled_default=True,
     ),
     DeepalSensorDescription(
         key="inside_temp",
