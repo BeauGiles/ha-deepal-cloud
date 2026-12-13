@@ -93,6 +93,8 @@ def test_raw_signal_sensors_record_history_only_while_debugging():
     assert sensor.DeepalSdaDataSensor._unrecorded_attributes == frozenset({MATCH_ALL})
     assert sensor.DeepalMqttDataSensorRecorded._unrecorded_attributes == frozenset()
     assert sensor.DeepalSdaDataSensorRecorded._unrecorded_attributes == frozenset()
+    assert sensor.DeepalLastUpdatedSensor._record_history is False
+    assert sensor.DeepalLastUpdatedSensorRecorded._record_history is True
 
 
 class TestLiveClimateOn:

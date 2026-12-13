@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -14,15 +15,57 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import MATCH_ALL, PERCENTAGE, UnitOfLength, UnitOfPower, UnitOfTemperature, UnitOfVolume
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.recorder import get_instance as get_recorder_instance
 
 from .api import mqtt_unmapped_attributes, sda_unmapped_attributes, tlv_unmapped_attributes
-from .const import CONF_ENABLE_API_LOGGING, CONF_ENABLE_LIVE_MQTT, vehicle_uses_mqtt, vehicle_uses_sda, vehicle_uses_tlv
+from .const import (
+    CONF_ENABLE_API_LOGGING,
+    CONF_ENABLE_LIVE_MQTT,
+    DOMAIN,
+    vehicle_uses_mqtt,
+    vehicle_uses_sda,
+    vehicle_uses_tlv,
+)
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 from .gating import async_add_supported
+
+_RECORDER_EXCLUDE_KEY = f"{DOMAIN}_unrecorded_entity_ids"
+_RECORDER_FILTER_WRAPPED = f"{DOMAIN}_recorder_filter_wrapped"
+
+
+@callback
+def _async_exclude_entity_from_recorder(hass: HomeAssistant, entity_id: str) -> Callable[[], None]:
+    """Keep one entity out of history/logbook while leaving its live state available.
+
+    Home Assistant has no first-class “don’t record this entity” flag for
+    integrations yet, so we wrap the recorder’s entity filter the same way for
+    every Deepal entity that opts out. Redacted API logging reloads the entry
+    onto the recorded class instead.
+    """
+    excluded: set[str] = hass.data.setdefault(_RECORDER_EXCLUDE_KEY, set())
+    excluded.add(entity_id)
+
+    try:
+        instance = get_recorder_instance(hass)
+    except KeyError:
+        return lambda: excluded.discard(entity_id)
+
+    if not hass.data.get(_RECORDER_FILTER_WRAPPED):
+        previous = instance.entity_filter
+
+        def _filter(eid: str) -> bool:
+            if eid in hass.data.get(_RECORDER_EXCLUDE_KEY, ()):
+                return False
+            return True if previous is None else previous(eid)
+
+        instance.entity_filter = _filter
+        hass.data[_RECORDER_FILTER_WRAPPED] = True
+
+    return lambda: excluded.discard(entity_id)
 
 
 def _path_value(data: dict[str, Any], path: tuple[str | int, ...]) -> Any:
@@ -169,17 +212,6 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         device_class=SensorDeviceClass.SPEED,
         state_class=SensorStateClass.MEASUREMENT,
         path=("vehicleStatus", "speed"),
-    ),
-    DeepalSensorDescription(
-        key="last_updated_at",
-        translation_key="last_updated_at",
-        device_class=SensorDeviceClass.TIMESTAMP,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        path=("lastUpdatedAt",),
-        timestamp_ms=True,
-        # Changes on every poll and live push, so it mostly adds history and
-        # logbook noise. Off for new installs; enable it if you want it.
-        entity_registry_enabled_default=False,
     ),
     DeepalSensorDescription(
         key="inside_temp",
@@ -498,8 +530,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     settings = entry.data | entry.options
     # With redacted API logging on, the raw-signal sensors keep their
     # attributes in history too, for debugging. Changing the option reloads
-    # the entry, which picks the class again.
+    # the entry, which picks the class again. The vehicle-data timestamp uses
+    # the same switch so it only fills history while debugging.
     recorded = bool(settings.get(CONF_ENABLE_API_LOGGING, False))
+    stamp_sensor = DeepalLastUpdatedSensorRecorded if recorded else DeepalLastUpdatedSensor
+    async_add_entities([stamp_sensor(coordinator)])
     sda_sensor = DeepalSdaDataSensorRecorded if recorded else DeepalSdaDataSensor
     mqtt_sensor = DeepalMqttDataSensorRecorded if recorded else DeepalMqttDataSensor
     if vehicle_uses_sda(vehicle):
@@ -630,6 +665,41 @@ class DeepalSensor(DeepalEntity, SensorEntity):
                 "levels": {"0": "Off", "1": "Low", "2": "Medium", "3": "High"},
             }
         return None
+
+
+class DeepalLastUpdatedSensor(DeepalEntity, SensorEntity):
+    """Vehicle data timestamp for the card; history only while debugging.
+
+    Enabled by default so the vehicle card can show “Updated … ago” when
+    telematics are stale. The value changes on every poll and live push, so by
+    default it is kept out of the recorder (live state still updates). With
+    redacted API logging on, ``DeepalLastUpdatedSensorRecorded`` keeps history.
+    """
+
+    _attr_translation_key = "last_updated_at"
+    _attr_name = "Vehicle data timestamp"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_registry_enabled_default = True
+    _record_history = False
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "last_updated_at")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if not self._record_history:
+            self.async_on_remove(_async_exclude_entity_from_recorder(self.hass, self.entity_id))
+
+    @property
+    def native_value(self) -> datetime | None:
+        return _millis_to_datetime(self.condition.get("lastUpdatedAt"))
+
+
+class DeepalLastUpdatedSensorRecorded(DeepalLastUpdatedSensor):
+    """Vehicle data timestamp kept in history (API logging on)."""
+
+    _record_history = True
 
 
 class DeepalRawConditionSensor(DeepalEntity, SensorEntity):

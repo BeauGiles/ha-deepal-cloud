@@ -13,7 +13,7 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 - **The Max charge limit, Charging schedule start time and Charging schedule end time sensors are gone.** Use the Charge limit number and the Charging schedule start and end time entities instead, and remove the orphaned sensors from Settings → Devices & services → Entities.
 - **Reauthenticate is now Reconfigure**, in the integration's three-dot menu. The "Reauthenticate now" tickbox in Configure is gone.
 - **New setups have Vehicle location off.** Existing entries keep their tracker until you turn the new **Vehicle location** switch off in Configure.
-- **"Vehicle data timestamp" is disabled by default for new installs**, and **"Raw condition data" no longer writes its attributes to the recorder.**
+- **"Vehicle data timestamp" is enabled by default** but stays out of history unless redacted API logging is on. **"Raw condition data" no longer writes its attributes to the recorder.**
 - **Lamps with no reading show as unknown** instead of on (the car sends 3 for "no reading").
 - **Right-hand-drive S07: the driver and front passenger seat entities swap seats**, because they were the wrong way round. Their earlier history belongs to the other seat.
 
@@ -30,7 +30,7 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 - **Dashboard warning lights (beta).** Eleven sensors on the S05 (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering), and on the S07 if it ever sends them. A light must stay lit for 60 seconds while the car is ready before the sensor turns on.
 - **Experimental Front defrost switch**, only on cars whose app offers defrost. The S07 has no remote defrost, so it doesn't get one.
 - **"MQTT data" sensor** for the S05, and for the S07 with live MQTT on: every raw signal no entity reads yet. It and the E07's "SDA data" sensor are enabled by default, and stay out of the Activity log.
-- **Raw signal history while debugging:** with redacted API logging on, the MQTT data and SDA data sensors keep their raw signals in history.
+- **Raw signal history while debugging:** with redacted API logging on, the MQTT data and SDA data sensors keep their raw signals in history, and the vehicle data timestamp is recorded too.
 - **Download diagnostics additions:** an `api_capture` of the last 300 redacted REST and MQTT exchanges (with redacted API logging on), a `live_mqtt` health section, a `location_check` section, and more read-only endpoint probes, now run on the S05 as well.
 - **The control PIN is checked with Changan** when you change it in Configure.
 - **Documentation:** a shorter README, a separate-account guide, and new pages for [entities](docs/entities.md), [diagnostics](docs/diagnostics.md), [regions](docs/regions.md), [polling, calls and data sources](docs/polling-and-data-sources.md) and [MQTT findings](docs/mqtt-app-findings.md). [TESTING.md](TESTING.md) lists what has been checked on a real car, and [TODO.md](TODO.md) the open work.
@@ -64,6 +64,13 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 ### Not confirmed yet
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
+
+## [0.4.7-beta25] - 2026-12-13
+
+### Changed
+
+- **Vehicle data timestamp (`last_updated_at`) is enabled by default** for new installs so the vehicle card can show “Updated … ago” when telematics are stale. Existing installs that already have the entity disabled stay as they are — enable it under the device if you want it.
+- **That timestamp stays out of history and the Activity log unless redacted API logging is on.** The live value still updates for the card; only the recorder is skipped. Turn on **Enable redacted API logging** when you want its history (same switch as MQTT data / SDA data).
 
 ## [0.4.7-beta24] - 2026-12-13
 
