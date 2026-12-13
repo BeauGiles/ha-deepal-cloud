@@ -431,10 +431,16 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         status = overlay.get("vehicleStatus")
         raw = overlay.get("rawMqtt")
-        if isinstance(status, dict) and "speed" in status:
+        # A last speed of 0 stays: the car stopped before it went quiet, so
+        # 0 is still true, and dropping it turned the parked history into a
+        # 0/unknown sawtooth. Only a nonzero reading is forgotten.
+        parked = isinstance(status, dict) and status.get("speed") == 0
+        if isinstance(status, dict) and "speed" in status and not parked:
             overlay["vehicleStatus"] = {k: v for k, v in status.items() if k != "speed"}
         if isinstance(raw, dict) and _VOLATILE_SIGNALS & raw.keys():
-            overlay["rawMqtt"] = {k: v for k, v in raw.items() if k not in _VOLATILE_SIGNALS}
+            overlay["rawMqtt"] = {
+                k: v for k, v in raw.items() if k not in _VOLATILE_SIGNALS or (parked and k == "vehicleSpeed")
+            }
 
     def _overlay_is_newer(self, condition: dict[str, Any]) -> bool:
         """Return whether the live overlay arrived after the REST condition's own timestamp."""
