@@ -2,6 +2,12 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.5.1-beta1] - 2026-12-15
+
+### Changed
+
+- **Experiment: the MQTT auth token is cached for 5 minutes instead of 1** (`MQTT_TOKEN_TTL` 60s to 300s). The live MQTT session reconnects about every 4 minutes and re-fetched the token each time, which is the main source of `getAuthTokenByUserId` calls on an idle S07. A longer cache lets consecutive reconnects reuse one token and cut those calls, as long as the token is still valid at reconnect time. If it is not, the broker may reject a reused token and the live session reconnects more slowly until the cache expires; the regular poll is unaffected. Watch the next diagnostics download: fewer `getAuthTokenByUserId` records with no rise in `invalided token` means keep it, otherwise revert the one line.
+
 ## [0.5.0] - 2026-12-15
 
 Everything from the 0.4.7 betas (beta1 to beta32) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.

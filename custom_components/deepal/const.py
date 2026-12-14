@@ -209,7 +209,7 @@ MQTT_LIVE_ERROR_BACKOFF_MAX = 120  # seconds
 # The CA bootstrap is per vehicle and practically static, and the auth token is
 # account level, so both are reused instead of fetched on every MQTT session.
 MQTT_CONFIG_TTL = 660  # seconds (about two default poll cycles)
-MQTT_TOKEN_TTL = 60  # seconds
+MQTT_TOKEN_TTL = 300  # seconds (0.5.1-beta1 experiment: reuse the token across ~4-minute live reconnects)
 
 # After an HTTP 429 the integration stops calling the API for the gateway's
 # Retry-After (at least the minimum, at most the maximum) instead of retrying.

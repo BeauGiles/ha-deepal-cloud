@@ -142,10 +142,12 @@ class TestCache:
         asyncio.run(client._mqtt_config("2"))
         assert client.calls == ["getConnConf", "getConnConf"]
 
-    def test_token_is_reused_for_a_minute(self, clock):
+    def test_token_is_reused_within_the_ttl_and_refetched_after(self, clock):
+        from custom_components.deepal.const import MQTT_TOKEN_TTL
+
         client = make_client(responses={"getAuthTokenByUserId": [{"authToken": "T1"}, {"authToken": "T2"}]})
         assert asyncio.run(client._mqtt_token()) == "T1"
-        clock["t"] += 59
+        clock["t"] += MQTT_TOKEN_TTL - 1
         assert asyncio.run(client._mqtt_token()) == "T1"
         clock["t"] += 2
         assert asyncio.run(client._mqtt_token()) == "T2"
