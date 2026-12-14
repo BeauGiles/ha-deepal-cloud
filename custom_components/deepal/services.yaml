@@ -124,16 +124,17 @@ send_test_command:
 send_test_mqtt_command:
   name: Send test MQTT command (experimental)
   description: >-
-    Sends one raw MQTT command to an S05 (MQTT) car, for probing undocumented
-    "Cnr_*" command codes and their parameter shapes from Home Assistant without
-    a proxy (for example Cnr_SocChrgTarSet for the charge target,
-    Cnr_DchaSocLimitSet for the discharge limit, Cnr_RemPwrUpSet for power
-    saving, or the Cnr_ActCamp* camp-mode codes). The overseas 2.0 app reveals
-    the method names but not the parameters each expects, so this fires a
-    candidate so the car's response can be read. Unconfirmed, never sent by the
-    integration itself, and the car may reject or ignore it. Needs remote
-    commands enabled and a control PIN set. MQTT (S05) only - the REST (S07) and
-    SDA (E07) command paths are unrelated and are not reachable this way.
+    Sends one raw MQTT command to an S05 (MQTT) or S07 (TLV) car, for probing
+    undocumented "Cnr_*" command codes and their parameter shapes from Home
+    Assistant without a proxy (for example Cnr_SocChrgTarSet for the charge
+    target, Cnr_DchaSocLimitSet for the discharge limit, Cnr_RemPwrUpSet for
+    power saving, or the Cnr_ActCamp* camp-mode codes). The overseas 2.0 app
+    reveals the method names but not the parameters each expects, so this fires
+    a candidate so the car's response can be read. Unconfirmed, never sent by
+    the integration itself, and the car may reject or ignore it. Needs remote
+    commands enabled and a control PIN set. On the S07 it is untested whether
+    the car acts on MQTT commands at all; its normal commands go over REST. The
+    E07 (SDA) is not reachable this way.
   fields:
     method:
       name: Method
@@ -163,6 +164,15 @@ send_test_mqtt_command:
       example: '{"SocChrgTar": 80}'
       selector:
         object:
+    encrypted:
+      name: Encrypted
+      description: >-
+        Send the command encrypted (gzip and AES), as the S05 expects. Turn it
+        off to send the plain JSON envelope the S07 pushes its reports in.
+      required: false
+      default: true
+      selector:
+        boolean:
     entry_id:
       name: Config entry
       description: Which Deepal account entry to use, if more than one is loaded.

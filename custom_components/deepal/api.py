@@ -2988,6 +2988,7 @@ class DeepalClient:
         method: str,
         params: dict[str, Any],
         wake_only: bool = False,
+        encrypted: bool = True,
     ) -> str:
         """Run one MQTT command exchange, dropping the cached CA bootstrap if it fails."""
         try:
@@ -2997,6 +2998,7 @@ class DeepalClient:
                 method=method,
                 params=params,
                 wake_only=wake_only,
+                encrypted=encrypted,
             )
         except DeepalApiError:
             self._invalidate_mqtt_caches()
@@ -3010,6 +3012,7 @@ class DeepalClient:
         method: str,
         params: dict[str, Any],
         wake_only: bool = False,
+        encrypted: bool = True,
     ) -> str:
         """Wake the vehicle, publish one command, and wait for its broker response.
 
@@ -3017,7 +3020,8 @@ class DeepalClient:
         physical command is deliberately published exactly once: a lost
         acknowledgement must not cause a second physical action. With
         ``wake_only`` the exchange stops after the wake request is answered and
-        no command (and no control PIN) is involved.
+        no command (and no control PIN) is involved. With ``encrypted`` off the
+        wake and command go out in the plain envelope (``e=0``) the S07 pushes in.
         """
         if not wake_only:
             if not self.commands_available:
@@ -3126,6 +3130,7 @@ class DeepalClient:
                                 service_code="TxWakeup",
                                 method="Cnr_ReWakeup",
                                 params={},
+                                encrypted=encrypted,
                             )
                             writer.write(
                                 _mqtt_publish_packet(command_pub_topic, wake_request)
@@ -3162,6 +3167,7 @@ class DeepalClient:
                             service_code=service_code,
                             method=method,
                             params=params,
+                            encrypted=encrypted,
                         )
                         writer.write(_mqtt_publish_packet(command_pub_topic, request))
                         await writer.drain()
@@ -3621,20 +3627,25 @@ class DeepalClient:
         service_code: str,
         method: str,
         params: dict[str, Any],
+        encrypted: bool = True,
     ) -> dict[str, Any]:
-        """Build the encrypted VDP command envelope used by MQTT vehicles."""
+        """Build the VDP command envelope used by MQTT vehicles.
+
+        Encrypted (``e=1``, gzip, AES) as the S05 expects by default; with
+        ``encrypted`` off, the plain ``e=0`` / ``unzip`` form the S07 pushes in.
+        """
         sers = [{"service_code": service_code, "command_code": method, "params": params}]
         return {
             "did": device_did,
             "r": req_id,
             "v": "v1.0.0",
             "mt": "commands",
-            "e": 1,
-            "z": "gzip",
+            "e": 1 if encrypted else 0,
+            "z": "gzip" if encrypted else "unzip",
             "tf": 0,
             "dt": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             "b": {"ruid": login_did},
-            "sers": _mqtt_aes_encrypt(sers, secret_key, req_id),
+            "sers": _mqtt_aes_encrypt(sers, secret_key, req_id) if encrypted else sers,
             "rt": "",
         }
 
@@ -4005,8 +4016,9 @@ class DeepalClient:
         method: str,
         service_code: str,
         params: dict[str, Any] | None = None,
+        encrypted: bool = True,
     ) -> str:
-        """Experimental: send one raw MQTT command (any ``Cnr_*`` method) to an S05 vehicle.
+        """Experimental: send one raw MQTT command (any ``Cnr_*`` method) to an S05 or S07.
 
         For probing undocumented MQTT command codes and, above all, their
         parameter shapes (for example ``Cnr_SocChrgTarSet`` for the charge
@@ -4015,8 +4027,10 @@ class DeepalClient:
         mode) from Home Assistant, without a proxy. The app exposes the method
         names but not the ``params`` each expects, so this fires a candidate so
         the car's response can be read. Unconfirmed, never sent by the
-        integration on its own, and the car may reject or ignore it. MQTT (S05)
-        only; the REST (S07) and SDA (E07) command shapes are unrelated.
+        integration on its own, and the car may reject or ignore it. Works on the
+        S05 and, untested, the S07, whose broker config also lists the command
+        topics; ``encrypted`` off sends the plain envelope the S07 pushes in. The
+        E07 (SDA) is not reachable this way.
 
         Goes through the same wake/sign/publish/await path as the real MQTT
         commands, so remote commands must be enabled and a control PIN set.
@@ -4030,6 +4044,7 @@ class DeepalClient:
             service_code=service_code.strip(),
             method=method.strip(),
             params=dict(params or {}),
+            encrypted=encrypted,
         )
 
     async def control_condition_inquiry(self, *, vehicle_id: str) -> str:

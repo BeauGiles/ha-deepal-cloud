@@ -68,6 +68,7 @@ _SEND_TEST_MQTT_COMMAND_SCHEMA = vol.Schema(
         vol.Required("method"): str,
         vol.Required("service_code"): str,
         vol.Optional("params", default=dict): dict,
+        vol.Optional("encrypted", default=True): bool,
         vol.Optional("entry_id"): str,
     }
 )
@@ -280,7 +281,7 @@ def _async_register_send_test_mqtt_command_service(hass: HomeAssistant) -> None:
 
 
 async def async_handle_send_test_mqtt_command(hass: HomeAssistant, call: ServiceCall) -> None:
-    """Experimental: send one raw MQTT command (any Cnr_* method) to an S05 vehicle."""
+    """Experimental: send one raw MQTT command (any Cnr_* method) to an S05 or S07."""
     entry_id = call.data.get("entry_id")
     if entry_id:
         entry = hass.config_entries.async_get_entry(entry_id)
@@ -299,14 +300,15 @@ async def async_handle_send_test_mqtt_command(hass: HomeAssistant, call: Service
     if coordinator is None:
         raise HomeAssistantError("Deepal entry is not loaded")
     vehicle = (getattr(coordinator, "data", None) or {}).get("vehicle") or {}
-    if not coordinator.vehicle_uses_mqtt or vehicle_uses_sda(vehicle):
-        raise HomeAssistantError("send_test_mqtt_command only supports MQTT (S05) vehicles")
+    if vehicle_uses_sda(vehicle) or not (coordinator.vehicle_uses_mqtt or vehicle_uses_tlv(vehicle)):
+        raise HomeAssistantError("send_test_mqtt_command only supports S05 (MQTT) and S07 (TLV) vehicles")
     try:
         command_id = await coordinator.client.send_test_mqtt_command(
             vehicle_id=coordinator.vehicle_id,
             method=call.data["method"],
             service_code=call.data["service_code"],
             params=call.data.get("params") or {},
+            encrypted=call.data.get("encrypted", True),
         )
     except DeepalApiError as err:
         raise HomeAssistantError(f"Deepal test MQTT command failed: {err}") from err
