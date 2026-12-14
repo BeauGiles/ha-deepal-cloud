@@ -182,7 +182,6 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str, vin: str | N
         "function_config_v2": lambda: client.probe_function_config(vehicle_id, v2=True),
         "app_func_config": lambda: client.probe_app_func_config(vehicle_id),
         "condition_v2": lambda: client.probe_condition_v2(vehicle_id),
-        "condition_v2_fetch_type": lambda: client.probe_condition_v2_fetch_type(vehicle_id),
         "departure_plans": lambda: client.probe_departure_plans(vehicle_id),
         "departure_plans_v2": lambda: client.probe_departure_plans_v2(vehicle_id),
         "ota_vota": lambda: client.probe_ota_vota(vin),

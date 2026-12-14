@@ -742,6 +742,31 @@ def _probe_ids(vehicle_id: str) -> dict[str, str]:
     return {"vehicleId": vehicle_id, "carId": vehicle_id}
 
 
+def _strategy_codes(answer: Any, *, limit: int = 5) -> list[str]:
+    """Collect distinct ``strategyCode`` values found anywhere in a strategy-list answer.
+
+    The list answer's shape is unknown (every attempt errored before), so this
+    walks the whole structure for ``strategyCode`` values to feed to getStrategy.
+    """
+    found: list[str] = []
+
+    def walk(node: Any) -> None:
+        if len(found) >= limit:
+            return
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "strategyCode" and isinstance(value, (str, int)) and str(value) not in found:
+                    found.append(str(value))
+                else:
+                    walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(answer)
+    return found[:limit]
+
+
 SDA_CONDITION_PATH = "/app-apigw/sda-app-control/api/v1/sda-app/car-ctrl/getCarConditionByCarId"
 # E07 endpoints found in the official app (v1.12.0) and only probed, never used.
 SDA_PROBE_PATHS = {
@@ -1669,6 +1694,22 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
         )
     ]
     doors = [door_left, door_right, _as_int(params.get("leftRearDoor")), _as_int(params.get("rightRearDoor"))]
+    # A push with no GPS fix carries lat/lng 0 and satNum 0 (seen on the AU S07
+    # since 2026-12-14). Omit locationGeo entirely in that case so the deep
+    # merge keeps the last good position instead of overwriting it with 0,0,
+    # which _gps_coordinates would then read as unknown.
+    push_lat = _as_float(params.get("lat"))
+    push_lng = _as_float(params.get("lng"))
+    location_geo: dict[str, Any] | None = {
+        "lat": push_lat,
+        "lng": push_lng,
+        "alti": _as_float(params.get("alti")),
+        "heading": _as_float(params.get("heading")),
+        "satNum": _as_int(params.get("satNum")),
+        "gpsTime": params.get("gpsTime"),
+    }
+    if (push_lat in (None, 0.0)) and (push_lng in (None, 0.0)):
+        location_geo = None
     overlay = {
         "vehicleStatus": {
             "drvMileage": _as_int(params.get("remainedPowerMile")),
@@ -1759,15 +1800,9 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             "coolantTemperature": _lit(params.get("coolanTemperatureLightStatus")),
         },
         # Checked 2026-12-11: the pushed position matches REST locationGeo to
-        # within 4 m, as plain degrees. REST keeps locationSwitch.
-        "locationGeo": {
-            "lat": _as_float(params.get("lat")),
-            "lng": _as_float(params.get("lng")),
-            "alti": _as_float(params.get("alti")),
-            "heading": _as_float(params.get("heading")),
-            "satNum": _as_int(params.get("satNum")),
-            "gpsTime": params.get("gpsTime"),
-        },
+        # within 4 m, as plain degrees. REST keeps locationSwitch. A no-fix push
+        # (location_geo None) drops the key so the last position is kept.
+        "locationGeo": location_geo,
         "rawMqtt": dict(params),
     }
     return _drop_none(overlay)
@@ -1937,6 +1972,12 @@ class DeepalClient:
         # Which login token the CA gateway accepted last (see _ca_tsp_tokens).
         self.ca_token_kind = ca_token_kind
         self.on_ca_token_kind: Callable[[str], None] | None = None
+        # Called after _post refreshes an expired bearer token outside the poll
+        # (on APP_1_1_02_004/005), so the coordinator can persist the new tokens
+        # to the config entry. The lock coalesces concurrent refreshes so a burst
+        # of expired-token answers triggers one refresh, not one per request.
+        self.on_tokens_refreshed: Callable[[], None] | None = None
+        self._token_refresh_lock = asyncio.Lock()
         # CA bootstrap results reused across MQTT sessions (see MQTT_*_TTL).
         self._mqtt_config_cache: dict[str, tuple[dict[str, Any], float]] = {}
         self._mqtt_token_cache: tuple[str, float] | None = None
@@ -2041,6 +2082,7 @@ class DeepalClient:
         header_overrides: dict[str, str] | None = None,
         return_body: bool = False,
         retry: bool = True,
+        allow_token_refresh: bool = True,
     ) -> Any:
         if base_url is None:
             base_url = self.base_url
@@ -2052,6 +2094,7 @@ class DeepalClient:
         headers = self._headers(include_auth=include_auth)
         if header_overrides:
             headers.update(header_overrides)
+        token_before = getattr(getattr(self, "tokens", None), "access_token", None)
         started_at = time.monotonic()
         request_payload = payload or {}
         if self.enable_api_logging:
@@ -2156,6 +2199,25 @@ class DeepalClient:
                 or str(code) == "APP_1_1_02_004"
                 or str(code) == "APP_1_1_02_005"
             ):
+                # APP_1_1_02_004/005 mean the bearer token has expired. Outside
+                # the poll (commands, the PIN check, the test services and the
+                # diagnostics probes) nothing else refreshes it, so refresh once
+                # and retry here. Other auth codes are not token-expiry, so a
+                # refresh would not help: raise straight away.
+                expired = str(code) in ("APP_1_1_02_004", "APP_1_1_02_005")
+                if expired and allow_token_refresh and self.tokens.refresh_token and await self._refresh_bearer_token(token_before):
+                    return await self._post(
+                        path,
+                        payload,
+                        include_auth=include_auth,
+                        base_url=base_url,
+                        method=method,
+                        query=query,
+                        header_overrides=header_overrides,
+                        return_body=return_body,
+                        retry=retry,
+                        allow_token_refresh=False,
+                    )
                 raise DeepalAuthError(f"Deepal auth failed: {code} {msg}")
             if _session_invalid_message(msg):
                 raise DeepalSessionInvalidated(f"Deepal API error for {path}: {code} {msg}")
@@ -2211,6 +2273,26 @@ class DeepalClient:
             return data
         raise DeepalApiError("No token is available for the CA gateway")  # pragma: no cover
 
+    async def _refresh_bearer_token(self, stale_access_token: str | None) -> bool:
+        """Refresh the bearer token for the _post expired-token retry.
+
+        Coalesces concurrent refreshes behind a lock: if another task already
+        refreshed while this one waited (the stored token no longer matches the
+        one the failed request used), skip the refresh and let the caller retry
+        with the fresh token. Returns whether a usable token is now in place; a
+        failed refresh returns False so the caller raises the original auth error.
+        """
+        async with self._token_refresh_lock:
+            if (self.tokens.access_token or "") != (stale_access_token or ""):
+                return True
+            try:
+                await self.refresh_tokens()
+            except DeepalApiError:
+                return False
+            if self.on_tokens_refreshed is not None:
+                self.on_tokens_refreshed()
+            return True
+
     async def refresh_tokens(self) -> DeepalTokens:
         """Refresh the bearer token using the captured app endpoint."""
         if not self.tokens.refresh_token:
@@ -2218,6 +2300,7 @@ class DeepalClient:
         data = await self._post(
             "/intl-app-gw/intl-app-auth/api/auth/refresh-token",
             {"refreshToken": self.tokens.refresh_token},
+            allow_token_refresh=False,
         )
         if not isinstance(data, dict) or not data.get("token"):
             raise DeepalAuthError("Refresh response did not include a token")
@@ -2572,13 +2655,16 @@ class DeepalClient:
         separate from departure plans. Both list calls are read-only; the
         create/update/delete calls next to them are never sent.
         """
+        body = dict(_probe_ids(vehicle_id))  # carId/vehicleId, plus userId below
+        if getattr(self, "user_id", None):
+            body["userId"] = self.user_id
         out: dict[str, Any] = {}
         for name, path in {
             "tlv": "/app-apigw/orchestrate/api/smart-trip/vehicle/tlv/v1.0/list",
             "generic": "/app-apigw/orchestrate/api/smart-trip/vehicle/v1.0/list",
         }.items():
             try:
-                out[name] = trim_lists(await self._probe_app_apigw(path, payload=_probe_ids(vehicle_id)))
+                out[name] = trim_lists(await self._probe_app_apigw(path, payload=body))
             except Exception as err:  # noqa: BLE001 - diagnostics must never fail
                 out[name] = {"error": f"{type(err).__name__}: {err}"}
         return out
@@ -2611,24 +2697,51 @@ class DeepalClient:
         return out
 
     async def probe_vot_strategy_list(self, vehicle_id: str) -> Any:
-        """``vot-api-server/strategy/list`` under ``/app-apigw``, never tried before.
+        """``vot-api-server/strategy/list`` under ``/app-apigw``, then getStrategy per code.
 
         The MQTT topics include ``strategy/req``/``strategy/res``, so it may list
-        push or charge strategies. Device IDs in the answer are removed.
+        push or charge strategies. The list is keyed on ``userId`` (beta29 answered
+        ``illegal parameter userId`` without it). Any ``strategyCode`` it returns is
+        fed to ``getStrategy`` on the same ``/app-apigw`` host (which answered
+        ``strategyCode must not be null`` on its own). Device IDs are removed; the
+        ``vot_tuid`` probe keeps the older ``/user-apigw`` tuid-keyed getStrategy.
         """
-        answer = await self._probe_app_apigw("/app-apigw/vot-api-server/strategy/list", payload=_probe_ids(vehicle_id))
+        body = dict(_probe_ids(vehicle_id))
+        if getattr(self, "user_id", None):
+            body["userId"] = self.user_id
+        answer = await self._probe_app_apigw("/app-apigw/vot-api-server/strategy/list", payload=body)
         try:
             candidates = set(await self._vot_tuid_candidates(vehicle_id))
         except Exception:  # noqa: BLE001 - scrubbing is best effort
             candidates = set()
-        return trim_lists(_scrub_value(answer, candidates))
+        out: dict[str, Any] = {"list": trim_lists(_scrub_value(answer, candidates))}
+        codes = _strategy_codes(answer)
+        if codes:
+            strategies: dict[str, Any] = {}
+            for code in codes:
+                strategy_body = {"strategyCode": code, **_probe_ids(vehicle_id)}
+                if getattr(self, "user_id", None):
+                    strategy_body["userId"] = self.user_id
+                try:
+                    got = await self._probe_app_apigw(
+                        "/app-apigw/vot-api-server/api/strategy/getStrategy", payload=strategy_body
+                    )
+                    strategies[code] = trim_lists(_scrub_value(got, candidates))
+                except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                    strategies[code] = {"error": f"{type(err).__name__}: {err}"}
+            out["strategies"] = strategies
+        return out
 
     async def probe_cloud_profile(self, vehicle_id: str) -> dict[str, Any]:
-        """The car-settings profiles under ``/app-apigw``: structure only (may hold personal settings)."""
+        """The car-settings profile under ``/app-apigw``: structure only (may hold personal settings).
+
+        Only ``profile_v4`` is probed. The ``guest`` profile was dropped after it
+        returned a ``1003`` parameter error (beta29, low value); ``profile_v4``
+        answered ``40005 System busy``, which may clear on a later download.
+        """
         out: dict[str, Any] = {}
         for name, path in {
             "profile_v4": "/app-apigw/cloud-setting/api/v4/open/profile/get",
-            "guest_profile": "/app-apigw/vot-cloudsetting/api/v2/app/guest/getProfile",
         }.items():
             try:
                 out[name] = shape_of(await self._probe_app_apigw(path, payload=_probe_ids(vehicle_id)))
@@ -2658,20 +2771,6 @@ class DeepalClient:
         """
         payload = {
             "vechileCriteria": {k: "1" for k in ("seat", "door", "hvac", "charge", "lamp", "window", "tire", "vehicleStatus")},
-            **_probe_ids(vehicle_id),
-        }
-        return await self._post("/intl-app-gw/intl-app-car-condition/api/v2/vehicle/condition", payload)
-
-    async def probe_condition_v2_fetch_type(self, vehicle_id: str) -> Any:
-        """``probe_condition_v2`` again with ``fetchType: 1`` (diagnostics only).
-
-        The overseas 2.0 app sends ``fetchType=1`` for TLV cars when it reads the
-        condition. Reported next to ``condition_v2`` so the two answers can be
-        compared, for example for a fresher timestamp. Still a single cloud read.
-        """
-        payload = {
-            "vechileCriteria": {k: "1" for k in ("seat", "door", "hvac", "charge", "lamp", "window", "tire", "vehicleStatus")},
-            "fetchType": 1,
             **_probe_ids(vehicle_id),
         }
         return await self._post("/intl-app-gw/intl-app-car-condition/api/v2/vehicle/condition", payload)
@@ -3267,6 +3366,7 @@ class DeepalClient:
         params: dict[str, Any],
         wake_only: bool = False,
         encrypted: bool = True,
+        skip_pin: bool = False,
     ) -> str:
         """Run one MQTT command exchange, dropping the cached CA bootstrap if it fails."""
         try:
@@ -3277,6 +3377,7 @@ class DeepalClient:
                 params=params,
                 wake_only=wake_only,
                 encrypted=encrypted,
+                skip_pin=skip_pin,
             )
         except DeepalApiError:
             self._invalidate_mqtt_caches()
@@ -3291,6 +3392,7 @@ class DeepalClient:
         params: dict[str, Any],
         wake_only: bool = False,
         encrypted: bool = True,
+        skip_pin: bool = False,
     ) -> str:
         """Wake the vehicle, publish one command, and wait for its broker response.
 
@@ -3300,13 +3402,20 @@ class DeepalClient:
         ``wake_only`` the exchange stops after the wake request is answered and
         no command (and no control PIN) is involved. With ``encrypted`` off the
         wake and command go out in the plain envelope (``e=0``) the S07 pushes in.
+
+        The published command is signed with the per-session ``secret_key`` from
+        the broker handshake, not the control PIN or an rcToken, so ``skip_pin``
+        fires one without the ``check_control_code`` precondition. It is only for
+        the test harness, to learn whether the S07 acts on MQTT when the control
+        PIN gate (``security-code/get-status``) refuses; the car may still want
+        an unlocked session before it acts.
         """
         if not wake_only:
             if not self.commands_available:
                 raise DeepalCommandNotReady(
                     "Remote commands require explicit enablement and a control PIN"
                 )
-            if self.control_pin:
+            if self.control_pin and not skip_pin:
                 await self.check_control_code(self.control_pin)
 
         config = await self._mqtt_config(vehicle_id)
@@ -4295,6 +4404,7 @@ class DeepalClient:
         service_code: str,
         params: dict[str, Any] | None = None,
         encrypted: bool = True,
+        skip_pin: bool = False,
     ) -> str:
         """Experimental: send one raw MQTT command (any ``Cnr_*`` method) to an S05 or S07.
 
@@ -4311,7 +4421,10 @@ class DeepalClient:
         E07 (SDA) is not reachable this way.
 
         Goes through the same wake/sign/publish/await path as the real MQTT
-        commands, so remote commands must be enabled and a control PIN set.
+        commands, so remote commands must be enabled and a control PIN set. With
+        ``skip_pin`` the control-PIN check (``security-code/get-status``) is
+        skipped: the publish is signed with the session ``secret_key``, not the
+        PIN, so this probes whether the car acts on MQTT when the PIN gate fails.
         """
         if not method or not method.strip():
             raise DeepalApiError("send_test_mqtt_command needs a method")
@@ -4323,6 +4436,7 @@ class DeepalClient:
             method=method.strip(),
             params=dict(params or {}),
             encrypted=encrypted,
+            skip_pin=skip_pin,
         )
 
     async def control_condition_inquiry(self, *, vehicle_id: str) -> str:
