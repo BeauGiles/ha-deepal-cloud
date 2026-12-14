@@ -81,6 +81,13 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
 
+## [0.4.7-beta28] - 2026-12-14
+
+### Changed
+
+- **`deepal.send_test_mqtt_command` works on the S07 too.** The S07's broker config lists the same command topics as the S05, so this finds out whether the car acts on MQTT commands at all (its normal commands go over REST). A new **Encrypted** option, on by default, can be turned off to send the plain JSON envelope the S07 pushes its reports in. The E07 (SDA) is still not reachable this way. Untested on a car; see TESTING.md for a safe first try.
+- **The location tracker is marked experimental** in the README. On an Australian S07 it can still flick between Home and Away while parked, or stay unknown when the car sends no GPS fix.
+
 ## [0.4.7-beta27] - 2026-12-14
 
 ### Added
