@@ -39,23 +39,26 @@ The S07 column was steady across downloads on an Australian S07 (2026-12-11 to 1
 | --- | :---: | :---: |
 | `function-config` (v1) | ✅ the app's feature list for the car | 🆕 |
 | `function-config` (v2) | ⚠️ 404, doesn't exist | 🆕 |
-| `app-func-config` | ⚠️ in the download, not yet analysed | 🆕 |
-| `condition` (v2) | ✅ works but adds nothing the poll lacks | 🆕 |
-| `departure-plans/plan-list` (v1, v2) | ✅ empty (no departure plan set) | 🆕 |
+| `app-func-config` | ⚠️ `COMMON_1_1_01_005` | 🆕 |
+| `condition` (v2) | ✅ a 342-attribute superset of the poll; unmapped extras, encodings differ (see below) | 🆕 |
+| `departure-plans/plan-list` (v1) | ✅ empty (no departure plan set) | 🆕 |
+| `departure-plans/plan-list` (v2) | ⚠️ `COMMON_1_1_01_005` | 🆕 |
 | `ota_vota` firmware (by VIN) | ✅ drives the firmware update entity | 🆕 |
 | `ota/check-latest-version` | ✅ installed version | 🆕 |
 | `ota_cmd_result` (by VIN) | ⚠️ `FAIL` / `40001` (no OTA running; path works) | 🆕 |
 | `charge/plans` | ⚠️ `COMMON_1_1_01_001` | 🆕 |
 | `car/detail`, `car/get-vehicle-model`, `car/setting` | ⚠️ `COMMON_1_1_01_005` | 🆕 |
 | `shares/vehicle-permissions` | ✅ empty (car not shared) | 🆕 |
-| `vot_tuid` | in the download, not yet analysed | 🆕 |
+| `vot_tuid` | ⚠️ structure only; its `condition_latest` and `getStrategy` sub-calls both error | 🆕 |
 | `health-check` | ⚠️ 404 on the AU cluster (real path unknown) | 🆕 |
-| `messages`, `unread` | ✅ counts only, no message text | 🆕 |
+| `messages`, `unread` | ⚠️ the message lists error (`COMMON_1_1_01_001` / `_005`), unread empty; an earlier download returned counts, so maybe transient | 🆕 |
 | `vot_strategy_list` | ⚠️ `APIGW_1_1_01_008 illegal parameter userId` | 🆕 |
-| `cloud_profile` (`profile_v4`) | ✅ field names and types only | 🆕 |
+| `cloud_profile` (`profile_v4`) | ✅ field names and types only; sometimes `40005 System busy` | 🆕 |
 | `ota_upgrade_status`, `ota_current_version` | not run (S07 reads these directly) | 🆕 S05 only |
 
 `vot_strategy_list` needs a captured `strategy/req` payload from the app before the gateway will accept it. `car/setting` probably needs a car-sharing ID. `smart_trips` was dropped in beta32 after returning `500012` (no trips set) on every download. See [issue #74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74) for these and the write commands that used to be probed by mistake.
+
+`condition_v2` (`getCarConditionByCarId`) is the most promising of these. On the AU S07 it returned a `serviceConditionList` of 342 `car_condition` attributes (about 88 populated) plus `THU_Service`, `BDC_Service` and `BMS_Service` blocks, a superset of the REST poll. It holds signals the integration doesn't map: `frontDefrostStatus` / `frontDefrosterSwitch`, `constantTempCabinStatus`, air direction and level, sentry-mode attributes and insulation resistance. The catch is that its encodings differ from the REST condition (`driverSeatHeatStatus` reads `6`, `environmentalTemp` `155.0`, locks `3` for no reading), so every field needs decoding against a known state before it can back an entity. The full field list is in [s07-condition-v2-fields.md](s07-condition-v2-fields.md).
 
 The two `ota_*` probes at the bottom run only for the S05 (and MQTT-fallback) path: they are the REST reads behind the S07's OTA status sensor and software version, and whether an S05 answers them is the question an S05 download would settle (the S05 section of [TODO.md](../TODO.md)).
 
