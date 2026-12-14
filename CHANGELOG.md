@@ -84,6 +84,13 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
 
+## [0.4.7-beta31] - 2026-12-14
+
+### Fixed
+
+- **`deepal.send_test_mqtt_command` now accepts `skip_pin`.** beta30 added the option to the handler and the service form but not to the service's validation schema, so Home Assistant rejected the call with "not a valid option at 'skip_pin'". A test now keeps the schema and the service form in step.
+- **Seat heater and ventilation no longer flip "on" when the car is asleep.** A parked S07 reports a seat heat/vent gear of `-1` (no reading) between wakes, which the "on" binary sensors read as on and the level numbers read as `-1`; a forced refresh read the real `0`. A negative gear is now treated as no reading: the last real gear is held across polls (the same as the all-zero tyre-pressure hold), and a `-1` with nothing real yet reads unknown rather than on.
+
 ## [0.4.7-beta30] - 2026-12-14
 
 ### Added
