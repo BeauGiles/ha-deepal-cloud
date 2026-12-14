@@ -650,10 +650,29 @@ SDA_PROBE_PATHS = {
     "pin_status": "/app-apigw/car-permission-api/api/v1/sda-app/pin/get-pin-status",
     # A second condition source the app lists; what it returns is unknown.
     "condition_latest": "/app-apigw/vot-vrtm-car-condition/api/car/condition/latest/get",
+    # New in the overseas 2.0 app (Kotlin rewrite). Read-only; see
+    # docs/sda-app-findings.md. Whether a given cluster/account exposes these is
+    # unknown until a real E07 download returns something.
+    "car_online_status": "/app-apigw/sda-app-control/api/v1/sda-app/car-online/car-status",
+    "condition_v2": "/app-apigw/sda-app-control/api/v2/sda-app/car-ctrl/getCarConditionByCarId",
+    "ota_task_new": "/app-apigw/car-info-api/api/v1/sda-app/ota/get-ota-task",
+    "parking_photo": "/app-apigw/car-info-api/api/v1/sda-app/parking-number/find-photo",
+    "car_profile": "/app-apigw/cloudsetting-nebula/api/v1/userCarConf/getProfile",
 }
 # Probes whose values could hold credentials or location: report structure only.
 SDA_SHAPE_ONLY_PROBES = frozenset(
-    {"last_event", "mqtt_server_config", "my_car_list", "my_device_list", "car_auth_list", "condition_latest"}
+    {
+        "last_event",
+        "mqtt_server_config",
+        "my_car_list",
+        "my_device_list",
+        "car_auth_list",
+        "condition_latest",
+        # May carry a parking-space photo URL / personal car settings: report
+        # structure only.
+        "parking_photo",
+        "car_profile",
+    }
 )
 # Probes that can return a long history: keep the first few entries only.
 SDA_TRIMMED_PROBES = frozenset({"ota_history"})
@@ -1219,6 +1238,10 @@ def _mqtt_condition_from_params(params: dict[str, Any], drive_side: str | None =
             "epbSts": _as_int(params.get("electronichandbrakeStatus")),
             "steeringWheelHeater": _as_int(params.get("steeringWheelHeating")),
             "steeringWheelHeaterLevel": _as_int(params.get("steeringWheelHeating")),
+            # HV battery insulation resistance (diagnostic). The unit is a guess
+            # (the raw value is in the thousands, consistent with kOhm); reported
+            # read-only, nothing acts on it.
+            "insulateResistance": _as_int(params.get("insulateResistance")),
         },
         "hvac": {
             "insideTemp": _as_float(params.get("vehicleTemperature")) * 10
@@ -1411,6 +1434,7 @@ _TLV_MAPPED_KEYS = frozenset(
         "satNum",
         "gpsTime",
         "powerStatusFeedBack",
+        "insulateResistance",
         "carStatus",
         "acChargeGunConnectionState",
         "dcDhargeGunConnectionState",
@@ -2235,6 +2259,61 @@ class DeepalClient:
         """
         path = "/intl-app-gw/intl-app-car-control/api/departure-plans/plan-list"
         return await self._post(path, {"vehicleId": vehicle_id})
+
+    async def probe_app_func_config(self, vehicle_id: str) -> Any:
+        """Read-only probe of the per-user feature list (diagnostics only).
+
+        New in the overseas 2.0 app: ``user/personalization/app-func-config``,
+        which looks like the list of features the account/car supports and could
+        later feed capability gating. Different endpoint from the existing
+        ``vehicle/function-config`` probe. Body is a best guess (the car ID under
+        both names); response shape unconfirmed and nothing acts on it.
+        """
+        path = "/intl-app-gw/intl-app-user/api/user/personalization/app-func-config"
+        return await self._post(path, _probe_ids(vehicle_id))
+
+    async def probe_departure_plans_v2(self, vehicle_id: str) -> Any:
+        """Read-only probe of the v2 departure-plan list (diagnostics only).
+
+        New in the overseas 2.0 app: ``v2/departure-plans/plan-list``. Reported
+        so v1 and v2 can be compared (v2 may expose the new Commute / Long Trip
+        modes); the coordinator never uses it. Body is a best guess.
+        """
+        path = "/intl-app-gw/intl-app-car-control/api/v2/departure-plans/plan-list"
+        return await self._post(path, {"vehicleId": vehicle_id})
+
+    async def probe_ota_vota(self, vin: str | None) -> Any:
+        """Read-only probe of the new ``ota-service`` (vota) backend (diagnostics only).
+
+        New in the overseas 2.0 app: a separate OTA service on the CA
+        (``user-apigw``) host, wrapped in ``BaseVotApiResult`` and keyed by
+        ``vin``. Distinct from the ``intl-app-user/api/ota/check-latest-version``
+        backend already used. Only the read-only calls are made here; the
+        ``upgrade`` / ``upgrade-cancel`` writes are deliberately never sent.
+        """
+        ca_base_url = getattr(self, "ca_base_url", None)
+        if not ca_base_url:
+            raise DeepalApiError("No CA host configured for the vota OTA service")
+        if not vin:
+            raise DeepalApiError("No VIN available for the vota OTA service")
+        base = "/user-apigw/ota-service/api/vota/v1/firmware/changan"
+        reads = {
+            "current_version": "current-version",
+            "latest_version": "latest-version",
+            "upgrade_status": "get-upgrade-status",
+        }
+        out: dict[str, Any] = {}
+        for name, leaf in reads.items():
+            try:
+                out[name] = await self._post(
+                    f"{base}/{leaf}",
+                    base_url=ca_base_url,
+                    method="GET",
+                    query={"vin": vin},
+                )
+            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                out[name] = {"error": f"{type(err).__name__}: {err}"}
+        return out
 
     async def probe_condition_v2(self, vehicle_id: str) -> Any:
         """Read-only probe of ``vehicle/condition`` v2 (diagnostics only).
@@ -3615,6 +3694,43 @@ class DeepalClient:
             vehicle_id=vehicle_id,
             payload={"command": "defrost", "enabled": enabled},
             sign_omit_keys={"command", "rcToken"},
+        )
+
+    async def send_test_command(
+        self,
+        *,
+        vehicle_id: str,
+        path: str,
+        payload: dict[str, Any] | None = None,
+        serial_type: str = "1",
+        sign_omit_keys: set[str] | None = None,
+    ) -> str:
+        """Experimental: send one raw signed command to any control endpoint.
+
+        For probing undocumented REST commands (e.g. the corrected
+        ``control/defrost`` with ``{"command": "FRONT_DEFROST"}``) from Home
+        Assistant, without a proxy. Unconfirmed, never sent by the integration on
+        its own, and the car may reject or ignore it. REST (S07) only; the MQTT
+        (S05) and SDA (E07) command shapes are unrelated.
+
+        ``path`` may be a full gateway path (starting with ``/``) or a suffix
+        relative to the car-control API base, e.g. ``control/defrost`` or
+        ``charge/percentage``. ``sign_omit_keys`` defaults to the usual
+        ``{"command", "rcToken"}``.
+        """
+        if not path or not path.strip():
+            raise DeepalApiError("send_test_command needs a control path")
+        path = path.strip()
+        if not path.startswith("/"):
+            path = "/intl-app-gw/intl-app-car-control/api/" + path.lstrip("/")
+        if sign_omit_keys is None:
+            sign_omit_keys = {"command", "rcToken"}
+        return await self._signed_command(
+            path=path,
+            vehicle_id=vehicle_id,
+            payload=dict(payload or {}),
+            serial_type=serial_type,
+            sign_omit_keys=sign_omit_keys,
         )
 
     async def control_condition_inquiry(self, *, vehicle_id: str) -> str:

@@ -14,6 +14,8 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 - [ ] Use the live boot, rear lock and seat heating values once their encodings are known (see TESTING.md).
 - [ ] Find the CA hosts for the Latin American, Middle Eastern, Saudi and CIS clusters.
 - [ ] Find where the one-off location jumps come from (a day of redacted API logging).
+- [ ] Review the new 2.0 probes once a download shows what they return: `app-func-config` (could feed `gating.py`), departure plans v2 (may expose Commute / Long Trip), and the `ota-service` (vota) backend. On the AU `/appgw` cluster some may 404, as `function-config/v2` already does.
+- [ ] Front/rear defrost: the earlier `control/defrost` try was rejected (`HW_1_1_01_001`), but the 2.0 app uses the command `FRONT_DEFROST` (and a rear variant), not `"defrost"`. Retry with `deepal.send_test_command` before wiring a switch.
 
 ## Backburner
 
@@ -27,5 +29,6 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 ## E07
 
 - [ ] Map tyre pressures, outside temperature and humidity once a diagnostics download shows them.
-- [ ] Remote controls: the app uses a separate MQTT broker that isn't implemented.
+- [ ] Review the new 2.0 read-only probes once a download shows what they return: car online status, condition v2, the new OTA task, parking photo, car profile. An "Online" binary sensor and an OTA status sensor are the obvious first wins.
+- [ ] Remote controls: the overseas 2.0 app adds an HTTP control channel (`car-control-encrypt` + poll `car-control-result`) alongside the MQTT broker, authorised by a digital-PIN control token, with a gzip/AES/base64 payload. See the 2.0 section of [docs/sda-app-findings.md](docs/sda-app-findings.md). Still needs one captured command to confirm the AES mode and parameter layout before anything is built.
 

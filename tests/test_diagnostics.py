@@ -288,6 +288,11 @@ def test_s07_probes_not_run_for_e07(monkeypatch):
         "car_auth_list",
         "pin_status",
         "condition_latest",
+        "car_online_status",
+        "condition_v2",
+        "ota_task_new",
+        "parking_photo",
+        "car_profile",
     }
 
 

@@ -131,6 +131,7 @@ CONF_QR_AUTH_URL = "qr_auth_url"
 CONF_ENABLE_LOCATION = "enable_location"
 
 SERVICE_AUTHORIZE_QR = "authorize_qr"
+SERVICE_SEND_TEST_COMMAND = "send_test_command"
 
 DEFAULT_COUNTRY = "GB"
 #: Pre-selected country on the login form. Separate from DEFAULT_COUNTRY,

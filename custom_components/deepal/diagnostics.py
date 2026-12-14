@@ -165,7 +165,7 @@ def location_check(condition: dict[str, Any]) -> dict[str, Any] | None:
     return report
 
 
-async def _run_probes(client: Any, vehicle_id: str, *, source: str) -> dict[str, Any]:
+async def _run_probes(client: Any, vehicle_id: str, *, source: str, vin: str | None = None) -> dict[str, Any]:
     """Run the read-only endpoint probes. Never raises; failures are reported as text.
 
     Also run for S05 (``source`` "mqtt"/"rest (mqtt fallback)"): these REST
@@ -180,8 +180,11 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str) -> dict[str,
     probes = {
         "function_config": lambda: client.probe_function_config(vehicle_id),
         "function_config_v2": lambda: client.probe_function_config(vehicle_id, v2=True),
+        "app_func_config": lambda: client.probe_app_func_config(vehicle_id),
         "condition_v2": lambda: client.probe_condition_v2(vehicle_id),
         "departure_plans": lambda: client.probe_departure_plans(vehicle_id),
+        "departure_plans_v2": lambda: client.probe_departure_plans_v2(vehicle_id),
+        "ota_vota": lambda: client.probe_ota_vota(vin),
         "ota_check_latest_version": lambda: client.probe_ota_check_latest_version(vehicle_id),
         "charge_plans": lambda: client.probe_charge_plans(vehicle_id),
         "car_detail": lambda: client.probe_car_detail(vehicle_id),
@@ -301,7 +304,7 @@ async def async_get_config_entry_diagnostics(
         # Read-only calls to endpoints the official app has but this integration
         # does not use yet. Reported only, to learn what real cars return.
         "endpoint_probes": (
-            await _run_probes(client, coordinator.vehicle_id, source=source)
+            await _run_probes(client, coordinator.vehicle_id, source=source, vin=vehicle.get("vin"))
             if hasattr(client, "probe_function_config") or hasattr(client, "probe_sda")
             else None
         ),

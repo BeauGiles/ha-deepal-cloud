@@ -307,6 +307,16 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         path=("charge", "dcChargeCurrent"),
     ),
     DeepalSensorDescription(
+        key="insulation_resistance",
+        translation_key="insulation_resistance",
+        native_unit_of_measurement="kΩ",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        entity_registry_enabled_default=False,
+        path=("vehicleStatus", "insulateResistance"),
+    ),
+    DeepalSensorDescription(
         key="remain_charge_time",
         translation_key="remain_charge_time",
         native_unit_of_measurement="min",
