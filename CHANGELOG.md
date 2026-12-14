@@ -90,6 +90,10 @@ See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and f
 
 - **API logging no longer floods the log at WARNING level.** With the API logging option on, every request, response and MQTT parse was logged at `WARNING`, which tripped Home Assistant's custom-integration warning banner and buried real warnings. These ten `Deepal API/MQTT debug` traces are now `DEBUG`; they are still captured for Download diagnostics regardless. To see them live, set the `custom_components.deepal` logger to `debug`.
 
+### Removed
+
+- **Dropped the `smart_trips` diagnostics probe.** It returned `500012` (no trips set) on every download even with `userId`, so it only added a guaranteed failure to each diagnostics capture.
+
 ## [0.4.7-beta31] - 2026-12-14
 
 ### Fixed

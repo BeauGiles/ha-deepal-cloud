@@ -2663,27 +2663,6 @@ class DeepalClient:
         )
         return trim_lists(strip_url_queries(answer))
 
-    async def probe_smart_trips(self, vehicle_id: str) -> dict[str, Any]:
-        """The app's scheduled trips (``orchestrate/api/smart-trip``), TLV and generic lists.
-
-        Climate, battery heating and seat heating on a time with repeat days,
-        separate from departure plans. Both list calls are read-only; the
-        create/update/delete calls next to them are never sent.
-        """
-        body = dict(_probe_ids(vehicle_id))  # carId/vehicleId, plus userId below
-        if getattr(self, "user_id", None):
-            body["userId"] = self.user_id
-        out: dict[str, Any] = {}
-        for name, path in {
-            "tlv": "/app-apigw/orchestrate/api/smart-trip/vehicle/tlv/v1.0/list",
-            "generic": "/app-apigw/orchestrate/api/smart-trip/vehicle/v1.0/list",
-        }.items():
-            try:
-                out[name] = trim_lists(await self._probe_app_apigw(path, payload=body))
-            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
-                out[name] = {"error": f"{type(err).__name__}: {err}"}
-        return out
-
     async def probe_messages(self) -> dict[str, Any]:
         """The app's message inbox (``intl-app-msg``): counts and structure only.
 
