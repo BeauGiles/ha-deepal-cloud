@@ -139,9 +139,9 @@ The vehicle list is read hourly, and the S07's OTA status and firmware version e
 
 ## Location
 
-**Off by default.** Turn on **Vehicle location** under **Configure** to get a **Location** device tracker for the car. While it is off, Home Assistant keeps no position for the car: the tracker is removed and the position is dropped from every update, including **Raw condition data**. Entries set up before this option existed keep their tracker until you turn it off.
+**Experimental and off by default.** Turn on **Vehicle location** under **Configure** to get a **Location** device tracker for the car. While it is off, Home Assistant keeps no position for the car: the tracker is removed and the position is dropped from every update, including **Raw condition data**. Entries set up before this option existed keep their tracker until you turn it off.
 
-**S05 and S07.** The S05 reports its GPS position over MQTT. The S07 (`TLV`) reports it in its REST condition, so the tracker updates with each poll, and with **Keep a live MQTT connection** on it also moves with each live push (about every 30 seconds while the car is awake). Confirmed on an Australian S07; untested on a real S05. The E07 (`SDA-MQTT`) does not report location, so it has no tracker or option. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
+**S05 and S07.** The S05 reports its GPS position over MQTT. The S07 (`TLV`) reports it in its REST condition, so the tracker updates with each poll, and with **Keep a live MQTT connection** on it also moves with each live push (about every 30 seconds while the car is awake). Confirmed on an Australian S07, where it can still flick between Home and Away while parked, or stay unknown when the car sends no GPS fix; untested on a real S05. The E07 (`SDA-MQTT`) does not report location, so it has no tracker or option. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
 
 A reading that would mean travelling faster than 300 km/h is held back for one update, since the cloud occasionally sends a position tens of kilometres off; if the next reading agrees, it's accepted.
 
@@ -190,7 +190,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Charging power (kW) | ✅³ | ➖ | ➖ |
 | Battery power (kW, driving and regen) | ✅³ | ➖ | ➖ |
 | Dashboard warning lights | 🧪³ ⁵ | 🧪 | ➖ |
-| Location (device tracker) | ✅⁶ | 🧪⁶ | ➖ |
+| Location (device tracker) | 🧪⁶ | 🧪⁶ | ➖ |
 | Live updates between polls | ✅³ | 🧪³ | ➖ |
 | Seat heating / ventilation status | ✅ | ✅ | ◐ |
 | Steering wheel heater status | ✅ | ➖ | ➖ |

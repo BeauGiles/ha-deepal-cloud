@@ -4,7 +4,7 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 
 ## Before 0.5.0
 
-- [ ] Run beta12 on the AU S07 for a few days: unplug after a charge, a couple of drives, overnight sleep. Watch Charging status, Charging power, Vehicle status and the tracker.
+- [x] Run the betas on the AU S07 for a few days: unplug after a charge, a couple of drives, overnight sleep. Charging status, Charging power and Vehicle status were right (beta27, 11 to 14 Dec). The tracker wasn't, so it ships as experimental.
 - [x] Add a 0.5.0 (Unreleased) changelog entry summing up the 0.4.7 betas, with an **Upgrading from 0.4.6** section.
 - [ ] Bump the version to 0.5.0 and date the changelog entry.
 - [ ] Check the README feature table still matches TESTING.md.
@@ -13,9 +13,14 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 
 - [ ] Use the live boot, rear lock and seat heating values once their encodings are known (see TESTING.md).
 - [ ] Find the CA hosts for the Latin American, Middle Eastern, Saudi and CIS clusters.
-- [ ] Find where the one-off location jumps come from (a day of redacted API logging).
-- [ ] Review the new 2.0 probes once a download shows what they return: `app-func-config` (could feed `gating.py`), departure plans v2 (may expose Commute / Long Trip), and the `ota-service` (vota) backend. On the AU `/appgw` cluster some may 404, as `function-config/v2` already does.
-- [ ] Front/rear defrost: the earlier `control/defrost` try was rejected (`HW_1_1_01_001`), but the 2.0 app uses the command `FRONT_DEFROST` (and a rear variant), not `"defrost"`. Retry with `deepal.send_test_command` before wiring a switch.
+- [ ] Find where the one-off location jumps come from (a day of redacted API logging). On beta27 the parked car still flicked Home / Away / unknown about every 30 minutes overnight (11 to 12 Dec), and since 14 Dec the live pushes send 0,0 with no satellites, which leaves the tracker unknown instead of keeping the last position.
+- [x] Review the new 2.0 probes (beta27 download, 2026-12-14). Results are in TESTING.md: condition v2 works but adds nothing usable, and the other 2.0 `/appgw` endpoints 404 or fail on the AU cluster, so there's nothing for `gating.py` or Commute / Long Trip yet.
+- [ ] Find which token the `/user-apigw/` endpoints want. Every probe there (vota OTA, smart trips, cloud profile, health check, strategy list) is refused with `invalided token`, while the tuid-keyed ones get through.
+- [ ] Find the `strategyCode` that `vot-api-server/api/strategy/getStrategy` wants (it may come from the strategy list, once that endpoint accepts our token).
+- [ ] Try the MQTT `properties/get` request as the vehicle refresh: the car sent a full 54-signal report about 11 seconds after one, which could replace the REST `condition-inquiry` wake.
+- [ ] Try `deepal.send_test_mqtt_command` on the S07 (see TESTING.md). If the car acts on it, MQTT could reach what REST can't: power saving (`Cnr_RemPwrUpSet`), camp mode (`Cnr_ActCamp*`), the discharge limit (`Cnr_DchaSocLimitSet`) and find car (`Cnr_Sys_RKESeekCar`).
+- [ ] Remove the `condition_v2_fetch_type` probe: it returns the same as `condition_v2`.
+- [ ] Front/rear defrost: the earlier `control/defrost` try was rejected (`HW_1_1_01_001`), but the 2.0 app uses the command `FRONT_DEFROST` (and a rear variant), not `"defrost"`. Retry with `deepal.send_test_command` before wiring a switch. The beta27 feature list still has no defrost entry, so it will probably be rejected again.
 
 ## Backburner
 

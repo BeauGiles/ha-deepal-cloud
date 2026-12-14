@@ -26,6 +26,8 @@ Tested on an Australian S07 and a UK S07.
 - **Fewer cloud calls (beta11):** about 1 call a minute with the defaults.
 - **No outside temperature:** the live `environmentalTemp` read 155 in every download on 2026-12-11 while a weather station at the same place went from 16 to 35 °C, so it isn't mapped from beta16.
 - **No remote defrost:** the app has no defrost control, the feature list has no defrost entry, and the cloud rejects the command with `HW_1_1_01_001` (2026-12-11). Front defrost isn't created on the S07 from beta14.
+- **2.0 endpoints on the AU cluster (beta27, 2026-12-14):** condition v2 works, with 451 signals of which 88 had values, nearly all ones the poll or live pushes already give; the `fetchType` variant returns the same. Feature list v1 and the OTA latest-version check work, and departure plans v1 works but is empty. Feature list v2 is a 404; app feature config, departure plans v2, car detail, vehicle model and car setting return `COMMON_1_1_01_005`; charge plans and messages fail. Every `/user-apigw/` probe (vota OTA, smart trips, cloud profile, health check, strategy list, OTA command result) is refused with `APIGW_-1_7_01_004 invalided token`. The tuid-keyed ones get past the token check: `condition/latest` returns a system error and `getStrategy` asks for a `strategyCode`.
+- **MQTT `properties/get` (beta27):** the car answers `get/res` within about a second with no signals, then sends a full 54-signal `properties/report` about 11 seconds later.
 - **Climate signals arrive in bursts:** the 30-second live pushes carry the same 54 signals and no climate ones. Fan, set temperature, defrost, battery current and remaining time come in a burst right after any vehicle refresh or remote command, then the car pushes for about 4 minutes. After that it only sends a keep-alive (`latestDate` and `connectStatus`) about every 4 minutes, ignored from beta17.
 
 ### Needs checking
@@ -50,6 +52,7 @@ Tested on an Australian S07 and a UK S07.
 | Dashboard warning lights | Only if the car sends them | Not seen on an S07 yet |
 | Live MQTT token lifetime | Leave live MQTT on for several days | Recovers when the login expires; how long the token lasts is unknown |
 | Location jump source | Leave redacted API logging on for a day | Two jumps on 2026-12-11, each right after a vehicle refresh |
+| MQTT commands | With remote commands on, call `deepal.send_test_mqtt_command` with the S05 lock shape (`Cnr_RR_ObjDrv`, `Door_Lock`, `{"MotCtrl": 1}` to lock) while the car is locked, first encrypted, then with **Encrypted** off; watch the car and the log | Never tried. The broker config lists `commands/req` and `commands/res`, and the car answered an encrypted `properties/get/req` with no signals, then pushed a full report |
 | Other regions | Any non-AU S07 with live MQTT on | The CA hosts for Latin America, Middle East, Saudi and CIS are unknown |
 
 ## Deepal S05 (`MQTT`)

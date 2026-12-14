@@ -96,6 +96,7 @@ class TestSendTestMqttCommand:
             "method": "Cnr_SocChrgTarSet",
             "service_code": "Charge",
             "params": {"SocChrgTar": 80},
+            "encrypted": True,
         }
 
     def test_params_default_to_empty(self):
@@ -128,6 +129,32 @@ class TestSendTestMqttCommand:
         client = make_recording_mqtt_client()
         with pytest.raises(DeepalApiError):
             asyncio.run(client.send_test_mqtt_command(vehicle_id="7", method="Cnr_X", service_code=" "))
+
+
+class TestS07MqttTestCommand:
+    def test_encrypted_is_passed_through(self):
+        client = make_recording_mqtt_client()
+        asyncio.run(
+            client.send_test_mqtt_command(
+                vehicle_id="7", method="Cnr_RR_ObjDrv", service_code="Door_Lock", encrypted=False
+            )
+        )
+        assert client.mqtt_calls[0]["encrypted"] is False
+
+    def test_encrypted_defaults_on(self):
+        client = make_recording_mqtt_client()
+        asyncio.run(client.send_test_mqtt_command(vehicle_id="7", method="Cnr_X", service_code="Charge"))
+        assert client.mqtt_calls[0]["encrypted"] is True
+
+    def test_plain_envelope_carries_the_command_as_json(self):
+        payload = DeepalClient._mqtt_command_request_payload(
+            "dev", "login", "0123456789abcdef", "dev_1",
+            service_code="Door_Lock", method="Cnr_RR_ObjDrv", params={"MotCtrl": 1}, encrypted=False,
+        )
+        assert payload["e"] == 0
+        assert payload["z"] == "unzip"
+        assert payload["sers"] == [{"service_code": "Door_Lock", "command_code": "Cnr_RR_ObjDrv", "params": {"MotCtrl": 1}}]
+
 
 
 def test_insulate_resistance_is_mapped_into_vehicle_status():
