@@ -2,9 +2,9 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
-## [0.5.0] (Unreleased)
+## [0.5.0] - 2026-12-15
 
-Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
+Everything from the 0.4.7 betas (beta1 to beta32) since 0.4.6, in one place. The biggest changes are live updates and a location tracker for the S07, password login, Reconfigure, and far fewer calls to Changan's cloud. The beta entries below have the full detail.
 
 ### Upgrading from 0.4.6
 
@@ -24,7 +24,7 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 - **Firmware update entity for the S07.** A proper Home Assistant `update` entity built on the 2.0 app's vota OTA backend: installed and latest firmware version, release notes (en-AU, en-GB, zh-CN), install and issue dates, estimated install time, and live upgrade progress. It is read-only and never starts an install; the OTA status sensor stays as the fallback where vota does not answer.
 - **Firmware version shows as `2.5.2.1`** on the device page and the update entity, with the `Deepal OS` prefix trimmed.
 - **New S07 sensors from the live pushes:** **Speed**, **Charging power** (W, 0 when not charging), **Battery power** (kW, driving and regen), **Cabin fan level** (beta, diagnostic), **Bonnet**, **Front boot**, **Front fog lamps**, **Rear fog lamp** and the four tyre pressure warnings.
-- **Location tracker for the S07 (experimental, opt-in)**, from the poll, and moving with the live pushes when live MQTT is on. On an Australian S07 it can still flick between Home and Away while the car is parked, or stay unknown when the car sends no GPS fix.
+- **Location tracker for the S07 (experimental, opt-in)**, from the poll, and moving with the live pushes when live MQTT is on. It stays experimental while it has only been run on one car; the parked Home / Away flicker seen in early betas is fixed, and it reads unknown when the car sends no GPS fix.
 - **Vehicle location switch** in Configure (S05 and S07). While it's off there is no tracker and the position is dropped from every entity.
 - **Password login (experimental)**, next to the email and SMS codes. Confirmed with an email address on an Australian account; mobile number and password is untested. The password is never stored.
 - **Reconfigure** to log in again without losing entities or settings.
@@ -39,16 +39,14 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 - **Insulation resistance** sensor (S07, diagnostic, disabled by default): the HV battery insulation resistance, when the car reports it.
 - **More read-only endpoint probes** in the diagnostics download, from reading the overseas 2.0 app (see the 2.0 section of [docs/sda-app-findings.md](docs/sda-app-findings.md)). S07: the new feature list (`app-func-config`), departure plans v2, and the new `ota-service` (vota) backend. E07: car online status, condition v2, the new OTA task, parking photo and the car-settings profile. All read-only and reported only; whether a given cluster or account exposes them is unknown until a real download returns something.
 - **Two `tuid` probes** (`vot_tuid` in the diagnostics download). The 2.0 app keys the VOT condition call (`condition/latest/get`, which answered "System error" to every body tried so far) and the new charge-strategy call (`getStrategy`) on a `tuid`. Each MQTT device ID from `getConnConf` is tried as the `tuid`, reported by position only. The condition answer is cut down to its timestamp and signal names, with no values.
-- **Six more read-only S07 probes from the 2.0 app** in the diagnostics download:
+- **Five more read-only S07 probes from the 2.0 app** in the diagnostics download:
   - `health_check`: the vehicle health check (tyre pressures, states and recommended pressure).
-  - `smart_trips`: scheduled trips, from both the TLV list and the generic one.
   - `messages`: the app's inbox, as totals, unread counts and structure only, with no message text.
   - `vot_strategy_list`: never tried before.
   - `cloud_profile`: the car-settings profiles on the S07 host, structure only.
   - `ota_cmd_result`: the last OTA read the new OTA service has.
 
   Request bodies are best guesses. Nothing is written and nothing acts on the answers.
-- **`condition_v2_fetch_type` probe:** the condition v2 read again with `fetchType: 1`, which the 2.0 app sends for TLV cars. It sits next to `condition_v2` in the download so the two answers can be compared.
 - **Test MQTT condition request button** (S07, diagnostic). Each press asks the car once for its condition over MQTT, the same `properties/get/req` the S05 uses, which the S07 path otherwise never sends. It records whether the car replied, how fast and with which signals, but no values. The result shows on the button's attributes and in the diagnostics download under `mqtt_request_test`. It changes no settings, and a live session cycle pauses for up to about 18 seconds while it runs.
 - **Experimental `deepal.send_test_command` service (REST S07).** Sends one raw, signed command to any car-control endpoint, for probing undocumented REST commands from Home Assistant without a proxy, for example the corrected front defrost (`{"command": "FRONT_DEFROST"}` on `control/defrost`). Unconfirmed, never sent by the integration itself, and the car may reject or ignore it. The S05 (MQTT) and E07 (SDA) command paths are not reachable this way.
 - **Experimental `deepal.send_test_mqtt_command` service (S05 and S07).** The MQTT counterpart: sends one raw `Cnr_*` command (method, service group and parameters) through the normal wake/sign/publish path, for probing the parameter shapes of codes the 2.0 app names but does not document, such as the charge target, discharge limit, power saving and camp mode. Needs remote commands enabled and a control PIN. Unconfirmed, never sent by the integration itself. It also works on the S07, whose broker config lists the same command topics, to find out whether the car acts on MQTT commands at all (its normal commands go over REST). An **Encrypted** option, on by default, can be turned off to send the plain JSON envelope the S07 pushes its reports in. The E07 (SDA) is not reachable this way.
@@ -63,8 +61,9 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 - **Configure only shows settings that apply to the car**, with shorter descriptions. The location QR field only shows on an S05 that needs it.
 - **The login form starts on Australia**, and login method names are translated.
 - **More location data is redacted** in logs and diagnostics: altitude, heading, GPS time and the location hash.
+- **Redacted API-logging traces log at debug level**, not warning, so they no longer clutter the log or trip the custom-integration warning banner. They are still captured in the diagnostics download.
 - **Licence notes corrected** for code from danperks/ha-deepal, kobizz/ha-deepal and DylanTusler/ha-deepal.
-- **The 2.0-app user-service probes** (OTA vota, health check, smart trips, cloud profile, vot-api-server strategy list) now use the `/app-apigw` gateway on the SDA host, the way the official app does, instead of `/user-apigw` on the CA host, which rejected the token with "invalided token" on an AU S07. Still read-only; whether each answers shows up in the diagnostics download.
+- **The 2.0-app user-service probes** (OTA vota, health check, cloud profile, vot-api-server strategy list) now use the `/app-apigw` gateway on the SDA host, the way the official app does, instead of `/user-apigw` on the CA host, which rejected the token with "invalided token" on an AU S07. Still read-only; whether each answers shows up in the diagnostics download.
 
 ### Fixed
 
@@ -78,6 +77,7 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 - **"Too many attempts" at login is explained** instead of blaming the email address.
 - **Redacted API logging hides the car's ID** in MQTT topics, command IDs and the command serial too.
 - **S07 climate commands wait for the car to change state**, so on and off no longer need pressing twice.
+- **S07 seat heater and ventilation no longer read on while the car is asleep.** A parked S07 reports `-1` (no reading) between wakes, and the last real value is held instead of being read as on.
 - **Diagnostics probes no longer try three malformed car commands** (`fota_plan`, `charge_validity`, `departure_plans_validity`).
 
 ### Not confirmed yet

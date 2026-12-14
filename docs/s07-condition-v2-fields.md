@@ -2,7 +2,7 @@
 
 Every field the 2.0 `getCarConditionByCarId` probe (`condition_v2` in Download diagnostics) returned on an Australian S07, beta32 download (2026-12-14). 451 fields across 9 service blocks, 103 populated in that one snapshot.
 
-This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.md): no live values, because they are one car's telemetry at one moment. The decode work (the encodings differ from the REST condition) needs the values from a real download read against a known car state. See the `condition_v2` note in [diagnostics.md](diagnostics.md).
+This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.md): no live values, because they are one car's telemetry at one moment. The decode work needs the values from a real download read against a known car state. The encodings match the **live MQTT** signals, not the REST poll (all 65 shared populated fields were identical in the beta32 snapshot), and a populated field is not always real: `environmentalTemp` sits at a constant `155` sentinel, not a usable outside temperature. See the `condition_v2` note in [diagnostics.md](diagnostics.md).
 
 - **●** populated in the beta32 snapshot (had a value); blank means it came back empty then.
 - **R** the same name already arrives in the live MQTT / raw signals the integration reads, so it is not new.
