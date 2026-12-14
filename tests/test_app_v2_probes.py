@@ -1,0 +1,146 @@
+"""Read-only S07 probes from the overseas 2.0 app: paths, hosts and privacy trims."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import pytest
+
+from custom_components.deepal.api import DeepalApiError, DeepalClient
+
+CONFIG = {"mqttConnectionInfos": [{"topicInfos": [{"msgType": "loginout", "pubTopics": ["$vdp/DID1/loginout/req"]}]}]}
+
+
+def make_client(answer=None, *, ca="https://ca.example"):
+    client = object.__new__(DeepalClient)
+    client.ca_base_url = ca
+    client.calls = []
+
+    async def fake_post(path, payload=None, **kwargs):
+        client.calls.append((path, payload, kwargs))
+        result = answer(path) if callable(answer) else answer
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    async def fake_post_ca(path, payload=None):
+        return await fake_post(path, payload, base_url=ca)
+
+    async def fake_config(vehicle_id, *, force=False):
+        return CONFIG
+
+    client._post = fake_post
+    client._post_ca = fake_post_ca
+    client._mqtt_config = fake_config
+    return client
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_health_check_is_a_get_on_the_ca_host_and_drops_url_queries():
+    client = make_client({"diagnoseCarImageUrl": "https://img.example/a.png?sig=SECRET", "leftFrontPress": 2.8})
+    answer = run(client.probe_health_check("CAR1"))
+    path, _, kwargs = client.calls[0]
+    assert path == "/user-apigw/intl-diagnose/api/check/v2/checkResult"
+    assert kwargs == {"base_url": "https://ca.example", "method": "GET", "query": {"carId": "CAR1"}}
+    assert "SECRET" not in json.dumps(answer)
+    assert answer["leftFrontPress"] == 2.8
+
+
+def test_smart_trips_reads_both_lists_and_reports_errors_separately():
+    def answer(path):
+        return DeepalApiError("404") if "/tlv/" in path else [{"timeHour": "07:30", "isAirStatus": 1}]
+
+    client = make_client(answer)
+    out = run(client.probe_smart_trips("CAR1"))
+    assert "404" in out["tlv"]["error"]
+    assert out["generic"] == [{"timeHour": "07:30", "isAirStatus": 1}]
+    assert all("/list" in path for path, _, _ in client.calls)
+
+
+def test_messages_keep_counts_but_no_message_text():
+    def answer(path):
+        if "unread" in path:
+            return {"charge": 2}
+        return {"totalSize": 7, "rows": [{"title": "Parked at 1 Secret St"}]}
+
+    out = run(make_client(answer).probe_messages())
+    assert "Secret St" not in json.dumps(out)
+    assert out["messages"]["totalSize"] == 7
+    assert out["unread_by_category"] == {"charge": 2}
+
+
+def test_strategy_list_removes_device_ids():
+    client = make_client({"items": [{"did": "DID1", "name": "push"}]})
+    out = run(client.probe_vot_strategy_list("CAR1"))
+    assert "DID1" not in json.dumps(out)
+    assert out["items"][0]["name"] == "push"
+
+
+def test_cloud_profile_is_shape_only():
+    out = run(make_client({"seatPosition": 12, "nickname": "Mjolnir"}).probe_cloud_profile("CAR1"))
+    assert out["profile_v4"] == {"seatPosition": "int", "nickname": "str"}
+    assert "Mjolnir" not in json.dumps(out)
+
+
+def test_ota_cmd_result_needs_a_vin():
+    with pytest.raises(DeepalApiError):
+        run(make_client({}).probe_ota_cmd_result(None))
+
+
+def test_ca_probes_need_a_ca_host():
+    client = make_client({}, ca=None)
+    for probe in (client.probe_health_check, client.probe_smart_trips, client.probe_vot_strategy_list):
+        with pytest.raises(DeepalApiError):
+            run(probe("CAR1"))
+
+
+def test_condition_v2_fetch_type_adds_the_flag():
+    client = make_client({"ok": True})
+    run(client.probe_condition_v2_fetch_type("CAR1"))
+    path, payload, _ = client.calls[0]
+    assert path.endswith("/api/v2/vehicle/condition")
+    assert payload["fetchType"] == 1 and payload["carId"] == "CAR1"
+
+
+def _mqtt_client(read):
+    client = make_client({})
+    client.user_id = "U1"
+    client._mqtt_config_cache = {}
+    client._mqtt_token_cache = None
+
+    async def fake_token(*, force=False):
+        return "TOKEN"
+
+    client._mqtt_token = fake_token
+    client._mqtt_read_condition = read
+    return client
+
+
+def test_mqtt_request_test_reports_a_reply():
+    async def read(config, token, *, trace=None):
+        trace.update(connected=True, request_sent_after_s=0.4, get_res_after_s=1.2, get_res_signals=["soc"])
+        return {"soc": 83}
+
+    client = _mqtt_client(read)
+    trace = run(client.probe_mqtt_condition_request("CAR1"))
+    assert trace["result"] == "reply" and trace["get_res_after_s"] == 1.2
+    assert client.last_mqtt_request_test is trace
+
+
+def test_mqtt_request_test_never_raises():
+    async def read(config, token, *, trace=None):
+        raise DeepalApiError("MQTT broker rejected connection: rc=5")
+
+    trace = run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))
+    assert trace["result"] == "error" and "rc=5" in trace["error"]
+
+
+def test_mqtt_request_test_without_a_reply_says_so():
+    async def read(config, token, *, trace=None):
+        return {"soc": 83}
+
+    assert run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))["result"] == "pushes only"

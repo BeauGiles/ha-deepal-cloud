@@ -1811,6 +1811,7 @@ class DeepalClient:
         self.cac_token = cac_token
         self.user_id = user_id
         self.last_mqtt_topics: list[dict[str, Any]] | None = None
+        self.last_mqtt_request_test: dict[str, Any] | None = None
         self.last_mqtt_model_code: str | None = None
         # The broker only accepts one connection per client id (the device's
         # own did), and every MQTT path - the periodic poll, a command, and
@@ -2407,6 +2408,119 @@ class DeepalClient:
             out[f"did_{index}"] = entry
         return out
 
+    # Read-only S07 endpoints from the overseas 2.0 app (diagnostics only). Bodies
+    # are best guesses; nothing acts on the answers.
+
+    def _require_ca(self) -> str:
+        ca_base_url = getattr(self, "ca_base_url", None)
+        if not ca_base_url:
+            raise DeepalApiError("No CA host configured")
+        return ca_base_url
+
+    async def probe_health_check(self, vehicle_id: str) -> Any:
+        """The app's vehicle health check (``intl-diagnose/.../check/v2/checkResult``).
+
+        The 2.0 app turns it into ``CarDiagnoseInfoBean``: tyre pressures and
+        states, the recommended pressure and a diagnosis image. A GET on the CA
+        host keyed by ``carId``. Image URLs lose their query strings.
+        """
+        answer = await self._post(
+            "/user-apigw/intl-diagnose/api/check/v2/checkResult",
+            base_url=self._require_ca(),
+            method="GET",
+            query={"carId": vehicle_id},
+        )
+        return trim_lists(strip_url_queries(answer))
+
+    async def probe_smart_trips(self, vehicle_id: str) -> dict[str, Any]:
+        """The app's scheduled trips (``orchestrate/api/smart-trip``), TLV and generic lists.
+
+        Climate, battery heating and seat heating on a time with repeat days,
+        separate from departure plans. Both list calls are read-only; the
+        create/update/delete calls next to them are never sent.
+        """
+        ca_base_url = self._require_ca()
+        out: dict[str, Any] = {}
+        for name, path in {
+            "tlv": "/user-apigw/orchestrate/api/smart-trip/vehicle/tlv/v1.0/list",
+            "generic": "/user-apigw/orchestrate/api/smart-trip/vehicle/v1.0/list",
+        }.items():
+            try:
+                out[name] = trim_lists(await self._post(path, _probe_ids(vehicle_id), base_url=ca_base_url))
+            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                out[name] = {"error": f"{type(err).__name__}: {err}"}
+        return out
+
+    async def probe_messages(self) -> dict[str, Any]:
+        """The app's message inbox (``intl-app-msg``): counts and structure only.
+
+        Messages can quote addresses or names, so each list is reported as its
+        total and the shape of one row. Nothing is marked as read.
+        """
+        page = {"pageNum": 1, "pageSize": 5}
+        calls = {
+            "messages": ("/intl-app-gw/intl-app-msg/api/msg/get-my-msg", page),
+            "ca_messages": ("/intl-app-gw/intl-app-msg/api/ca-msg/get-my-msg", page),
+            "unread_by_category": ("/intl-app-gw/intl-app-msg/api/msg/get-sub-unread-count", {}),
+            "ca_unread": ("/intl-app-gw/intl-app-msg/api/ca-msg/get-unread-quantity", {}),
+        }
+        out: dict[str, Any] = {}
+        for name, (path, payload) in calls.items():
+            try:
+                answer = await self._post(path, payload)
+            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                out[name] = {"error": f"{type(err).__name__}: {err}"}
+                continue
+            if "unread" in name:
+                out[name] = trim_lists(answer)  # counts per category, no message text
+            else:
+                total = answer.get("totalSize") if isinstance(answer, dict) else None
+                out[name] = {"totalSize": total, "shape": shape_of(answer)}
+        return out
+
+    async def probe_vot_strategy_list(self, vehicle_id: str) -> Any:
+        """``vot-api-server/strategy/list`` on the CA host, never tried before.
+
+        Sits next to the MQTT setup calls; the MQTT topics include
+        ``strategy/req``/``strategy/res``, so it may list push or charge
+        strategies. Device IDs in the answer are removed.
+        """
+        self._require_ca()
+        answer = await self._post_ca("/user-apigw/vot-api-server/strategy/list", _probe_ids(vehicle_id))
+        try:
+            candidates = set(await self._vot_tuid_candidates(vehicle_id))
+        except Exception:  # noqa: BLE001 - scrubbing is best effort
+            candidates = set()
+        return trim_lists(_scrub_value(answer, candidates))
+
+    async def probe_cloud_profile(self, vehicle_id: str) -> dict[str, Any]:
+        """The S07-host car-settings profiles: structure only (may hold personal settings)."""
+        ca_base_url = self._require_ca()
+        out: dict[str, Any] = {}
+        for name, path in {
+            "profile_v4": "/user-apigw/cloud-setting/api/v4/open/profile/get",
+            "guest_profile": "/user-apigw/vot-cloudsetting/api/v2/app/guest/getProfile",
+        }.items():
+            try:
+                out[name] = shape_of(await self._post(path, _probe_ids(vehicle_id), base_url=ca_base_url))
+            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                out[name] = {"error": f"{type(err).__name__}: {err}"}
+        return out
+
+    async def probe_ota_cmd_result(self, vin: str | None) -> Any:
+        """The one vota OTA read not covered by ``probe_ota_vota``: ``get-cmd-result``.
+
+        Probably only answers after an update was started from the app.
+        """
+        if not vin:
+            raise DeepalApiError("No VIN available for the vota OTA service")
+        return await self._post(
+            "/user-apigw/ota-service/api/vota/v1/firmware/changan/get-cmd-result",
+            base_url=self._require_ca(),
+            method="GET",
+            query={"vin": vin},
+        )
+
     async def probe_condition_v2(self, vehicle_id: str) -> Any:
         """Read-only probe of ``vehicle/condition`` v2 (diagnostics only).
 
@@ -2416,6 +2530,20 @@ class DeepalClient:
         """
         payload = {
             "vechileCriteria": {k: "1" for k in ("seat", "door", "hvac", "charge", "lamp", "window", "tire", "vehicleStatus")},
+            **_probe_ids(vehicle_id),
+        }
+        return await self._post("/intl-app-gw/intl-app-car-condition/api/v2/vehicle/condition", payload)
+
+    async def probe_condition_v2_fetch_type(self, vehicle_id: str) -> Any:
+        """``probe_condition_v2`` again with ``fetchType: 1`` (diagnostics only).
+
+        The overseas 2.0 app sends ``fetchType=1`` for TLV cars when it reads the
+        condition. Reported next to ``condition_v2`` so the two answers can be
+        compared, for example for a fresher timestamp. Still a single cloud read.
+        """
+        payload = {
+            "vechileCriteria": {k: "1" for k in ("seat", "door", "hvac", "charge", "lamp", "window", "tire", "vehicleStatus")},
+            "fetchType": 1,
             **_probe_ids(vehicle_id),
         }
         return await self._post("/intl-app-gw/intl-app-car-condition/api/v2/vehicle/condition", payload)
@@ -2619,6 +2747,35 @@ class DeepalClient:
             self._invalidate_mqtt_caches()
             raise
         return condition
+
+    async def probe_mqtt_condition_request(self, vehicle_id: str) -> dict[str, Any]:
+        """Ask the car for its condition once over MQTT and report what happened.
+
+        Diagnostics only, started by a button, never on a schedule. Sends the same
+        ``properties/get/req`` the S05 poll uses, which the S07 path otherwise
+        never sends, then listens for up to about 18 seconds. Takes the one MQTT
+        connection, so a live session cycle pauses meanwhile. Reports timings,
+        topics without device IDs and signal names only, no values. Never raises.
+        """
+        trace: dict[str, Any] = {"started_at": datetime.now(UTC).isoformat(timespec="seconds")}
+        try:
+            if not self.user_id:
+                raise DeepalApiError("MQTT requires user id; reauthenticate the integration")
+            config = await self._mqtt_config(vehicle_id)
+            token = await self._mqtt_token()
+            condition = await self._mqtt_read_condition(config, token, trace=trace)
+            if "get_res_after_s" in trace:
+                trace["result"] = "reply"
+            else:
+                trace["result"] = "pushes only" if condition else "no data"
+        except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+            self._invalidate_mqtt_caches()
+            trace["result"] = "error"
+            trace["error"] = f"{type(err).__name__}: {err}"
+        if "messages" in trace:
+            trace["messages"] = trace["messages"][:20]
+        self.last_mqtt_request_test = trace
+        return trace
 
     async def mqtt_wake(self, vehicle_id: str) -> str:
         """Wake an MQTT vehicle so it publishes a fresh report.
@@ -3047,7 +3204,7 @@ class DeepalClient:
                     pass
 
     async def _mqtt_read_condition(
-        self, config: dict[str, Any], token: str
+        self, config: dict[str, Any], token: str, *, trace: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         info = ((config.get("mqttConnectionInfos") or [None])[0]) or {}
         cluster = ((info.get("clusterInfos") or [None])[0]) or {}
@@ -3102,6 +3259,9 @@ class DeepalClient:
                 rc = body[1] if first == 0x20 and len(body) >= 2 else None
                 if rc != 0:
                     raise DeepalApiError(f"MQTT broker rejected connection: rc={rc}")
+                started = time.monotonic()
+                if trace is not None:
+                    trace["connected"] = True
 
                 writer.write(_mqtt_subscribe_packet(1, sorted(set(topics))))
                 await writer.drain()
@@ -3152,9 +3312,22 @@ class DeepalClient:
                             )
                             await writer.drain()
                             requested_condition = True
+                            if trace is not None:
+                                trace["request_sent_after_s"] = round(time.monotonic() - started, 2)
                         continue
 
                     params = self._mqtt_condition_params_from_payload(payload, secret_key)
+                    if trace is not None:
+                        trace.setdefault("messages", []).append(
+                            {
+                                "topic": "/".join(topic.split("/")[2:]),
+                                "after_s": round(time.monotonic() - started, 2),
+                                "param_count": len(params),
+                            }
+                        )
+                        if topic.endswith("/properties/get/res") and "get_res_after_s" not in trace:
+                            trace["get_res_after_s"] = round(time.monotonic() - started, 2)
+                            trace["get_res_signals"] = sorted(params)
                     if self.enable_api_logging:
                         _LOGGER.warning(
                             "Deepal MQTT debug topic=%s payload_keys=%s decoded_params=%s",
