@@ -69,6 +69,7 @@ _SEND_TEST_MQTT_COMMAND_SCHEMA = vol.Schema(
         vol.Required("service_code"): str,
         vol.Optional("params", default=dict): dict,
         vol.Optional("encrypted", default=True): bool,
+        vol.Optional("skip_pin", default=False): bool,
         vol.Optional("entry_id"): str,
     }
 )
