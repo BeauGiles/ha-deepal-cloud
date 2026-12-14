@@ -98,6 +98,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     coordinator = DeepalDataUpdateCoordinator(hass, entry, client, str(data[CONF_VEHICLE_ID]))
     client.on_ca_token_kind = coordinator.save_ca_token_kind
+    client.on_tokens_refreshed = coordinator.save_refreshed_tokens
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -309,6 +310,7 @@ async def async_handle_send_test_mqtt_command(hass: HomeAssistant, call: Service
             service_code=call.data["service_code"],
             params=call.data.get("params") or {},
             encrypted=call.data.get("encrypted", True),
+            skip_pin=call.data.get("skip_pin", False),
         )
     except DeepalApiError as err:
         raise HomeAssistantError(f"Deepal test MQTT command failed: {err}") from err

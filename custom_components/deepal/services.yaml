@@ -173,6 +173,17 @@ send_test_mqtt_command:
       default: true
       selector:
         boolean:
+    skip_pin:
+      name: Skip the control PIN check
+      description: >-
+        Skip the control-PIN check (security-code/get-status) before publishing.
+        The MQTT command is signed with the session key, not the PIN, so this
+        probes whether the S07 acts on MQTT when the PIN check fails. The car may
+        still ignore a command sent without an unlocked session.
+      required: false
+      default: false
+      selector:
+        boolean:
     entry_id:
       name: Config entry
       description: Which Deepal account entry to use, if more than one is loaded.

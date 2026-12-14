@@ -399,7 +399,8 @@ class TestSessionRefreshOnInvalid:
                 self_inner.refreshes += 1
                 if refresh_error:
                     raise refresh_error
-                return types.SimpleNamespace(access_token="NEW", refresh_token="NEWR")
+                self_inner.tokens = types.SimpleNamespace(access_token="NEW", refresh_token="NEWR")
+                return self_inner.tokens
 
             async def condition(self_inner, vehicle_id):
                 return {}

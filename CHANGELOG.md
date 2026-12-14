@@ -84,6 +84,23 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
 
+## [0.4.7-beta30] - 2026-12-14
+
+### Added
+
+- **Firmware update entity for the S07.** A Home Assistant `update` entity built on the 2.0 app's vota OTA backend: installed and latest firmware version, release notes (en-AU, en-GB, zh-CN), install and issue dates, estimated install time, and live upgrade progress. It is read-only and never starts an install; the OTA status sensor stays as the fallback where vota does not answer.
+- **`skip_pin` option on `deepal.send_test_mqtt_command`.** The published MQTT command is signed with the per-session key, not the control PIN, so this skips the control-PIN check (`security-code/get-status`) before publishing. It is for probing whether the S07 acts on MQTT when the PIN gate refuses; the car may still ignore a command sent without an unlocked session.
+
+### Fixed
+
+- **An expired login token is now refreshed outside the poll.** Commands, the control-PIN check, the test services and the diagnostics probes used to fail with `APP_1_1_02_004` until the next poll refreshed the token. They now refresh once and retry, and the new token is saved to the config entry.
+- **The S07 location tracker keeps its last position when a live push has no GPS fix.** Since 2026-12-14 the car sends `0,0` with no satellites when it has no fix; that used to overwrite the last known position and leave the tracker unknown. A no-fix push is now ignored for location.
+
+### Changed
+
+- **Firmware version shows as `2.5.2.1`** on the device page and the update entity, with the `Deepal OS` prefix trimmed.
+- **Diagnostics probe tidy-up from the beta29 download.** The strategy-list and smart-trips probes now send `userId` (they refused without it), and the strategy list feeds any `strategyCode` it returns to `getStrategy` on `/app-apigw`. The low-value guest profile probe and the duplicate `condition_v2_fetch_type` probe were dropped. The health-check probe is kept in case another market or firmware answers it.
+
 ## [0.4.7-beta29] - 2026-12-14
 
 ### Added

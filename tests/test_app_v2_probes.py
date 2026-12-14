@@ -82,7 +82,32 @@ def test_strategy_list_removes_device_ids():
     client = make_client({"items": [{"did": "DID1", "name": "push"}]})
     out = run(client.probe_vot_strategy_list("CAR1"))
     assert "DID1" not in json.dumps(out)
-    assert out["items"][0]["name"] == "push"
+    assert out["list"]["items"][0]["name"] == "push"
+    assert "strategies" not in out  # no strategyCode in the answer, so no chain
+
+
+def test_strategy_list_sends_user_id_and_chains_get_strategy():
+    def answer(path):
+        if path.endswith("/strategy/list"):
+            return {"items": [{"strategyCode": "SC1"}]}
+        return {"detail": "ok"}  # getStrategy
+
+    client = make_client(answer)
+    client.user_id = "U1"
+    out = run(client.probe_vot_strategy_list("CAR1"))
+    list_call = next(c for c in client.calls if c[0].endswith("/strategy/list"))
+    assert list_call[1]["userId"] == "U1"
+    strat_call = next(c for c in client.calls if c[0].endswith("/getStrategy"))
+    assert strat_call[0] == "/app-apigw/vot-api-server/api/strategy/getStrategy"
+    assert strat_call[1]["strategyCode"] == "SC1"
+    assert out["strategies"]["SC1"] == {"detail": "ok"}
+
+
+def test_smart_trips_sends_user_id():
+    client = make_client([])
+    client.user_id = "U1"
+    run(client.probe_smart_trips("CAR1"))
+    assert all(payload.get("userId") == "U1" for _, payload, _ in client.calls)
 
 
 def test_cloud_profile_is_shape_only():
@@ -109,14 +134,6 @@ def test_app_apigw_probes_use_the_app_apigw_prefix():
     run(client.probe_cloud_profile("CAR1"))
     assert client.calls, "expected probe calls"
     assert all(path.startswith("/app-apigw/") for path, _, _ in client.calls)
-
-
-def test_condition_v2_fetch_type_adds_the_flag():
-    client = make_client({"ok": True})
-    run(client.probe_condition_v2_fetch_type("CAR1"))
-    path, payload, _ = client.calls[0]
-    assert path.endswith("/api/v2/vehicle/condition")
-    assert payload["fetchType"] == 1 and payload["carId"] == "CAR1"
 
 
 def _mqtt_client(read):

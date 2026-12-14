@@ -97,6 +97,7 @@ class TestSendTestMqttCommand:
             "service_code": "Charge",
             "params": {"SocChrgTar": 80},
             "encrypted": True,
+            "skip_pin": False,
         }
 
     def test_params_default_to_empty(self):
@@ -119,6 +120,15 @@ class TestSendTestMqttCommand:
         call = client.mqtt_calls[0]
         assert call["method"] == "Cnr_X"
         assert call["service_code"] == "Charge"
+
+    def test_skip_pin_is_passed_through_and_defaults_off(self):
+        client = make_recording_mqtt_client()
+        asyncio.run(client.send_test_mqtt_command(vehicle_id="7", method="Cnr_X", service_code="Charge"))
+        assert client.mqtt_calls[0]["skip_pin"] is False
+        asyncio.run(
+            client.send_test_mqtt_command(vehicle_id="7", method="Cnr_X", service_code="Charge", skip_pin=True)
+        )
+        assert client.mqtt_calls[1]["skip_pin"] is True
 
     def test_an_empty_method_is_rejected(self):
         client = make_recording_mqtt_client()

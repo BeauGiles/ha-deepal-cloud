@@ -460,7 +460,17 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_refresh_and_persist_tokens(self) -> None:
         """Refresh the session tokens and store them in the config entry."""
-        tokens = await self.client.refresh_tokens()
+        await self.client.refresh_tokens()
+        self.save_refreshed_tokens()
+
+    def save_refreshed_tokens(self) -> None:
+        """Persist the client's current tokens to the config entry.
+
+        Called both by the poll's refresh above and by the client itself when
+        ``_post`` refreshes an expired token outside the poll, so a token the
+        client renewed on a command or a probe survives a restart.
+        """
+        tokens = self.client.tokens
         new_data = dict(self.entry.data)
         new_data[CONF_ACCESS_TOKEN] = tokens.access_token
         if tokens.refresh_token:
