@@ -2,6 +2,8 @@
 
 This page lists **names** found in the official Deepal app (iOS, overseas build 1.12.0) by reading its string table and its bundled web mini-apps. It is meant as a starting point for anyone working on the E07 and other SDA cars, including other integrations. Reuse it freely.
 
+The [2.0 build](#what-the-20-build-adds-an-http-control-path-for-the-e07) at the bottom of this page is a Kotlin Multiplatform rewrite whose compiled class and field names reveal more structure than 1.12 did, including an HTTP control path for the E07. That section is still names and shapes only: no payload bytes, keys or captured traffic.
+
 ## Read this first
 
 - **Names only.** No request bodies, parameter values, response shapes, keys or tokens were recovered. Nothing was run and no traffic was captured.
@@ -174,6 +176,89 @@ The `vot-*` paths below belong to the app's MQTT module, shared with the S05 and
 Cloud-style names (`Tpms…`, `Bcm…`, `Bcu…`, `Cdc…`, `Vcu…`, `VIU…`) in the same family as the E07 condition keys this integration already reads (`BcuSocDisp`, `VIUSocDisp`, `CdcTotMilg`, `DrvrDoorSts` …). Only seven appear anywhere in Sunek0/ha-deepal-alternative. **Which of these a real E07 returns is not known.** Tyre warnings, battery temperatures and energy-use figures are the interesting ones.
 
 `BcmDrvrDoorLckSts`, `BcmFBLVehChrgSts`, `BcmFrntFogLmpSts`, `BcmPwrStsFb`, `BcuBattHeatActv`, `BcuBattI`, `BcuBattLowTempSts`, `BcuBattPlsHeagStsFb`, `BcuBattPlsHeatgGearReq`, `BcuBattTAvrg`, `BcuBattTMax`, `BcuBattTMin`, `BcuBattU`, `BcuBokgHeatTi`, `BcuChrgMod`, `BcuChrgSts`, `BcuChrgTiDisp`, `BcuChrgTiPred`, `BcuDchaIContnsMax`, `BcuDchaPwrContnsMax`, `BcuDchaTiDisp`, `BcuDchaTiDispRlt`, `BcuPlsHeatTiRem`, `BcuThermRunawaySts`, `CdcAcChrgILimSet`, `CdcBattPlsHeatgSet`, `CdcDchaSocLimitSet`, `CdcTotMilg`, `TpmsLeFrntTirePWarn`, `TpmsLeReTirePWarn`, `TpmsRiFrntTirePWarn`, `TpmsRiReTirePWarn`, `TpmsSysFailrWarn`, `VCUPlsHeatgAllwdFlg`, `VIUChargeStatus`, `VIUSocDisp`, `VcuChrgAutoUnlckSetStsFb`, `VcuChrgLckInfo`, `VcuChrgPlugTDetdDispReq`, `VcuChrgStsLamp`, `VcuChrgTextDisp`, `VcuDchaSocLimitVal`, `VcuEvDrvResiMilg`, `VcuFulLimdDrvgDst`, `VcuGearPosn`, `VcuPlugConnectLamp`, `VcuResiMilg`, `VcuSysEgyFlow`, `VcuUnreleasedMilgInLowT`, `VcuVehAvrEgyCnsegIn50km`, `VcuVehAvrgEgyCnse`, `VcuVehAvrgEgyCnseDrivingCyc`, `VcuVehAvrgEgyCnseIn10km`, `VcuVehAvrgEgyCnseIn25km`, `VcuVehAvrgEgyCnseInTripA`, `VcuVehAvrgEgyCnseLongTime`, `VcuVehAvrgEgyCnselongTime`, `VcuVehAvrgResiMilgIn10km`, `VcuVehAvrgResiMilgIn25km`, `VcuVehAvrgResiMilgIn50km`, `VcuVehChrgAvrgEgyCnse`, `VcuVehChrgEgyCnse`, `VcuVehChrgStsGb`, `VcuVehDecrMilg`, `VcuVehEgyCnseDrivingCyc`, `VcuVehEgyCnseIn10km`, `VcuVehEgyCnseIn25km`, `VcuVehEgyCnseIn50km`, `VcuVehEgyCnseInTripA`, `VcuVehEgyCnseLongTime`, `VcuVehEgyCnseSelectCfm`, `VcuVehIncrMilg`, `VcuVehResiMilgIn10km`, `VcuVehResiMilgIn25km`, `VcuVehResiMilgIn50km`
+
+## What the 2.0 build adds: an HTTP control path for the E07
+
+Read from the iOS overseas build 2.0.0 (`CFBundleVersion` 20261205144609). 2.0 is a Kotlin Multiplatform / Compose rewrite, so its compiled binary carries class names, `@Serializable` field names and `toString` templates that 1.12 did not expose. The names below are real; the **byte layout, encryption mode, key handling and per-command parameters are inferred from those names and from log strings, not from any captured request.** Treat everything here as a lead to confirm with one real capture, not as a spec.
+
+### The important change
+
+In 1.12 an SDA car (E07) could only be commanded over the separate MQTT broker (the `vot-*` path in this document), which is why remote control is still unimplemented in this integration. 2.0 adds a second route that is far easier for a Home Assistant integration to use: **two ordinary HTTPS POSTs, no persistent MQTT connection.**
+
+The remote-control module (`com.changankeji.remotecontrolkmp`) runs a **dual-channel** send for SDA cars: it tries HTTP first and falls back to MQTT (log strings `Dual-channel command …` and `… fallback to MQTT`). The HTTP channel is:
+
+1. `POST /app-apigw/sda-app-control/api/v1/sda-app/car-ctrl/car-control-encrypt`: send the encrypted command
+2. `POST /app-apigw/sda-app-control/api/v1/sda-app/car-ctrl/car-control-result`: poll for the outcome
+
+The command state machine is `Sending → SentToServer → DeviceReceived → Success`, with `Failed`, `Timeout` and `LoginRequired` branches.
+
+Supporting endpoints new in 2.0 (all under `/app-apigw/`):
+
+| Endpoint | Purpose (inferred) |
+|---|---|
+| `sda-app-control/.../car-ctrl/car-control-encrypt` | Send an encrypted command |
+| `sda-app-control/.../car-ctrl/car-control-result` | Poll command result |
+| `sda-app-control/.../car-online/car-status` | Car online / asleep state |
+| `sda-app-control/api/v2/.../car-ctrl/getCarConditionByCarId` | v2 of the condition call this integration already uses (v1) |
+| `client-common-api/.../rsa/public-key` | Server RSA public key for the crypto below |
+| `car-permission-api/.../pin-kmp/get-token` | Exchange a verified PIN for a control token |
+| `car-permission-api/.../pin-kmp/verify-digital-pin` | Verify the 6-digit control PIN |
+| `car-permission-api/.../pin-kmp/get-pin-status`, `set-digital-pin`, `reset-digital-pin`, `set-pin-expiration`, `update-digital-pin` | Manage the control PIN |
+| `car-info-api/.../ota/get-ota-task` | Newer OTA task lookup |
+| `car-info-api/.../parking-number/find-photo` | Parking-space photo (the "find my car" feature) |
+| `cloudsetting-nebula/.../userCarConf/getProfile` | Per-car settings profile |
+
+### The request envelope
+
+The POST body for `car-control-encrypt` is a single field: `HttpEncryptedRequest { cipherText }`.
+
+Before encryption the plaintext is a nested structure with deliberately short keys (classes under `remotecontrolkmp.protocol`):
+
+- `HttpPayload { h: HttpPayloadHeader, p: HttpPayloadData }`
+- `HttpPayloadHeader { r }`: `r` appears to be the request id (`reqId`)
+- `HttpPayloadData { p }`: the command itself
+
+Context is carried as `HttpInfoDto { ctx: HttpCtxDto { carId, appDeviceId }, payloadInfo }`.
+
+The result poll uses `HttpControlResultRequest { carId, requestId }` and parses back through `HttpPollResponseData { ctx, … }`, `HttpPollPayload { h }`, `HttpPollPayloadData { p, rlt }` and `HttpReplyResult { code }`.
+
+The command object inside `p` is the same shape used on the MQTT side, `CaMqttServiceDto`:
+
+`service_code`, `command_name`, `command_code`, `service_req_id`, `send_strategy`, `expire_time`, `event_code`, `data_code`, `strategy_code`, `strategy_name`, `strategy_operate`, `strategy_id`.
+
+`command_code` is one of the `Cnr_*` names already listed on this page; the car-side acknowledgement is `RmtCmd` / `Et_*`.
+
+### The encryption (inferred)
+
+The payload transform, read from the matching decrypt log steps (`decrypt Step1 base64`, `Step2 AES`, `Step3 base64`, `Step4 unGzip`) and the build-side field names (`gzipLen`, `aesOut`, `sersLen`):
+
+```
+JSON  →  gzip  →  base64  →  AES encrypt  →  base64  →  cipherText
+```
+
+Crypto primitives present in the binary: `AES/ECB/PKCS5Padding`, `AES/GCM/NoPadding`, `RSA/ECB/PKCS1Padding`, `SHA256withRSA`. No IV or nonce field appears anywhere in the remote-control code, which points at **ECB** for the payload AES (the GCM entry is most likely used elsewhere, such as local credential storage). The AES key is a `secretKey` / `sessionKey` established at control login; the server RSA public key (`rsa/public-key`) is used with `encryptByPublicKey` to exchange it, and `SHA256withRSA` signs some part of the request. Which AES mode, how the session key is derived, and what is signed are **not** determined from strings alone.
+
+### Authorisation: the control PIN
+
+Commands need a control token, the SDA equivalent of the S07's security code. For the E07 it is a 6-digit **digital PIN**:
+
+- `pin-kmp/verify-digital-pin` → `pin-kmp/get-token` returns the control token (`rcToken` / `controlToken` in the code)
+- The PIN is RSA-encrypted before sending (field `digital_value`, via `encryptByPublicKey`)
+
+### A plausible path for this integration
+
+1. One-time: set / verify the digital PIN and obtain a control token.
+2. Build the command JSON (a `Cnr_*` code plus its params) and wrap it in the `h` / `p` envelope.
+3. gzip → base64 → AES(sessionKey) → base64 → POST as `{ cipherText }` to `car-control-encrypt`.
+4. Poll `car-control-result` on `{ carId, requestId }` until `Success`.
+
+### Still needed before writing any of this
+
+- AES mode (ECB vs GCM) and exactly how the session key is derived or exchanged.
+- What `SHA256withRSA` signs, and whether `appDeviceId` is validated.
+- The exact JSON layout inside `p`, and the parameter encoding for each `Cnr_*` command.
+
+All three come from **one captured command** from a 2.0 app on a real E07 (for example a single climate-on request), which also confirms the account and region actually expose the HTTP channel and the digital-PIN flow. Do not send guessed commands to a car.
 
 ## Where this is going
 
