@@ -72,7 +72,9 @@ These are in the app's MQTT signal model. Some may only appear on other models, 
 
 ## Commands
 
-The app has an `isTLV` flag next to an `#httpRemoteControl` path: TLV cars appear to send remote commands over HTTP and only receive status over MQTT. The integration already sends S07 commands over REST. The `commands` topics exist for the S07 but were not used.
+The app has an `isTLV` flag next to an `#httpRemoteControl` path: TLV cars appear to send remote commands over HTTP and only receive status over MQTT. The integration already sends S07 commands over REST.
+
+**Confirmed: the S07 does not act on MQTT commands (tested beta31, 2026-12-14).** The `commands` topics exist for the S07, so `deepal.send_test_mqtt_command` with `skip_pin: true` (past the control-PIN gate) was used to publish to them directly. Both a wake (`Cnr_ReWakeup` / `TxWakeup`) and a lock-while-locked (`Cnr_RR_ObjDrv` / `Door_Lock`) published successfully but returned `MQTT command timed out without a correlated response` on `commands/res`. So the S07's MQTT is telemetry only (the `properties/report` `car_condition`), and the MQTT-only ideas that REST can't reach (power saving `Cnr_RemPwrUpSet`, camp mode `Cnr_ActCamp*`, discharge limit `Cnr_DchaSocLimitSet`, find car `Cnr_Sys_RKESeekCar`) are not reachable this way. A timeout proves no correlated reply, not strictly that the car ignored it, but with the S07 being a TLV/REST car this closes the question. Control stays on REST.
 
 ## Endpoints tried
 

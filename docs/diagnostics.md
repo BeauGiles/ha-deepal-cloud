@@ -22,43 +22,62 @@
 
 ## Endpoint probes
 
-Every **Download diagnostics** click also tries some read-only endpoints found in the official app (v1.12.0) that the integration doesn't otherwise use, under `endpoint_probes`. Nothing acts on the results. They are here to find out which endpoints return useful data on each car.
+Every **Download diagnostics** click also tries some read-only endpoints found in the official app (v1.12.0 and the 2.0 build) that the integration doesn't otherwise use, under `endpoint_probes`. Nothing acts on the results. They are here to find out which endpoints return useful data on each car.
+
+Which set runs depends on the car:
+
+- **The S07 (REST) and S05 (MQTT) run the same REST set.** So the S05 does probe the 2.0 endpoints too, including the **vota** firmware backend that drives the S07's firmware update entity. Every verdict below is from an Australian S07; the S05 column stays 🆕 until an S05 owner shares a download.
+- **The E07 (SDA) runs a separate set** over the SDA gateway, with its own `car-info-api` OTA endpoints, **not** vota. See the table further down.
 
 ✅ returns data · ⚠️ fails (harmless; the error is in the file) · 🆕 never tried on a real car
 
-**S07 (REST) and S05 (MQTT), called the same way.** The S07 column is from an Australian S07, the same in four downloads on 2026-12-11:
+### Shared REST set (S07, S05)
 
-| Probe | S07 | S05 |
+The S07 column was steady across downloads on an Australian S07 (2026-12-11 to 14).
+
+| Probe | S07 (AU) | S05 |
 | --- | :---: | :---: |
 | `function-config` (v1) | ✅ the app's feature list for the car | 🆕 |
 | `function-config` (v2) | ⚠️ 404, doesn't exist | 🆕 |
-| `vehicle/condition` (v2) | ⚠️ `COMMON_1_1_01_005` | 🆕 |
-| `departure-plans/plan-list` | ✅ empty (no departure plan set) | 🆕 |
+| `app-func-config` | ⚠️ in the download, not yet analysed | 🆕 |
+| `condition` (v2) | ✅ works but adds nothing the poll lacks | 🆕 |
+| `departure-plans/plan-list` (v1, v2) | ✅ empty (no departure plan set) | 🆕 |
+| `ota_vota` firmware (by VIN) | ✅ drives the firmware update entity | 🆕 |
 | `ota/check-latest-version` | ✅ installed version | 🆕 |
+| `ota_cmd_result` (by VIN) | ⚠️ `FAIL` / `40001` (no OTA running; path works) | 🆕 |
 | `charge/plans` | ⚠️ `COMMON_1_1_01_001` | 🆕 |
-| `car/detail` | ⚠️ `COMMON_1_1_01_005` | 🆕 |
-| `car/get-vehicle-model` | ⚠️ `COMMON_1_1_01_005` | 🆕 |
-| `car/setting` | ⚠️ `COMMON_1_1_01_005` | 🆕 |
+| `car/detail`, `car/get-vehicle-model`, `car/setting` | ⚠️ `COMMON_1_1_01_005` | 🆕 |
 | `shares/vehicle-permissions` | ✅ empty (car not shared) | 🆕 |
+| `vot_tuid` | in the download, not yet analysed | 🆕 |
+| `health-check` | ⚠️ 404 on the AU cluster (real path unknown) | 🆕 |
+| `messages`, `unread` | ✅ counts only, no message text | 🆕 |
+| `vot_strategy_list` | ⚠️ `APIGW_1_1_01_008 illegal parameter userId` | 🆕 |
+| `cloud_profile` (`profile_v4`) | ✅ field names and types only | 🆕 |
+| `ota_upgrade_status`, `ota_current_version` | not run (S07 reads these directly) | 🆕 S05 only |
 
-`vehicle/condition` v2 may be the MQTT side of the condition fetch, so only an S05 download can tell. `car/setting` probably needs a car-sharing ID. See [issue #74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74) for these and the write commands that used to be probed by mistake.
+`vot_strategy_list` needs a captured `strategy/req` payload from the app before the gateway will accept it. `car/setting` probably needs a car-sharing ID. `smart_trips` was dropped in beta32 after returning `500012` (no trips set) on every download. See [issue #74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74) for these and the write commands that used to be probed by mistake.
 
-**E07 (SDA), a separate set over the SDA gateway:**
+The two `ota_*` probes at the bottom run only for the S05 (and MQTT-fallback) path: they are the REST reads behind the S07's OTA status sensor and software version, and whether an S05 answers them is the question an S05 download would settle (the S05 section of [TODO.md](../TODO.md)).
+
+### E07 (SDA), a separate set over the SDA gateway
 
 | Probe | E07 |
 | --- | :---: |
 | `app-func/get-function` | 🆕 |
 | `car-event/last` | 🆕 |
 | `car-ctrl/get-mqtt-server-config` | 🆕 |
-| `ota/get-task`, `ota/get-progress`, `ota/get-upgrade-history` | 🆕 |
+| `ota/get-task`, `ota/get-progress`, `ota/get-upgrade-history`, `get-ota-task` | 🆕 |
 | `res/ota/list` | 🆕 |
 | `vin-charge/list`, `vin-charge/status` | 🆕 |
 | `car/my-car-list`, `car/my-device-list` | 🆕 |
 | `car-auth/get-car-auth-list` | 🆕 |
 | `pin/get-pin-status` | 🆕 |
-| `car/condition/latest/get` (field names and types only) | 🆕 |
+| `car-online/car-status` | 🆕 |
+| `condition/latest/get`, `getCarConditionByCarId` (v2) | 🆕 |
+| `parking-number/find-photo` | 🆕 |
+| `userCarConf/getProfile` | 🆕 |
 
-Every E07 probe is untested: no diagnostics download with them has been shared yet (see [issue #5](https://github.com/BeauGiles/ha-deepal-cloud/issues/5)). The `ota/*` ones matter most: the software version only shows on the S07 today, and an OTA probe that returns a version on the S05 or E07 would let it show there too.
+These use the SDA `car-info-api` OTA backend, **not** vota, so the E07 would not get the vota firmware entity even once a download confirms them. Every E07 probe is untested: no diagnostics download with them has been shared yet (see [issue #5](https://github.com/BeauGiles/ha-deepal-cloud/issues/5)). The `ota/*` ones matter most: the software version only shows on the S07 today, and an OTA probe that returns a version on the E07 would let it show there too.
 
 ## Raw-signal sensors
 
