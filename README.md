@@ -196,6 +196,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Steering wheel heater status | ✅ | ➖ | ➖ |
 | Odometer | ✅ | ✅ | ✅ |
 | Vehicle image, VIN, OTA status | ✅ | ◐ | ◐ |
+| Firmware update entity (read-only) | ✅ | ➖ | ➖ |
 
 ¹ Opt-in, and untested on a real S05.
 ² BEV only; not implemented for the S05 PHEV, whose charging-schedule plan behaves differently.

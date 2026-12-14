@@ -14,8 +14,9 @@ Entities are only created once your car reports the data they need, so you will 
 | Button | Refresh vehicle data, Flash lights, Honk horn, Lower/Raise windows, Open/Close boot |
 | Image | Vehicle image (falls back to the Deepal logo when the picture is unavailable) |
 | Device tracker | Location (S05 and S07, with **Vehicle location** on - see [Location](../README.md#location)) |
+| Update | Firmware update (S07 only, read-only): installed and latest version, release notes, dates and upgrade progress |
 
-VIN is used as the device serial number. The car's firmware version shows as the device's Firmware/software version (REST/S07 only). An OTA status sensor is created where the car provides one. Remaining charge time is available both as minutes and as an `H:MM` sensor for dashboards. Entity names follow Home Assistant's sentence-case convention.
+VIN is used as the device serial number. The car's firmware version shows as the device's Firmware/software version (REST/S07 only). On the S07, a **Firmware update** entity (the Home Assistant `update` domain, built on the 2.0 vota OTA backend) shows the installed and latest firmware versions, release notes, install and issue dates, estimated install time and live upgrade progress. It is read-only and never starts an install. An OTA status sensor is created where the car provides one, and stays as the fallback where vota does not answer. Remaining charge time is available both as minutes and as an `H:MM` sensor for dashboards. Entity names follow Home Assistant's sentence-case convention.
 
 **Low tyre pressure.** The Lowest tyre pressure sensor and Low tyre pressure binary sensor are built in on every vehicle that reports any tyre pressure (not just the per-wheel warning flags, which come from the S05 and from S07 live MQTT) - the same thing a `min_max` + `threshold` helper pair would do by hand. The warning threshold defaults to 230 kPa and is configurable per vehicle under **Configure**.
 
