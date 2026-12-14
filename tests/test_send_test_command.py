@@ -26,6 +26,18 @@ def make_recording_client():
     return client
 
 
+def make_recording_mqtt_client():
+    client = object.__new__(DeepalClient)
+    client.mqtt_calls = []
+
+    async def fake_mqtt_command(vehicle_id, **kwargs):
+        client.mqtt_calls.append({"vehicle_id": vehicle_id, **kwargs})
+        return "mqttcmd"
+
+    client._mqtt_command = fake_mqtt_command
+    return client
+
+
 class TestSendTestCommand:
     def test_suffix_path_is_prefixed_with_the_car_control_base(self):
         client = make_recording_client()
@@ -65,6 +77,57 @@ class TestSendTestCommand:
         client = make_recording_client()
         with pytest.raises(DeepalApiError):
             asyncio.run(client.send_test_command(vehicle_id="1", path="  "))
+
+
+class TestSendTestMqttCommand:
+    def test_method_service_and_params_are_passed_through(self):
+        client = make_recording_mqtt_client()
+        asyncio.run(
+            client.send_test_mqtt_command(
+                vehicle_id="7",
+                method="Cnr_SocChrgTarSet",
+                service_code="Charge",
+                params={"SocChrgTar": 80},
+            )
+        )
+        call = client.mqtt_calls[0]
+        assert call == {
+            "vehicle_id": "7",
+            "method": "Cnr_SocChrgTarSet",
+            "service_code": "Charge",
+            "params": {"SocChrgTar": 80},
+        }
+
+    def test_params_default_to_empty(self):
+        client = make_recording_mqtt_client()
+        asyncio.run(client.send_test_mqtt_command(vehicle_id="7", method="Cnr_RemPwrUpSet", service_code="Pwr"))
+        assert client.mqtt_calls[0]["params"] == {}
+
+    def test_the_caller_params_are_not_mutated(self):
+        client = make_recording_mqtt_client()
+        original = {"SocChrgTar": 80}
+        asyncio.run(
+            client.send_test_mqtt_command(vehicle_id="7", method="Cnr_X", service_code="Charge", params=original)
+        )
+        client.mqtt_calls[0]["params"]["added"] = 1
+        assert original == {"SocChrgTar": 80}
+
+    def test_method_and_whitespace_are_stripped(self):
+        client = make_recording_mqtt_client()
+        asyncio.run(client.send_test_mqtt_command(vehicle_id="7", method="  Cnr_X  ", service_code="  Charge  "))
+        call = client.mqtt_calls[0]
+        assert call["method"] == "Cnr_X"
+        assert call["service_code"] == "Charge"
+
+    def test_an_empty_method_is_rejected(self):
+        client = make_recording_mqtt_client()
+        with pytest.raises(DeepalApiError):
+            asyncio.run(client.send_test_mqtt_command(vehicle_id="7", method="  ", service_code="Charge"))
+
+    def test_an_empty_service_code_is_rejected(self):
+        client = make_recording_mqtt_client()
+        with pytest.raises(DeepalApiError):
+            asyncio.run(client.send_test_mqtt_command(vehicle_id="7", method="Cnr_X", service_code=" "))
 
 
 def test_insulate_resistance_is_mapped_into_vehicle_status():

@@ -38,6 +38,7 @@ from .const import (
     PLATFORMS,
     SERVICE_AUTHORIZE_QR,
     SERVICE_SEND_TEST_COMMAND,
+    SERVICE_SEND_TEST_MQTT_COMMAND,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
     vehicle_uses_tlv,
@@ -58,6 +59,15 @@ _SEND_TEST_COMMAND_SCHEMA = vol.Schema(
         vol.Required("path"): str,
         vol.Optional("payload", default=dict): dict,
         vol.Optional("serial_type", default="1"): str,
+        vol.Optional("entry_id"): str,
+    }
+)
+
+_SEND_TEST_MQTT_COMMAND_SCHEMA = vol.Schema(
+    {
+        vol.Required("method"): str,
+        vol.Required("service_code"): str,
+        vol.Optional("params", default=dict): dict,
         vol.Optional("entry_id"): str,
     }
 )
@@ -121,6 +131,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     _async_register_authorize_qr_service(hass)
     _async_register_send_test_command_service(hass)
+    _async_register_send_test_mqtt_command_service(hass)
     return True
 
 
@@ -130,6 +141,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok:
         _async_remove_authorize_qr_service_if_unused(hass, entry)
         _async_remove_send_test_command_service_if_unused(hass, entry)
+        _async_remove_send_test_mqtt_command_service_if_unused(hass, entry)
     return unload_ok
 
 
@@ -249,3 +261,66 @@ def _async_remove_send_test_command_service_if_unused(hass: HomeAssistant, entry
         return
     if hass.services.has_service(DOMAIN, SERVICE_SEND_TEST_COMMAND):
         hass.services.async_remove(DOMAIN, SERVICE_SEND_TEST_COMMAND)
+
+
+def _async_register_send_test_mqtt_command_service(hass: HomeAssistant) -> None:
+    """Register deepal.send_test_mqtt_command once, shared by every loaded entry."""
+    if hass.services.has_service(DOMAIN, SERVICE_SEND_TEST_MQTT_COMMAND):
+        return
+
+    async def _async_handle_send_test_mqtt_command(call: ServiceCall) -> None:
+        await async_handle_send_test_mqtt_command(hass, call)
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SEND_TEST_MQTT_COMMAND,
+        _async_handle_send_test_mqtt_command,
+        schema=_SEND_TEST_MQTT_COMMAND_SCHEMA,
+    )
+
+
+async def async_handle_send_test_mqtt_command(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Experimental: send one raw MQTT command (any Cnr_* method) to an S05 vehicle."""
+    entry_id = call.data.get("entry_id")
+    if entry_id:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+            raise HomeAssistantError("Deepal config entry was not found or is not loaded")
+    else:
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if len(entries) != 1:
+            if entries:
+                raise HomeAssistantError(
+                    "Multiple Deepal entries are loaded; pass entry_id to deepal.send_test_mqtt_command"
+                )
+            raise HomeAssistantError("No loaded Deepal entry is available for deepal.send_test_mqtt_command")
+        entry = entries[0]
+    coordinator = getattr(entry, "runtime_data", None)
+    if coordinator is None:
+        raise HomeAssistantError("Deepal entry is not loaded")
+    vehicle = (getattr(coordinator, "data", None) or {}).get("vehicle") or {}
+    if not coordinator.vehicle_uses_mqtt or vehicle_uses_sda(vehicle):
+        raise HomeAssistantError("send_test_mqtt_command only supports MQTT (S05) vehicles")
+    try:
+        command_id = await coordinator.client.send_test_mqtt_command(
+            vehicle_id=coordinator.vehicle_id,
+            method=call.data["method"],
+            service_code=call.data["service_code"],
+            params=call.data.get("params") or {},
+        )
+    except DeepalApiError as err:
+        raise HomeAssistantError(f"Deepal test MQTT command failed: {err}") from err
+    _LOGGER.warning(
+        "deepal.send_test_mqtt_command sent (commandId=%s) method=%s service_code=%s",
+        command_id,
+        call.data["method"],
+        call.data["service_code"],
+    )
+
+
+def _async_remove_send_test_mqtt_command_service_if_unused(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Drop the shared MQTT test-command service when the last Deepal entry unloads."""
+    if any(item.entry_id != entry.entry_id for item in hass.config_entries.async_loaded_entries(DOMAIN)):
+        return
+    if hass.services.has_service(DOMAIN, SERVICE_SEND_TEST_MQTT_COMMAND):
+        hass.services.async_remove(DOMAIN, SERVICE_SEND_TEST_MQTT_COMMAND)

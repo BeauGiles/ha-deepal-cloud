@@ -120,3 +120,53 @@ send_test_command:
       selector:
         config_entry:
           integration: deepal
+
+send_test_mqtt_command:
+  name: Send test MQTT command (experimental)
+  description: >-
+    Sends one raw MQTT command to an S05 (MQTT) car, for probing undocumented
+    "Cnr_*" command codes and their parameter shapes from Home Assistant without
+    a proxy (for example Cnr_SocChrgTarSet for the charge target,
+    Cnr_DchaSocLimitSet for the discharge limit, Cnr_RemPwrUpSet for power
+    saving, or the Cnr_ActCamp* camp-mode codes). The overseas 2.0 app reveals
+    the method names but not the parameters each expects, so this fires a
+    candidate so the car's response can be read. Unconfirmed, never sent by the
+    integration itself, and the car may reject or ignore it. Needs remote
+    commands enabled and a control PIN set. MQTT (S05) only - the REST (S07) and
+    SDA (E07) command paths are unrelated and are not reachable this way.
+  fields:
+    method:
+      name: Method
+      description: >-
+        The MQTT command code, e.g. "Cnr_SocChrgTarSet". See the method lists in
+        the 2.0 section of docs/sda-app-findings.md.
+      required: true
+      example: "Cnr_SocChrgTarSet"
+      selector:
+        text:
+    service_code:
+      name: Service code
+      description: >-
+        The command's service group, e.g. "AC", "Seat", "Door_Lock". Guess it
+        from the related working commands; a wrong group is usually rejected.
+      required: true
+      example: "Charge"
+      selector:
+        text:
+    params:
+      name: Parameters
+      description: >-
+        The command parameters as an object, e.g. {"SocChrgTar": 80}. This is
+        the unknown part you are probing; start from the naming of the related
+        read signals.
+      required: false
+      example: '{"SocChrgTar": 80}'
+      selector:
+        object:
+    entry_id:
+      name: Config entry
+      description: Which Deepal account entry to use, if more than one is loaded.
+      required: false
+      selector:
+        config_entry:
+          integration: deepal

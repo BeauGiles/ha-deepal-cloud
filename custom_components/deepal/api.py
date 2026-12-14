@@ -3733,6 +3733,40 @@ class DeepalClient:
             sign_omit_keys=sign_omit_keys,
         )
 
+    async def send_test_mqtt_command(
+        self,
+        *,
+        vehicle_id: str,
+        method: str,
+        service_code: str,
+        params: dict[str, Any] | None = None,
+    ) -> str:
+        """Experimental: send one raw MQTT command (any ``Cnr_*`` method) to an S05 vehicle.
+
+        For probing undocumented MQTT command codes and, above all, their
+        parameter shapes (for example ``Cnr_SocChrgTarSet`` for the charge
+        target, ``Cnr_DchaSocLimitSet`` for the discharge limit,
+        ``Cnr_RemPwrUpSet`` for power saving, ``Cnr_ActCampSwotSet`` for camp
+        mode) from Home Assistant, without a proxy. The app exposes the method
+        names but not the ``params`` each expects, so this fires a candidate so
+        the car's response can be read. Unconfirmed, never sent by the
+        integration on its own, and the car may reject or ignore it. MQTT (S05)
+        only; the REST (S07) and SDA (E07) command shapes are unrelated.
+
+        Goes through the same wake/sign/publish/await path as the real MQTT
+        commands, so remote commands must be enabled and a control PIN set.
+        """
+        if not method or not method.strip():
+            raise DeepalApiError("send_test_mqtt_command needs a method")
+        if not service_code or not service_code.strip():
+            raise DeepalApiError("send_test_mqtt_command needs a service_code")
+        return await self._mqtt_command(
+            vehicle_id,
+            service_code=service_code.strip(),
+            method=method.strip(),
+            params=dict(params or {}),
+        )
+
     async def control_condition_inquiry(self, *, vehicle_id: str) -> str:
         """Ask the vehicle/cloud to fetch fresh condition data."""
         return await self._signed_command(
