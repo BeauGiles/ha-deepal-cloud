@@ -191,6 +191,7 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str, vin: str | N
         "car_vehicle_model": lambda: client.probe_car_vehicle_model(vehicle_id),
         "car_setting": lambda: client.probe_car_setting(vehicle_id),
         "shares_vehicle_permissions": lambda: client.probe_shares_vehicle_permissions(vehicle_id),
+        "vot_tuid": lambda: client.probe_vot_tuid(vehicle_id),
     }
     results: dict[str, Any] = {}
     for name, call in probes.items():
