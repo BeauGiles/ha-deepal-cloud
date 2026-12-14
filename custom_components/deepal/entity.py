@@ -10,7 +10,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, short_firmware_version
 from .coordinator import DeepalDataUpdateCoordinator
 
 
@@ -35,8 +35,9 @@ class DeepalEntity(CoordinatorEntity[DeepalDataUpdateCoordinator]):
             name=vehicle.get("carName") or vehicle.get("vin") or f"Deepal {self.coordinator.vehicle_id}",
             serial_number=vehicle.get("vin"),
             # REST (S07) only - confirmed via ota/current-version; not fetched
-            # for MQTT (S05) or SDA (E07) vehicles, so always None there.
-            sw_version=data.get("firmware_version"),
+            # for MQTT (S05) or SDA (E07) vehicles, so always None there. The
+            # "Deepal OS " prefix is trimmed so the Firmware line reads "2.5.2.1".
+            sw_version=short_firmware_version(data.get("firmware_version")),
         )
 
     @property

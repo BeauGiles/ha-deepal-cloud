@@ -513,6 +513,11 @@
       "location": {
         "name": "Location"
       }
+    },
+    "update": {
+      "firmware": {
+        "name": "Firmware"
+      }
     }
   },
   "issues": {

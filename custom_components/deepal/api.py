@@ -2759,6 +2759,39 @@ class DeepalClient:
         )
         return data if isinstance(data, dict) else {}
 
+    async def ota_vota(self, vin: str | None) -> dict[str, Any]:
+        """Fetch the 2.0 vota OTA firmware info by VIN (SDA host, ``/app-apigw``).
+
+        The overseas 2.0 app serves a richer OTA backend than
+        ``ota/get-upgrade-status``: installed and latest version strings,
+        install / issue dates, estimated install time, upgrade state and
+        progress, and multi-language release notes. Confirmed on the AU S07
+        (beta29). This reads the three GETs the firmware ``update`` entity
+        needs; the ``upgrade`` / ``upgrade-cancel`` writes are never sent.
+
+        Returns ``{current_version, latest_version, upgrade_status}`` with
+        whatever succeeded. Raises :class:`DeepalApiError` only if every read
+        fails, so the coordinator can keep showing the last good values.
+        """
+        if not vin:
+            raise DeepalApiError("No VIN available for the vota OTA service")
+        base = "/app-apigw/ota-service/api/vota/v1/firmware/changan"
+        reads = {
+            "current_version": "current-version",
+            "latest_version": "latest-version",
+            "upgrade_status": "get-upgrade-status",
+        }
+        out: dict[str, Any] = {}
+        failures = 0
+        for name, leaf in reads.items():
+            try:
+                out[name] = await self._probe_app_apigw(f"{base}/{leaf}", method="GET", query={"vin": vin})
+            except DeepalApiError:
+                failures += 1
+        if failures == len(reads):
+            raise DeepalApiError("vota OTA service returned no data")
+        return out
+
     async def sda_condition(self, vehicle_id: str) -> dict[str, Any]:
         """Fetch the condition of an SDA-MQTT vehicle (Deepal E07) over REST.
 
