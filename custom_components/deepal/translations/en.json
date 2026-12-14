@@ -458,6 +458,9 @@
       },
       "mqtt_request_test": {
         "name": "Test MQTT condition request"
+      },
+      "sda_mqtt_listen": {
+        "name": "Test MQTT listen"
       }
     },
     "climate": {
