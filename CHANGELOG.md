@@ -68,6 +68,14 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
 
+## [0.4.7-beta26] - 2026-12-14
+
+### Added
+
+- **Insulation resistance sensor (S07).** The high-voltage battery's insulation resistance, in kΩ. Diagnostic and disabled by default; enable it under the device if your car reports the signal.
+- **`deepal.send_test_command` service (experimental, REST S07 only).** Sends one raw, signed command to any car-control endpoint, for trying undocumented commands from Home Assistant without a proxy, for example the corrected front defrost (command `FRONT_DEFROST` on `control/defrost`). Unconfirmed, never sent by the integration itself, and the car may reject or ignore it. The S05 (MQTT) and E07 (SDA) command paths are not reachable this way.
+- **More read-only endpoint probes in the diagnostics download**, from reading the overseas 2.0 app. S07: the new feature list, departure plans v2, and the new OTA (vota) backend. E07: car online status, condition v2, the new OTA task, parking photo and the car profile. All read-only and reported only; whether a given cluster or account exposes them shows up in the download.
+
 ## [0.4.7-beta25] - 2026-12-13
 
 ### Changed
