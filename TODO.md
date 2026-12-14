@@ -6,6 +6,7 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 
 - [x] Run the betas on the AU S07 for a few days: unplug after a charge, a couple of drives, overnight sleep. Charging status, Charging power and Vehicle status were right (beta27, 11 to 14 Dec). The tracker wasn't, so it ships as experimental.
 - [x] Add a 0.5.0 (Unreleased) changelog entry summing up the 0.4.7 betas, with an **Upgrading from 0.4.6** section.
+- [ ] Refresh the login token outside the poll. Commands, the PIN check (`security-code/get-status`), the test services and the diagnostics probes fail with `APP_1_1_02_004` once the token expires, and only the poll refreshes it. With live MQTT on the poll rarely meets the error, so this can last minutes (seen 14 Dec, 10:02 to 10:05 UTC, beta29). On `APP_1_1_02_004` / `APP_1_1_02_005`, refresh and store the token as the poll does (`_async_refresh_and_persist_tokens`) and retry once; fall back to the re-login prompt if the refresh fails.
 - [ ] Bump the version to 0.5.0 and date the changelog entry.
 - [ ] Check the README feature table still matches TESTING.md.
 
@@ -19,6 +20,9 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 - [ ] Find the `strategyCode` that `vot-api-server/api/strategy/getStrategy` wants (it may come from the strategy list, once that endpoint accepts our token).
 - [ ] Try the MQTT `properties/get` request as the vehicle refresh: the car sent a full 54-signal report about 11 seconds after one, which could replace the REST `condition-inquiry` wake.
 - [ ] Try `deepal.send_test_mqtt_command` on the S07 (see TESTING.md). If the car acts on it, MQTT could reach what REST can't: power saving (`Cnr_RemPwrUpSet`), camp mode (`Cnr_ActCamp*`), the discharge limit (`Cnr_DchaSocLimitSet`) and find car (`Cnr_Sys_RKESeekCar`).
+- [ ] Firmware update entity from the 2.0 OTA backend (vota, `/app-apigw/ota-service/.../vota/v1/firmware/changan`, SDA host, by VIN), which works on the AU S07 from beta29: installed and latest version, install and issue dates, estimated install time, upgrade state and progress, and release notes in en-AU, en-GB and zh-CN. Keep the current OTA status sensor as the fallback when vota fails. Check whether vota answers for the S05 and E07 too.
+- [ ] Retry `vot_strategy_list` (`/app-apigw/vot-api-server/strategy/list`) with `userId` in the body (beta29: `illegal parameter userId`), and pass any strategy codes it returns to `getStrategy`.
+- [ ] Fix the other beta29 `/app-apigw` probes: `health_check` is a 404 (wrong path), `smart_trips` returns `500012` (body), cloud profile v4 `40005` and guest `1003` (parameters).
 - [ ] Remove the `condition_v2_fetch_type` probe: it returns the same as `condition_v2`.
 - [ ] Front/rear defrost: the earlier `control/defrost` try was rejected (`HW_1_1_01_001`), but the 2.0 app uses the command `FRONT_DEFROST` (and a rear variant), not `"defrost"`. Retry with `deepal.send_test_command` before wiring a switch. The beta27 feature list still has no defrost entry, so it will probably be rejected again.
 
