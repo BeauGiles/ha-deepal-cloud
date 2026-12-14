@@ -81,6 +81,7 @@ Telemetry confirmed on an Australian E07. No remote controls.
 - Cable and DC gun connected.
 - Tyre pressures, outside temperature and humidity (not mapped yet; a diagnostics download would show the raw signals).
 - Vehicle data timestamp: from beta18 it moves only when the data changes. Check that it stays put while the car sleeps.
+- MQTT: press **Test MQTT listen** (diagnostic) with the car awake, ideally while it charges or just after a remote action in the app, then download diagnostics. `sda_mqtt_probe` shows whether the broker accepted the login, which topics it lists and what arrived in two minutes, by structure only.
 
 ## Other models
 

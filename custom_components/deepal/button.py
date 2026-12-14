@@ -10,6 +10,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
+from .const import vehicle_uses_sda
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 
@@ -33,6 +34,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         )
     if getattr(coordinator, "_live_session_is_tlv", False):
         entities.append(DeepalMqttRequestTestButton(coordinator))
+    if vehicle_uses_sda((coordinator.data or {}).get("vehicle") or {}):
+        entities.append(DeepalSdaMqttListenButton(coordinator))
     async_add_entities(entities)
 
 
@@ -89,6 +92,41 @@ class DeepalMqttRequestTestButton(DeepalEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.client.probe_mqtt_condition_request(self.coordinator.vehicle_id)
+        self.async_write_ha_state()
+
+
+class DeepalSdaMqttListenButton(DeepalEntity, ButtonEntity):
+    """Diagnostics: listen to the E07's MQTT broker for two minutes, never publishing.
+
+    Records each message's topic (ids removed), size and key names, so the
+    E07's message frame and events can be learned. Only on a press; the result
+    is on this button's attributes and in the diagnostics download.
+    """
+
+    _attr_translation_key = "sda_mqtt_listen"
+    _attr_name = "Test MQTT listen"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "sda_mqtt_listen")
+
+    @property
+    def extra_state_attributes(self) -> dict | None:
+        trace = getattr(self.coordinator.client, "last_sda_mqtt_probe", None)
+        if not trace:
+            return None
+        return {
+            "started_at": trace.get("started_at"),
+            "result": trace.get("result"),
+            "config_source": trace.get("config_source"),
+            "connack_rc": trace.get("connack_rc"),
+            "topic_count": trace.get("topic_count"),
+            "message_count": len(trace.get("messages") or []),
+            "error": trace.get("error"),
+        }
+
+    async def async_press(self) -> None:
+        await self.coordinator.client.probe_sda_mqtt_listen(self.coordinator.vehicle_id)
         self.async_write_ha_state()
 
 

@@ -283,6 +283,8 @@ async def async_get_config_entry_diagnostics(
         },
         # Last press of the S07 "Test MQTT condition request" button, if any.
         "mqtt_request_test": getattr(client, "last_mqtt_request_test", None),
+        # Last press of the E07 "Test MQTT listen" button, if any.
+        "sda_mqtt_probe": getattr(client, "last_sda_mqtt_probe", None),
         "refresh": {
             "last_update_success": coordinator.last_update_success,
             "failure_count": coordinator.refresh_failure_count,

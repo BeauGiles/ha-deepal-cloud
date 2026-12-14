@@ -14,6 +14,7 @@ import inspect
 import json
 import logging
 import math
+import re
 import ssl
 import struct
 import time
@@ -419,6 +420,118 @@ def _mqtt_try_parse_publish(first: int, body: bytes) -> tuple[str, dict[str, Any
         _LOGGER.debug("Skipping an MQTT PUBLISH packet whose payload is not an object")
         return None
     return topic, payload, packet_id
+
+
+
+# --- E07 (SDA) listen-only MQTT probe -------------------------------------
+# The E07's broker settings come from ``car-ctrl/get-mqtt-server-config`` and
+# its message frame is unknown, so these helpers search the config by key name
+# and summarise messages by structure only. Nothing here publishes.
+
+#: Header fields the E07 app's message header is known to carry.
+SDA_MQTT_HEADER_FIELDS = ("requestID", "productKey", "serviceKey", "methodType", "encryptFlag", "timestamp")
+#: Header fields whose values are safe to keep (they name a type, not a car).
+_SDA_MQTT_KEEP_VALUES = frozenset({"serviceKey", "methodType", "encryptFlag"})
+SDA_MQTT_PROBE_SECONDS = 120
+SDA_MQTT_PROBE_MAX_MESSAGES = 100
+_ID_SEGMENT = re.compile(r"^(?:[0-9A-Fa-f-]{16,}|[0-9]{8,}|[A-HJ-NPR-Z0-9]{17})$")
+_BROKER_URL = re.compile(r"^(ssl|tcp|mqtts?|wss?)://([^:/]+)(?::(\d+))?", re.IGNORECASE)
+
+
+def _redact_any_topic(topic: str) -> str:
+    """Hide every topic segment that looks like a device, car or user id."""
+    return "/".join(_REDACTED if _ID_SEGMENT.match(part) else part for part in str(topic).split("/"))
+
+
+def _walk_items(value: Any, path: str = ""):
+    """Yield (path, key, value) for every key in nested dicts and lists."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            here = f"{path}.{key}" if path else str(key)
+            yield here, str(key), item
+            yield from _walk_items(item, here)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _walk_items(item, f"{path}[{index}]")
+
+
+def sda_mqtt_settings(config: Any) -> dict[str, Any]:
+    """Pick broker settings out of an E07 MQTT server config of unknown shape.
+
+    Returns host, port, scheme, topics and any client id, username or password
+    found, plus ``found``: the path each came from, so the probe can report
+    where the settings live without reporting their values.
+    """
+    out: dict[str, Any] = {"host": None, "port": None, "scheme": None, "topics": [], "found": {}}
+    for path, key, value in _walk_items(config):
+        low = key.lower()
+        if isinstance(value, str) and out["host"] is None:
+            match = _BROKER_URL.match(value.strip())
+            if match:
+                out["scheme"] = match.group(1).lower()
+                out["host"] = match.group(2)
+                if match.group(3):
+                    out["port"] = int(match.group(3))
+                out["found"]["broker"] = path
+                continue
+            if low in ("host", "brokerhost", "serverhost", "broker", "brokeraddress"):
+                out["host"] = value.strip()
+                out["found"]["broker"] = path
+                continue
+        if "port" in low and out["port"] is None:
+            try:
+                out["port"] = int(value)
+                out["found"]["port"] = path
+            except (TypeError, ValueError):
+                pass
+            continue
+        if "topic" in low:
+            values = value if isinstance(value, list) else [value]
+            topics = [str(item) for item in values if isinstance(item, str) and "/" in item]
+            if topics:
+                out["topics"].extend(topics)
+                out["found"].setdefault("topics", []).append(path)
+            continue
+        for name, keys in (
+            ("client_id", ("clientid",)),
+            ("username", ("username", "user")),
+            ("password", ("password", "pwd", "passwd")),
+        ):
+            if low in keys and isinstance(value, str | int) and name not in out:
+                out[name] = str(value)
+                out["found"][name] = path
+    out["topics"] = sorted(set(out["topics"]))
+    return out
+
+
+def summarise_sda_mqtt_message(topic: str, raw: bytes) -> dict[str, Any]:
+    """Describe one E07 MQTT message by structure: no values but a few type names."""
+    summary: dict[str, Any] = {"topic": _redact_any_topic(topic), "bytes": len(raw)}
+    try:
+        payload = json.loads(raw.decode())
+    except (UnicodeDecodeError, ValueError):
+        summary["json"] = False
+        return summary
+    summary["json"] = True
+    if not isinstance(payload, dict):
+        summary["type"] = type(payload).__name__
+        return summary
+    summary["keys"] = sorted(str(key) for key in payload)[:80]
+    header: dict[str, Any] = {}
+    for _path, key, value in _walk_items(payload):
+        if key in SDA_MQTT_HEADER_FIELDS and key not in header:
+            keep = key in _SDA_MQTT_KEEP_VALUES and isinstance(value, str | int | bool)
+            header[key] = value if keep else type(value).__name__
+    if header:
+        summary["header"] = header
+    nested = {
+        str(key): sorted(str(inner) for inner in value)[:80]
+        for key, value in payload.items()
+        if isinstance(value, dict)
+    }
+    if nested:
+        summary["nested_keys"] = nested
+    return summary
 
 
 def _b64decode(value: str) -> bytes:
@@ -1812,6 +1925,7 @@ class DeepalClient:
         self.user_id = user_id
         self.last_mqtt_topics: list[dict[str, Any]] | None = None
         self.last_mqtt_request_test: dict[str, Any] | None = None
+        self.last_sda_mqtt_probe: dict[str, Any] | None = None
         self.last_mqtt_model_code: str | None = None
         # The broker only accepts one connection per client id (the device's
         # own did), and every MQTT path - the periodic poll, a command, and
@@ -2698,6 +2812,123 @@ class DeepalClient:
             query={"car_id": vehicle_id, "carId": vehicle_id},
             header_overrides=overrides,
         )
+
+    async def probe_sda_mqtt_listen(
+        self, vehicle_id: str, *, seconds: float = SDA_MQTT_PROBE_SECONDS
+    ) -> dict[str, Any]:
+        """E07 diagnostics: connect to its MQTT broker, listen, never publish.
+
+        Started by a button only. Reads the broker settings from
+        ``car-ctrl/get-mqtt-server-config`` (falling back to the CA
+        ``getConnConf`` bootstrap the S05/S07 use), authenticates with the
+        ``getAuthTokenByUserId`` token unless the config carries a password,
+        subscribes to every topic it lists and records each message's topic
+        (ids removed), size, top-level and header keys, and only the
+        ``serviceKey``, ``methodType`` and ``encryptFlag`` values. Never raises.
+        """
+        trace: dict[str, Any] = {"started_at": datetime.now(UTC).isoformat(timespec="seconds")}
+        try:
+            settings: dict[str, Any] = {}
+            try:
+                config = await self.probe_sda(vehicle_id, SDA_PROBE_PATHS["mqtt_server_config"])
+                trace["config_shape"] = shape_of(config)
+                settings = sda_mqtt_settings(config)
+                trace["config_source"] = "sda"
+            except DeepalApiError as err:
+                trace["sda_config_error"] = f"{type(err).__name__}: {err}"
+            if not settings.get("host"):
+                config = await self._mqtt_config(vehicle_id)
+                trace["ca_config_shape"] = shape_of(config)
+                settings = sda_mqtt_settings(config)
+                trace["config_source"] = "ca"
+            trace["found"] = settings.get("found")
+            trace["topic_count"] = len(settings.get("topics") or [])
+            host = settings.get("host")
+            scheme = settings.get("scheme") or "ssl"
+            if not host:
+                raise DeepalApiError("No broker host in either MQTT config")
+            if scheme.startswith("ws"):
+                raise DeepalApiError(f"Broker uses {scheme}://, which this probe does not speak")
+            use_tls = scheme in ("ssl", "mqtts")
+            port = int(settings.get("port") or (8883 if use_tls else 1883))
+            trace["broker"] = {"scheme": scheme, "port": port}
+            password = settings.get("password")
+            if password is None:
+                if not self.user_id:
+                    raise DeepalApiError("MQTT requires user id; reauthenticate the integration")
+                password = await self._mqtt_token()
+                trace["auth"] = "authToken"
+            else:
+                trace["auth"] = "config password"
+            client_id = settings.get("client_id") or str(self.user_id or "")
+            username = settings.get("username") or client_id
+
+            context = await asyncio.to_thread(ssl.create_default_context) if use_tls else None
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(host, port, ssl=context, server_hostname=host if use_tls else None),
+                timeout=15,
+            )
+            try:
+                writer.write(_mqtt_connect_packet(client_id, username, password))
+                await writer.drain()
+                first, body = await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
+                rc = body[1] if first == 0x20 and len(body) >= 2 else None
+                trace["connack_rc"] = rc
+                if rc != 0:
+                    raise DeepalApiError(f"MQTT broker rejected connection: rc={rc}")
+                topics = settings.get("topics") or []
+                if topics:
+                    writer.write(_mqtt_subscribe_packet(1, topics))
+                    await writer.drain()
+                    first, body = await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
+                    if first >> 4 == 9:
+                        trace["suback"] = list(body[2:])
+                messages: list[dict[str, Any]] = []
+                started = time.monotonic()
+                last_ping = started
+                deadline = started + seconds
+                while time.monotonic() < deadline and len(messages) < SDA_MQTT_PROBE_MAX_MESSAGES:
+                    if time.monotonic() - last_ping >= _MQTT_PING_INTERVAL_SECONDS:
+                        writer.write(bytes([0xC0, 0x00]))
+                        await writer.drain()
+                        last_ping = time.monotonic()
+                    try:
+                        first, body = await asyncio.wait_for(
+                            _mqtt_read_packet(reader),
+                            timeout=max(1, min(_MQTT_PING_INTERVAL_SECONDS, deadline - time.monotonic())),
+                        )
+                    except TimeoutError:
+                        continue
+                    if first >> 4 != 3:
+                        continue
+                    try:
+                        topic_len = struct.unpack("!H", body[:2])[0]
+                        topic = body[2 : 2 + topic_len].decode(errors="replace")
+                        pos = 2 + topic_len
+                        if (first >> 1) & 0x03:
+                            packet_id = struct.unpack("!H", body[pos : pos + 2])[0]
+                            pos += 2
+                            writer.write(bytes([0x40, 0x02]) + struct.pack("!H", packet_id))
+                            await writer.drain()
+                    except (struct.error, IndexError):
+                        continue
+                    summary = summarise_sda_mqtt_message(topic, body[pos:])
+                    summary["after_s"] = round(time.monotonic() - started, 1)
+                    messages.append(summary)
+                trace["messages"] = messages
+                trace["listened_s"] = round(time.monotonic() - started, 1)
+                trace["result"] = "messages" if messages else ("connected, no messages" if topics else "connected, no topics")
+            finally:
+                writer.close()
+                try:
+                    await writer.wait_closed()
+                except (ConnectionError, TimeoutError, ssl.SSLError):
+                    pass
+        except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+            trace["result"] = "error"
+            trace["error"] = f"{type(err).__name__}: {err}"
+        self.last_sda_mqtt_probe = trace
+        return trace
 
     async def mqtt_live_condition_stream(
         self,

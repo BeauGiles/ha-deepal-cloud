@@ -85,6 +85,7 @@ See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and f
 
 ### Added
 
+- **Test MQTT listen button (E07, diagnostic).** Each press reads the E07's MQTT broker settings, connects, subscribes and listens for two minutes, and never publishes. It records whether the broker accepted the login and, for each message, the topic (with ids removed), its size and its key names. Only the `serviceKey`, `methodType` and `encryptFlag` values are kept. The result is on the button's attributes and in the diagnostics download under `sda_mqtt_probe`. It's a first look at the E07's message format and events.
 - **S05 OTA probes in the diagnostics download:** `ota_upgrade_status` and `ota_current_version`, the two reads behind the S07's OTA status sensor and software version. The S05 skips them in normal polling, so a download shows whether they work there before the sensor is turned on.
 
 ## [0.4.7-beta28] - 2026-12-14
