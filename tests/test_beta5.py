@@ -130,6 +130,28 @@ class TestProbesWithLiveMqtt:
         assert "skipped" not in result
         assert result["car_detail"]["ok"] is True
 
+    @staticmethod
+    def _client():
+        class Client:
+            def __getattr__(self, name):
+                async def probe(*args, **kwargs):
+                    return {"probe": name}
+
+                return probe
+
+        return Client()
+
+    @pytest.mark.parametrize("source", ["mqtt", "rest (mqtt fallback)"])
+    def test_s05_also_probes_its_ota_status_and_version(self, source):
+        result = asyncio.run(diagnostics._run_probes(self._client(), "v1", source=source))
+        assert result["ota_upgrade_status"] == {"ok": True, "data": {"probe": "ota_status"}}
+        assert result["ota_current_version"] == {"ok": True, "data": {"probe": "ota_current_version"}}
+
+    def test_s07_does_not_repeat_the_ota_reads(self):
+        result = asyncio.run(diagnostics._run_probes(self._client(), "v1", source="rest + live mqtt"))
+        assert "ota_upgrade_status" not in result
+        assert "ota_current_version" not in result
+
 
 class _Vol:
     """Stand-in for voluptuous that keeps field names readable."""

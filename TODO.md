@@ -30,7 +30,7 @@ Open work, roughly in order. What needs checking on a real car is in [TESTING.md
 ## S05
 
 - [ ] Get a diagnostics download from an S05 owner, then check the MQTT charging-state mapping, commands and live session against it.
-- [ ] OTA probes: add `ota/get-upgrade-status` and `ota/current-version` to the S05's diagnostics probes (today only `check-latest-version` and `vota` run; the coordinator skips OTA for MQTT cars in `_async_ota_info`). If an S05 download shows they work, drop that skip so the S05 gets the OTA status sensor and the software version on its device page.
+- [ ] OTA: the S05's diagnostics now probe `ota/get-upgrade-status` and `ota/current-version` (`ota_upgrade_status`, `ota_current_version`). If an S05 download shows they work, drop the MQTT skip in `_async_ota_info` so the S05 gets the OTA status sensor and the software version on its device page.
 
 ## E07
 
