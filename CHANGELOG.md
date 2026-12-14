@@ -62,6 +62,7 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 - **The login form starts on Australia**, and login method names are translated.
 - **More location data is redacted** in logs and diagnostics: altitude, heading, GPS time and the location hash.
 - **Licence notes corrected** for code from danperks/ha-deepal, kobizz/ha-deepal and DylanTusler/ha-deepal.
+- **The 2.0-app user-service probes** (OTA vota, health check, smart trips, cloud profile, vot-api-server strategy list) now use the `/app-apigw` gateway on the SDA host, the way the official app does, instead of `/user-apigw` on the CA host, which rejected the token with "invalided token" on an AU S07. Still read-only; whether each answers shows up in the diagnostics download.
 
 ### Fixed
 

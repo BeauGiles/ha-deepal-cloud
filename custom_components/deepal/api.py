@@ -2435,21 +2435,52 @@ class DeepalClient:
         path = "/intl-app-gw/intl-app-car-control/api/v2/departure-plans/plan-list"
         return await self._post(path, {"vehicleId": vehicle_id})
 
+    async def _probe_app_apigw(
+        self,
+        path: str,
+        *,
+        payload: dict[str, Any] | None = None,
+        method: str = "POST",
+        query: dict[str, Any] | None = None,
+    ) -> Any:
+        """Call an ``/app-apigw`` user-service on the SDA host (diagnostics only).
+
+        The overseas 2.0 app serves the OTA (vota), health-check, smart-trip,
+        cloud-setting and vot-api-server endpoints under ``/app-apigw``. On an AU
+        S07 the CA host rejected both the TSP and the app token for these with
+        ``APIGW_-1_7_01_004 invalided token``, while the SDA host already answers
+        the other ``/app-apigw`` calls with the composite login token. So these
+        are tried the same way ``sda_condition`` and ``probe_sda`` are: the SDA
+        host, with the composite token in ``X-Tsp-User-Token``.
+        """
+        base = getattr(self, "sda_base_url", None)
+        if not base:
+            raise DeepalApiError("No SDA host configured for the app-apigw user services")
+        token = (self._headers().get("authorization") or "").removeprefix("Bearer ").strip()
+        overrides = {"Accept-Encoding": "identity"}
+        if token:
+            overrides["X-Tsp-User-Token"] = token
+        return await self._post(
+            path,
+            payload,
+            base_url=base,
+            method=method,
+            query=query,
+            header_overrides=overrides,
+        )
+
     async def probe_ota_vota(self, vin: str | None) -> Any:
         """Read-only probe of the new ``ota-service`` (vota) backend (diagnostics only).
 
-        New in the overseas 2.0 app: a separate OTA service on the CA
-        (``user-apigw``) host, wrapped in ``BaseVotApiResult`` and keyed by
-        ``vin``. Distinct from the ``intl-app-user/api/ota/check-latest-version``
-        backend already used. Only the read-only calls are made here; the
-        ``upgrade`` / ``upgrade-cancel`` writes are deliberately never sent.
+        New in the overseas 2.0 app: a separate OTA service under ``/app-apigw``,
+        wrapped in ``BaseVotApiResult`` and keyed by ``vin``. Distinct from the
+        ``intl-app-user/api/ota/check-latest-version`` backend already used. Only
+        the read-only calls are made here; the ``upgrade`` / ``upgrade-cancel``
+        writes are deliberately never sent.
         """
-        ca_base_url = getattr(self, "ca_base_url", None)
-        if not ca_base_url:
-            raise DeepalApiError("No CA host configured for the vota OTA service")
         if not vin:
             raise DeepalApiError("No VIN available for the vota OTA service")
-        base = "/user-apigw/ota-service/api/vota/v1/firmware/changan"
+        base = "/app-apigw/ota-service/api/vota/v1/firmware/changan"
         reads = {
             "current_version": "current-version",
             "latest_version": "latest-version",
@@ -2458,12 +2489,7 @@ class DeepalClient:
         out: dict[str, Any] = {}
         for name, leaf in reads.items():
             try:
-                out[name] = await self._post(
-                    f"{base}/{leaf}",
-                    base_url=ca_base_url,
-                    method="GET",
-                    query={"vin": vin},
-                )
+                out[name] = await self._probe_app_apigw(f"{base}/{leaf}", method="GET", query={"vin": vin})
             except Exception as err:  # noqa: BLE001 - diagnostics must never fail
                 out[name] = {"error": f"{type(err).__name__}: {err}"}
         return out
@@ -2525,22 +2551,15 @@ class DeepalClient:
     # Read-only S07 endpoints from the overseas 2.0 app (diagnostics only). Bodies
     # are best guesses; nothing acts on the answers.
 
-    def _require_ca(self) -> str:
-        ca_base_url = getattr(self, "ca_base_url", None)
-        if not ca_base_url:
-            raise DeepalApiError("No CA host configured")
-        return ca_base_url
-
     async def probe_health_check(self, vehicle_id: str) -> Any:
         """The app's vehicle health check (``intl-diagnose/.../check/v2/checkResult``).
 
         The 2.0 app turns it into ``CarDiagnoseInfoBean``: tyre pressures and
-        states, the recommended pressure and a diagnosis image. A GET on the CA
-        host keyed by ``carId``. Image URLs lose their query strings.
+        states, the recommended pressure and a diagnosis image. A GET under
+        ``/app-apigw`` keyed by ``carId``. Image URLs lose their query strings.
         """
-        answer = await self._post(
-            "/user-apigw/intl-diagnose/api/check/v2/checkResult",
-            base_url=self._require_ca(),
+        answer = await self._probe_app_apigw(
+            "/app-apigw/intl-diagnose/api/check/v2/checkResult",
             method="GET",
             query={"carId": vehicle_id},
         )
@@ -2553,14 +2572,13 @@ class DeepalClient:
         separate from departure plans. Both list calls are read-only; the
         create/update/delete calls next to them are never sent.
         """
-        ca_base_url = self._require_ca()
         out: dict[str, Any] = {}
         for name, path in {
-            "tlv": "/user-apigw/orchestrate/api/smart-trip/vehicle/tlv/v1.0/list",
-            "generic": "/user-apigw/orchestrate/api/smart-trip/vehicle/v1.0/list",
+            "tlv": "/app-apigw/orchestrate/api/smart-trip/vehicle/tlv/v1.0/list",
+            "generic": "/app-apigw/orchestrate/api/smart-trip/vehicle/v1.0/list",
         }.items():
             try:
-                out[name] = trim_lists(await self._post(path, _probe_ids(vehicle_id), base_url=ca_base_url))
+                out[name] = trim_lists(await self._probe_app_apigw(path, payload=_probe_ids(vehicle_id)))
             except Exception as err:  # noqa: BLE001 - diagnostics must never fail
                 out[name] = {"error": f"{type(err).__name__}: {err}"}
         return out
@@ -2593,14 +2611,12 @@ class DeepalClient:
         return out
 
     async def probe_vot_strategy_list(self, vehicle_id: str) -> Any:
-        """``vot-api-server/strategy/list`` on the CA host, never tried before.
+        """``vot-api-server/strategy/list`` under ``/app-apigw``, never tried before.
 
-        Sits next to the MQTT setup calls; the MQTT topics include
-        ``strategy/req``/``strategy/res``, so it may list push or charge
-        strategies. Device IDs in the answer are removed.
+        The MQTT topics include ``strategy/req``/``strategy/res``, so it may list
+        push or charge strategies. Device IDs in the answer are removed.
         """
-        self._require_ca()
-        answer = await self._post_ca("/user-apigw/vot-api-server/strategy/list", _probe_ids(vehicle_id))
+        answer = await self._probe_app_apigw("/app-apigw/vot-api-server/strategy/list", payload=_probe_ids(vehicle_id))
         try:
             candidates = set(await self._vot_tuid_candidates(vehicle_id))
         except Exception:  # noqa: BLE001 - scrubbing is best effort
@@ -2608,15 +2624,14 @@ class DeepalClient:
         return trim_lists(_scrub_value(answer, candidates))
 
     async def probe_cloud_profile(self, vehicle_id: str) -> dict[str, Any]:
-        """The S07-host car-settings profiles: structure only (may hold personal settings)."""
-        ca_base_url = self._require_ca()
+        """The car-settings profiles under ``/app-apigw``: structure only (may hold personal settings)."""
         out: dict[str, Any] = {}
         for name, path in {
-            "profile_v4": "/user-apigw/cloud-setting/api/v4/open/profile/get",
-            "guest_profile": "/user-apigw/vot-cloudsetting/api/v2/app/guest/getProfile",
+            "profile_v4": "/app-apigw/cloud-setting/api/v4/open/profile/get",
+            "guest_profile": "/app-apigw/vot-cloudsetting/api/v2/app/guest/getProfile",
         }.items():
             try:
-                out[name] = shape_of(await self._post(path, _probe_ids(vehicle_id), base_url=ca_base_url))
+                out[name] = shape_of(await self._probe_app_apigw(path, payload=_probe_ids(vehicle_id)))
             except Exception as err:  # noqa: BLE001 - diagnostics must never fail
                 out[name] = {"error": f"{type(err).__name__}: {err}"}
         return out
@@ -2628,9 +2643,8 @@ class DeepalClient:
         """
         if not vin:
             raise DeepalApiError("No VIN available for the vota OTA service")
-        return await self._post(
-            "/user-apigw/ota-service/api/vota/v1/firmware/changan/get-cmd-result",
-            base_url=self._require_ca(),
+        return await self._probe_app_apigw(
+            "/app-apigw/ota-service/api/vota/v1/firmware/changan/get-cmd-result",
             method="GET",
             query={"vin": vin},
         )

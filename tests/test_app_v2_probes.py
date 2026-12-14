@@ -12,9 +12,10 @@ from custom_components.deepal.api import DeepalApiError, DeepalClient
 CONFIG = {"mqttConnectionInfos": [{"topicInfos": [{"msgType": "loginout", "pubTopics": ["$vdp/DID1/loginout/req"]}]}]}
 
 
-def make_client(answer=None, *, ca="https://ca.example"):
+def make_client(answer=None, *, sda="https://sda.example"):
     client = object.__new__(DeepalClient)
-    client.ca_base_url = ca
+    client.ca_base_url = "https://ca.example"
+    client.sda_base_url = sda
     client.calls = []
 
     async def fake_post(path, payload=None, **kwargs):
@@ -25,7 +26,7 @@ def make_client(answer=None, *, ca="https://ca.example"):
         return result
 
     async def fake_post_ca(path, payload=None):
-        return await fake_post(path, payload, base_url=ca)
+        return await fake_post(path, payload, base_url=client.ca_base_url)
 
     async def fake_config(vehicle_id, *, force=False):
         return CONFIG
@@ -33,6 +34,7 @@ def make_client(answer=None, *, ca="https://ca.example"):
     client._post = fake_post
     client._post_ca = fake_post_ca
     client._mqtt_config = fake_config
+    client._headers = lambda include_auth=True: {"authorization": "Bearer TOKEN"}
     return client
 
 
@@ -40,12 +42,15 @@ def run(coro):
     return asyncio.run(coro)
 
 
-def test_health_check_is_a_get_on_the_ca_host_and_drops_url_queries():
+def test_health_check_is_a_get_on_the_sda_host_and_drops_url_queries():
     client = make_client({"diagnoseCarImageUrl": "https://img.example/a.png?sig=SECRET", "leftFrontPress": 2.8})
     answer = run(client.probe_health_check("CAR1"))
     path, _, kwargs = client.calls[0]
-    assert path == "/user-apigw/intl-diagnose/api/check/v2/checkResult"
-    assert kwargs == {"base_url": "https://ca.example", "method": "GET", "query": {"carId": "CAR1"}}
+    assert path == "/app-apigw/intl-diagnose/api/check/v2/checkResult"
+    assert kwargs["base_url"] == "https://sda.example"
+    assert kwargs["method"] == "GET"
+    assert kwargs["query"] == {"carId": "CAR1"}
+    assert kwargs["header_overrides"]["X-Tsp-User-Token"] == "TOKEN"
     assert "SECRET" not in json.dumps(answer)
     assert answer["leftFrontPress"] == 2.8
 
@@ -91,11 +96,19 @@ def test_ota_cmd_result_needs_a_vin():
         run(make_client({}).probe_ota_cmd_result(None))
 
 
-def test_ca_probes_need_a_ca_host():
-    client = make_client({}, ca=None)
-    for probe in (client.probe_health_check, client.probe_smart_trips, client.probe_vot_strategy_list):
+def test_app_apigw_probes_need_an_sda_host():
+    client = make_client({}, sda=None)
+    for probe in (client.probe_health_check, client.probe_vot_strategy_list):
         with pytest.raises(DeepalApiError):
             run(probe("CAR1"))
+
+
+def test_app_apigw_probes_use_the_app_apigw_prefix():
+    client = make_client({"items": []})
+    run(client.probe_smart_trips("CAR1"))
+    run(client.probe_cloud_profile("CAR1"))
+    assert client.calls, "expected probe calls"
+    assert all(path.startswith("/app-apigw/") for path, _, _ in client.calls)
 
 
 def test_condition_v2_fetch_type_adds_the_flag():
