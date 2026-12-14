@@ -99,6 +99,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     #: The last real tyre pressures, shown while the car sends all zeros.
     _last_tyre_pressures: dict[str, float] | None = None
 
+    #: The last real seat heat/vent gears, shown while the car sends -1 (no reading).
+    _last_seat_gears: dict[str, dict[str, int]] | None = None
+
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: DeepalClient, vehicle_id: str) -> None:
         super().__init__(
             hass,
@@ -276,6 +279,35 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             wheel: {**tyres[wheel], "pressure": (self._last_tyre_pressures or {}).get(wheel)} for wheel in pressures
         }
         return {**condition, "tire": {**tyres, **held}}
+
+    def _hold_seat_gears(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Treat a seat heatStatus / ventStatus of -1 as no reading, keep the last real gear.
+
+        A parked S07 reports -1 for every seat between wakes (seen on an AU S07,
+        2026-12-14); a forced refresh reads the real value (0 when off). Holding
+        the last real reading stops the seat heater and ventilation entities
+        flipping to "on" (-1 is not 0) and the levels to -1 on each ordinary poll.
+        Runs before add_seat_roles so the driver/passenger aliases inherit it.
+        """
+        seats = condition.get("seat")
+        if not isinstance(seats, dict):
+            return condition
+        remembered = {position: dict(gears) for position, gears in (self._last_seat_gears or {}).items()}
+        held: dict[str, Any] = {}
+        for position, seat in seats.items():
+            if not isinstance(seat, dict):
+                continue
+            seat = dict(seat)
+            last = remembered.setdefault(position, {})
+            for key in ("heatStatus", "ventStatus"):
+                reading = seat.get(key)
+                if isinstance(reading, int) and not isinstance(reading, bool) and reading >= 0:
+                    last[key] = reading
+                elif key in last:
+                    seat[key] = last[key]
+            held[position] = seat
+        self._last_seat_gears = {position: gears for position, gears in remembered.items() if gears}
+        return {**condition, "seat": {**seats, **held}}
 
     def _apply_live_overlay(self, condition: dict[str, Any]) -> dict[str, Any]:
         """Merge the latest S07 live overlay into a REST condition, stamped with its time."""
@@ -529,6 +561,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ota, firmware_version, ota_vota = await self._async_ota_info(vehicle or {})
         if vehicle_uses_tlv(vehicle or {}):
             condition = self._merge_live_into_rest(condition)
+        condition = self._hold_seat_gears(condition)
         condition = add_seat_roles(
             condition, (vehicle or {}).get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle or {})
         )
@@ -1036,6 +1069,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # follow-ups don't drop the live S07 values every few minutes.
             condition = self._merge_live_into_rest(condition)
         vehicle = data.get("vehicle") or {}
+        condition = self._hold_seat_gears(condition)
         condition = add_seat_roles(condition, vehicle.get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle))
         data["condition"] = self._without_location_if_off(self._hold_tyre_pressures(condition))
         self.async_set_updated_data(data)

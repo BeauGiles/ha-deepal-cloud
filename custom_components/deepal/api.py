@@ -921,12 +921,27 @@ def add_seat_roles(condition: dict[str, Any], drive_side: str | None, *, by_role
     seat = condition.get("seat")
     if not isinstance(seat, dict):
         return condition
+    # A parked S07 reports heatStatus / ventStatus -1 for "no reading" (seen on
+    # an AU S07, 2026-12-14). Scrub negatives to None so the seat heater/vent
+    # binary sensors read unknown, not "on", and the levels read unknown, not -1.
+    seat = {position: _clean_seat_gears(value) for position, value in seat.items()}
     driver_left = by_role or (drive_side or "RHD").upper() == "LHD"
     driver_key, passenger_key = ("leftFront", "rightFront") if driver_left else ("rightFront", "leftFront")
-    seat = dict(seat)
     seat["driver"] = seat.get(driver_key) or {}
     seat["passenger"] = seat.get(passenger_key) or {}
     return {**condition, "seat": seat}
+
+
+def _clean_seat_gears(value: Any) -> Any:
+    """Replace a seat's negative heatStatus / ventStatus (the "no reading" value) with None."""
+    if not isinstance(value, dict):
+        return value
+    cleaned = dict(value)
+    for key in ("heatStatus", "ventStatus"):
+        reading = cleaned.get(key)
+        if isinstance(reading, int) and not isinstance(reading, bool) and reading < 0:
+            cleaned[key] = None
+    return cleaned
 
 
 def _charge_minutes(value: Any) -> int | None:
