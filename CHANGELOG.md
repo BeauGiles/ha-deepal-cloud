@@ -81,6 +81,14 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
 
+## [0.4.7-beta27] - 2026-12-14
+
+### Added
+
+- **Experimental `deepal.send_test_mqtt_command` service (MQTT S05).** Sends one raw `Cnr_*` command (method, service group and parameters) through the normal wake/sign/publish path, for probing the parameter shapes of codes the overseas 2.0 app names but does not document, such as the charge target, discharge limit, power saving and camp mode. Needs remote commands enabled and a control PIN. Unconfirmed, never sent by the integration itself. REST (S07) and SDA (E07) command paths are unrelated and not reachable this way.
+- **Test MQTT condition request button** (S07, diagnostic). Each press asks the car once for its condition over MQTT, the same `properties/get/req` the S05 uses, which the S07 path otherwise never sends. It records whether the car replied, how fast and with which signals, but no values (on the button's attributes and in the diagnostics download under `mqtt_request_test`). It changes no settings.
+- **More read-only diagnostics probes from the overseas 2.0 app:** two `tuid`-keyed probes (`vot_tuid`: the VOT condition call and the new charge-strategy call), six further S07 probes, and a `condition_v2_fetch_type` probe (condition v2 read again with `fetchType: 1`, as the 2.0 app sends for TLV cars, so the two answers can be compared). All read-only and reported by shape or name only.
+
 ## [0.4.7-beta26] - 2026-12-14
 
 ### Added
