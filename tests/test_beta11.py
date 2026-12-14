@@ -10,7 +10,8 @@ from custom_components.deepal.api import DeepalApiError
 from custom_components.deepal.const import LIVE_PUSH_FRESH_SECONDS, OTA_REFRESH_INTERVAL, VEHICLE_LIST_REFRESH_INTERVAL
 from tests.test_s07_live_mqtt import make_coordinator
 
-S07 = {"protocolType": "TLV", "carId": "1"}
+S07 = {"protocolType": "TLV", "carId": "1", "vin": "VIN1"}
+VOTA = {"current_version": {"version": "Deepal OS 1.2.3"}}
 
 
 class _Client:
@@ -28,6 +29,10 @@ class _Client:
         self.calls.append("ota_version")
         return "1.2.3"
 
+    async def ota_vota(self, vin):
+        self.calls.append("ota_vota")
+        return VOTA
+
     async def vehicles(self):
         self.calls.append("vehicles")
         return [S07]
@@ -44,10 +49,10 @@ def _coordinator(monkeypatch, clock):
 def test_ota_is_read_once_per_six_hours(monkeypatch):
     clock = [1000.0]
     coordinator = _coordinator(monkeypatch, clock)
-    assert asyncio.run(coordinator._async_ota_info(S07)) == ({"status": "none"}, "1.2.3")
+    assert asyncio.run(coordinator._async_ota_info(S07)) == ({"status": "none"}, "1.2.3", VOTA)
     clock[0] += 60
-    assert asyncio.run(coordinator._async_ota_info(S07)) == ({"status": "none"}, "1.2.3")
-    assert coordinator.client.calls == ["ota_status", "ota_version"]
+    assert asyncio.run(coordinator._async_ota_info(S07)) == ({"status": "none"}, "1.2.3", VOTA)
+    assert coordinator.client.calls == ["ota_status", "ota_version", "ota_vota"]
     clock[0] += OTA_REFRESH_INTERVAL
     asyncio.run(coordinator._async_ota_info(S07))
     assert coordinator.client.calls.count("ota_status") == 2
@@ -59,7 +64,7 @@ def test_a_failed_ota_read_keeps_the_last_values_and_retries_next_poll(monkeypat
     asyncio.run(coordinator._async_ota_info(S07))
     clock[0] += OTA_REFRESH_INTERVAL + 1
     coordinator.client.fail_ota = True
-    assert asyncio.run(coordinator._async_ota_info(S07)) == ({"status": "none"}, "1.2.3")
+    assert asyncio.run(coordinator._async_ota_info(S07)) == ({"status": "none"}, "1.2.3", VOTA)
     clock[0] += 60
     asyncio.run(coordinator._async_ota_info(S07))
     assert coordinator.client.calls.count("ota_status") == 3
@@ -67,7 +72,7 @@ def test_a_failed_ota_read_keeps_the_last_values_and_retries_next_poll(monkeypat
 
 def test_mqtt_cars_make_no_ota_calls(monkeypatch):
     coordinator = _coordinator(monkeypatch, [1000.0])
-    assert asyncio.run(coordinator._async_ota_info({"protocolType": "MQTT"})) == (None, None)
+    assert asyncio.run(coordinator._async_ota_info({"protocolType": "MQTT"})) == (None, None, None)
     assert coordinator.client.calls == []
 
 

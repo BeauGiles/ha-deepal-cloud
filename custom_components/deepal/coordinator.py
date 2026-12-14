@@ -516,7 +516,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_refresh_failure = None
         vehicle = self._vehicle_from_list(vehicles)
         self._async_sync_location_permission_issue(condition, vehicle or {})
-        ota, firmware_version = await self._async_ota_info(vehicle or {})
+        ota, firmware_version, ota_vota = await self._async_ota_info(vehicle or {})
         if vehicle_uses_tlv(vehicle or {}):
             condition = self._merge_live_into_rest(condition)
         condition = add_seat_roles(
@@ -529,23 +529,26 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "condition": condition,
             "ota": ota,
             "firmware_version": firmware_version,
+            "ota_vota": ota_vota,
         }
 
-    async def _async_ota_info(self, vehicle: dict[str, Any]) -> tuple[Any, Any]:
-        """Return OTA status and firmware version, re-read every OTA_REFRESH_INTERVAL.
+    async def _async_ota_info(self, vehicle: dict[str, Any]) -> tuple[Any, Any, Any]:
+        """Return OTA status, firmware version and the vota OTA block.
 
-        Only the S07 path has them (MQTT vehicles skip both). They change weeks
-        apart, so reading them on every poll was half of the S07's calls.
-        Failures are a nice-to-have miss, not a failed update, and are retried
-        at the next poll rather than after six hours.
+        Re-read every OTA_REFRESH_INTERVAL. Only the S07 path has them (MQTT
+        vehicles skip all three). They change weeks apart, so reading them on
+        every poll was half of the S07's calls. The vota block (the 2.0 OTA
+        backend, keyed by VIN) feeds the firmware ``update`` entity. Failures
+        are a nice-to-have miss, not a failed update, and are retried at the
+        next poll rather than after six hours.
         """
         if vehicle_uses_mqtt(vehicle):
-            return None, None
+            return None, None, None
         cached = getattr(self, "_ota_cache", None)
         now = time.monotonic()
         if cached is not None and now - cached[0] < OTA_REFRESH_INTERVAL:
-            return cached[1], cached[2]
-        ota = firmware_version = None
+            return cached[1], cached[2], cached[3]
+        ota = firmware_version = ota_vota = None
         ok = True
         try:
             ota = await self.client.ota_status(self.vehicle_id)
@@ -557,13 +560,19 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except DeepalApiError as err:
             _LOGGER.debug("Deepal: failed to fetch firmware version: %s", err)
             ok = False
+        try:
+            ota_vota = await self.client.ota_vota(vehicle.get("vin"))
+        except DeepalApiError as err:
+            _LOGGER.debug("Deepal: failed to fetch vota OTA info: %s", err)
+            ok = False
         if ok:
-            self._ota_cache = (now, ota, firmware_version)
+            self._ota_cache = (now, ota, firmware_version, ota_vota)
         elif cached is not None:
             # Keep showing the last good values while the retry is pending.
             ota = ota if ota is not None else cached[1]
             firmware_version = firmware_version if firmware_version is not None else cached[2]
-        return ota, firmware_version
+            ota_vota = ota_vota if ota_vota is not None else cached[3]
+        return ota, firmware_version, ota_vota
 
     async def _async_vehicle_list(self) -> list[dict[str, Any]]:
         """Return the account's vehicles, re-read every VEHICLE_LIST_REFRESH_INTERVAL.

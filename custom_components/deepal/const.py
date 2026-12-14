@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from homeassistant.const import Platform
@@ -29,7 +30,23 @@ PLATFORMS: list[Platform] = [
     Platform.TIME,
     Platform.IMAGE,
     Platform.DEVICE_TRACKER,
+    Platform.UPDATE,
 ]
+
+
+def short_firmware_version(value: str | None) -> str | None:
+    """Trim the ``Deepal OS`` prefix so a version reads as ``2.5.2.1``.
+
+    The cloud returns the installed firmware as ``Deepal OS 2.5.2.1`` (both the
+    ``ota/current-version`` call and the 2.0 vota backend). Only the numeric
+    part is useful on the device's Firmware line and the update entity, so a
+    leading ``Deepal OS`` is stripped. Anything without that prefix is left as
+    it is.
+    """
+    if not value:
+        return value
+    trimmed = re.sub(r"^\s*deepal\s*os\s*", "", value, flags=re.IGNORECASE).strip()
+    return trimmed or value
 
 
 
