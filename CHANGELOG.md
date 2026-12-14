@@ -84,6 +84,12 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
 
+## [0.4.7-beta32] - 2026-12-14
+
+### Changed
+
+- **API logging no longer floods the log at WARNING level.** With the API logging option on, every request, response and MQTT parse was logged at `WARNING`, which tripped Home Assistant's custom-integration warning banner and buried real warnings. These ten `Deepal API/MQTT debug` traces are now `DEBUG`; they are still captured for Download diagnostics regardless. To see them live, set the `custom_components.deepal` logger to `debug`.
+
 ## [0.4.7-beta31] - 2026-12-14
 
 ### Fixed
