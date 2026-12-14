@@ -37,6 +37,17 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 - **Insulation resistance** sensor (S07, diagnostic, disabled by default): the HV battery insulation resistance, when the car reports it.
 - **More read-only endpoint probes** in the diagnostics download, from reading the overseas 2.0 app (see the 2.0 section of [docs/sda-app-findings.md](docs/sda-app-findings.md)). S07: the new feature list (`app-func-config`), departure plans v2, and the new `ota-service` (vota) backend. E07: car online status, condition v2, the new OTA task, parking photo and the car-settings profile. All read-only and reported only; whether a given cluster or account exposes them is unknown until a real download returns something.
 - **Two `tuid` probes** (`vot_tuid` in the diagnostics download). The 2.0 app keys the VOT condition call (`condition/latest/get`, which answered "System error" to every body tried so far) and the new charge-strategy call (`getStrategy`) on a `tuid`. Each MQTT device ID from `getConnConf` is tried as the `tuid`, reported by position only. The condition answer is cut down to its timestamp and signal names, with no values.
+- **Six more read-only S07 probes from the 2.0 app** in the diagnostics download:
+  - `health_check`: the vehicle health check (tyre pressures, states and recommended pressure).
+  - `smart_trips`: scheduled trips, from both the TLV list and the generic one.
+  - `messages`: the app's inbox, as totals, unread counts and structure only, with no message text.
+  - `vot_strategy_list`: never tried before.
+  - `cloud_profile`: the car-settings profiles on the S07 host, structure only.
+  - `ota_cmd_result`: the last OTA read the new OTA service has.
+
+  Request bodies are best guesses. Nothing is written and nothing acts on the answers.
+- **`condition_v2_fetch_type` probe:** the condition v2 read again with `fetchType: 1`, which the 2.0 app sends for TLV cars. It sits next to `condition_v2` in the download so the two answers can be compared.
+- **Test MQTT condition request button** (S07, diagnostic). Each press asks the car once for its condition over MQTT, the same `properties/get/req` the S05 uses, which the S07 path otherwise never sends. It records whether the car replied, how fast and with which signals, but no values. The result shows on the button's attributes and in the diagnostics download under `mqtt_request_test`. It changes no settings, and a live session cycle pauses for up to about 18 seconds while it runs.
 - **Experimental `deepal.send_test_command` service (REST S07).** Sends one raw, signed command to any car-control endpoint, for probing undocumented REST commands from Home Assistant without a proxy, for example the corrected front defrost (`{"command": "FRONT_DEFROST"}` on `control/defrost`). Unconfirmed, never sent by the integration itself, and the car may reject or ignore it. The S05 (MQTT) and E07 (SDA) command paths are not reachable this way.
 
 ### Changed

@@ -455,6 +455,9 @@
       },
       "boot_close": {
         "name": "Close boot"
+      },
+      "mqtt_request_test": {
+        "name": "Test MQTT condition request"
       }
     },
     "climate": {

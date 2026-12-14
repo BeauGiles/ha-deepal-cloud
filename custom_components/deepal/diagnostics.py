@@ -182,6 +182,7 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str, vin: str | N
         "function_config_v2": lambda: client.probe_function_config(vehicle_id, v2=True),
         "app_func_config": lambda: client.probe_app_func_config(vehicle_id),
         "condition_v2": lambda: client.probe_condition_v2(vehicle_id),
+        "condition_v2_fetch_type": lambda: client.probe_condition_v2_fetch_type(vehicle_id),
         "departure_plans": lambda: client.probe_departure_plans(vehicle_id),
         "departure_plans_v2": lambda: client.probe_departure_plans_v2(vehicle_id),
         "ota_vota": lambda: client.probe_ota_vota(vin),
@@ -192,6 +193,12 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str, vin: str | N
         "car_setting": lambda: client.probe_car_setting(vehicle_id),
         "shares_vehicle_permissions": lambda: client.probe_shares_vehicle_permissions(vehicle_id),
         "vot_tuid": lambda: client.probe_vot_tuid(vehicle_id),
+        "health_check": lambda: client.probe_health_check(vehicle_id),
+        "smart_trips": lambda: client.probe_smart_trips(vehicle_id),
+        "messages": lambda: client.probe_messages(),
+        "vot_strategy_list": lambda: client.probe_vot_strategy_list(vehicle_id),
+        "cloud_profile": lambda: client.probe_cloud_profile(vehicle_id),
+        "ota_cmd_result": lambda: client.probe_ota_cmd_result(vin),
     }
     results: dict[str, Any] = {}
     for name, call in probes.items():
@@ -268,6 +275,8 @@ async def async_get_config_entry_diagnostics(
             "enabled": bool(entry.options.get(CONF_ENABLE_LIVE_MQTT, entry.data.get(CONF_ENABLE_LIVE_MQTT, False))),
             **(getattr(coordinator, "live_mqtt_status", None) or {}),
         },
+        # Last press of the S07 "Test MQTT condition request" button, if any.
+        "mqtt_request_test": getattr(client, "last_mqtt_request_test", None),
         "refresh": {
             "last_update_success": coordinator.last_update_success,
             "failure_count": coordinator.refresh_failure_count,
