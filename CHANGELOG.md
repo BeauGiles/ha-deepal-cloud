@@ -81,6 +81,12 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
 
+## [Unreleased]
+
+### Added
+
+- **S05 OTA probes in the diagnostics download:** `ota_upgrade_status` and `ota_current_version`, the two reads behind the S07's OTA status sensor and software version. The S05 skips them in normal polling, so a download shows whether they work there before the sensor is turned on.
+
 ## [0.4.7-beta28] - 2026-12-14
 
 ### Changed

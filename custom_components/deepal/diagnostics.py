@@ -200,6 +200,12 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str, vin: str | N
         "cloud_profile": lambda: client.probe_cloud_profile(vehicle_id),
         "ota_cmd_result": lambda: client.probe_ota_cmd_result(vin),
     }
+    if source in ("mqtt", "rest (mqtt fallback)"):
+        # The coordinator skips OTA for MQTT cars (S05); these are the two
+        # REST reads behind the S07's OTA status sensor and software version.
+        # Whether they answer for an S05 is unknown until a download shows it.
+        probes["ota_upgrade_status"] = lambda: client.ota_status(vehicle_id)
+        probes["ota_current_version"] = lambda: client.ota_current_version(vehicle_id)
     results: dict[str, Any] = {}
     for name, call in probes.items():
         try:
