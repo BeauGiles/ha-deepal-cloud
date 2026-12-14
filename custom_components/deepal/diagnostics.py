@@ -193,7 +193,6 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str, vin: str | N
         "shares_vehicle_permissions": lambda: client.probe_shares_vehicle_permissions(vehicle_id),
         "vot_tuid": lambda: client.probe_vot_tuid(vehicle_id),
         "health_check": lambda: client.probe_health_check(vehicle_id),
-        "smart_trips": lambda: client.probe_smart_trips(vehicle_id),
         "messages": lambda: client.probe_messages(),
         "vot_strategy_list": lambda: client.probe_vot_strategy_list(vehicle_id),
         "cloud_profile": lambda: client.probe_cloud_profile(vehicle_id),

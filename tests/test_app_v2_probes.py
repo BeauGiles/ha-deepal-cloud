@@ -55,17 +55,6 @@ def test_health_check_is_a_get_on_the_sda_host_and_drops_url_queries():
     assert answer["leftFrontPress"] == 2.8
 
 
-def test_smart_trips_reads_both_lists_and_reports_errors_separately():
-    def answer(path):
-        return DeepalApiError("404") if "/tlv/" in path else [{"timeHour": "07:30", "isAirStatus": 1}]
-
-    client = make_client(answer)
-    out = run(client.probe_smart_trips("CAR1"))
-    assert "404" in out["tlv"]["error"]
-    assert out["generic"] == [{"timeHour": "07:30", "isAirStatus": 1}]
-    assert all("/list" in path for path, _, _ in client.calls)
-
-
 def test_messages_keep_counts_but_no_message_text():
     def answer(path):
         if "unread" in path:
@@ -103,13 +92,6 @@ def test_strategy_list_sends_user_id_and_chains_get_strategy():
     assert out["strategies"]["SC1"] == {"detail": "ok"}
 
 
-def test_smart_trips_sends_user_id():
-    client = make_client([])
-    client.user_id = "U1"
-    run(client.probe_smart_trips("CAR1"))
-    assert all(payload.get("userId") == "U1" for _, payload, _ in client.calls)
-
-
 def test_cloud_profile_is_shape_only():
     out = run(make_client({"seatPosition": 12, "nickname": "Mjolnir"}).probe_cloud_profile("CAR1"))
     assert out["profile_v4"] == {"seatPosition": "int", "nickname": "str"}
@@ -130,7 +112,7 @@ def test_app_apigw_probes_need_an_sda_host():
 
 def test_app_apigw_probes_use_the_app_apigw_prefix():
     client = make_client({"items": []})
-    run(client.probe_smart_trips("CAR1"))
+    run(client.probe_vot_strategy_list("CAR1"))
     run(client.probe_cloud_profile("CAR1"))
     assert client.calls, "expected probe calls"
     assert all(path.startswith("/app-apigw/") for path, _, _ in client.calls)

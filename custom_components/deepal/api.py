@@ -2113,7 +2113,7 @@ class DeepalClient:
         started_at = time.monotonic()
         request_payload = payload or {}
         if self.enable_api_logging:
-            _LOGGER.warning(
+            _LOGGER.debug(
                 "Deepal API debug request path=%s headers=%s payload=%s",
                 path,
                 _safe_log_headers(headers),
@@ -2145,7 +2145,7 @@ class DeepalClient:
                 break
             except ClientResponseError as err:
                 if self.enable_api_logging:
-                    _LOGGER.warning(
+                    _LOGGER.debug(
                         "Deepal API debug HTTP error path=%s status=%s elapsed=%.3fs error=%s",
                         path,
                         err.status,
@@ -2157,7 +2157,7 @@ class DeepalClient:
             except (ClientError, TimeoutError) as err:
                 last_transient_err = err
                 if self.enable_api_logging:
-                    _LOGGER.warning(
+                    _LOGGER.debug(
                         "Deepal API debug request error path=%s attempt=%d elapsed=%.3fs error=%s",
                         path,
                         attempt + 1,
@@ -2182,7 +2182,7 @@ class DeepalClient:
             raise DeepalApiError(f"Deepal request failed for {path}: {last_transient_err}")
 
         if self.enable_api_logging:
-            _LOGGER.warning(
+            _LOGGER.debug(
                 "Deepal API debug response path=%s status=%s elapsed=%.3fs body=%s",
                 path,
                 status,
@@ -2662,27 +2662,6 @@ class DeepalClient:
             query={"carId": vehicle_id},
         )
         return trim_lists(strip_url_queries(answer))
-
-    async def probe_smart_trips(self, vehicle_id: str) -> dict[str, Any]:
-        """The app's scheduled trips (``orchestrate/api/smart-trip``), TLV and generic lists.
-
-        Climate, battery heating and seat heating on a time with repeat days,
-        separate from departure plans. Both list calls are read-only; the
-        create/update/delete calls next to them are never sent.
-        """
-        body = dict(_probe_ids(vehicle_id))  # carId/vehicleId, plus userId below
-        if getattr(self, "user_id", None):
-            body["userId"] = self.user_id
-        out: dict[str, Any] = {}
-        for name, path in {
-            "tlv": "/app-apigw/orchestrate/api/smart-trip/vehicle/tlv/v1.0/list",
-            "generic": "/app-apigw/orchestrate/api/smart-trip/vehicle/v1.0/list",
-        }.items():
-            try:
-                out[name] = trim_lists(await self._probe_app_apigw(path, payload=body))
-            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
-                out[name] = {"error": f"{type(err).__name__}: {err}"}
-        return out
 
     async def probe_messages(self) -> dict[str, Any]:
         """The app's message inbox (``intl-app-msg``): counts and structure only.
@@ -3546,7 +3525,7 @@ class DeepalClient:
                     response_req_id = _mqtt_payload_req_id(payload)
                     if response_req_id == wake_req_id and command_req_id is None:
                         if self.enable_api_logging:
-                            _LOGGER.warning(
+                            _LOGGER.debug(
                                 "Deepal MQTT debug response phase=wake body=%s",
                                 _redact_for_log(
                                     _mqtt_command_response_log_view(
@@ -3578,13 +3557,13 @@ class DeepalClient:
                     if command_req_id is None or response_req_id != command_req_id:
                         continue
                     if self.enable_api_logging:
-                        _LOGGER.warning(
+                        _LOGGER.debug(
                             "Deepal MQTT debug request phase=command service=%s method=%s params=%s",
                             service_code,
                             method,
                             _redact_for_log(params),
                         )
-                        _LOGGER.warning(
+                        _LOGGER.debug(
                             "Deepal MQTT debug response phase=command body=%s",
                             _redact_for_log(
                                 _mqtt_command_response_log_view(
@@ -3643,7 +3622,7 @@ class DeepalClient:
         if self.enable_api_logging or not (
             host and login_pub_topic and login_did and properties_get_topic and device_did
         ):
-            _LOGGER.warning(
+            _LOGGER.debug(
                 "Deepal MQTT debug config port=%s topics=%s",
                 port,
                 self.last_mqtt_topics,
@@ -3737,7 +3716,7 @@ class DeepalClient:
                             trace["get_res_after_s"] = round(time.monotonic() - started, 2)
                             trace["get_res_signals"] = sorted(params)
                     if self.enable_api_logging:
-                        _LOGGER.warning(
+                        _LOGGER.debug(
                             "Deepal MQTT debug topic=%s payload_keys=%s decoded_params=%s",
                             topic,
                             sorted(payload),
@@ -4076,7 +4055,7 @@ class DeepalClient:
                 service_code = item.get("service_code")
                 item_params = item.get("params")
                 if self.enable_api_logging:
-                    _LOGGER.warning(
+                    _LOGGER.debug(
                         "Deepal MQTT debug field=%s service_code=%s accepted=%s param_count=%s",
                         field,
                         service_code,
