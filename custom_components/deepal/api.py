@@ -704,6 +704,44 @@ def strip_url_queries(value: Any) -> Any:
     return value
 
 
+def _scrub_value(value: Any, secrets: Any) -> Any:
+    """Return ``value`` with every string found in ``secrets`` replaced by ``[redacted]``."""
+    if isinstance(value, dict):
+        return {key: _scrub_value(item, secrets) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_scrub_value(item, secrets) for item in value]
+    if isinstance(value, str) and value in secrets:
+        return "[redacted]"
+    return value
+
+
+def _vot_condition_summary(answer: Any) -> Any:
+    """Reduce a VOT ``condition/latest/get`` answer to its timestamp and signal names.
+
+    Expected shape (from the 2.0 app's ``CarConditionHttpData``):
+    ``basicCarCondition``, ``latestTimeIso`` and ``serviceConditionList`` of
+    ``{serviceName, serviceDetailList: [{attrName, attrCode, realTimeCarCondition}]}``.
+    Values are dropped: the list can hold location. Anything else is reported
+    by shape only.
+    """
+    if not isinstance(answer, dict) or not isinstance(answer.get("serviceConditionList"), list):
+        return {"shape": shape_of(answer)}
+    services: dict[str, list[Any]] = {}
+    for index, service in enumerate(answer["serviceConditionList"]):
+        if not isinstance(service, dict):
+            continue
+        name = service.get("serviceName") or service.get("serviceCode") or f"service_{index}"
+        details = service.get("serviceDetailList") or []
+        services[str(name)] = sorted(
+            {str(item.get("attrCode")) for item in details if isinstance(item, dict) and item.get("attrCode")}
+        )
+    return {
+        "latestTimeIso": answer.get("latestTimeIso"),
+        "basic_keys": sorted(answer["basicCarCondition"]) if isinstance(answer.get("basicCarCondition"), dict) else None,
+        "services": services,
+    }
+
+
 def shape_of(value: Any) -> Any:
     """Return ``value`` with every leaf replaced by its type name (no values)."""
     if isinstance(value, dict):
@@ -2313,6 +2351,60 @@ class DeepalClient:
                 )
             except Exception as err:  # noqa: BLE001 - diagnostics must never fail
                 out[name] = {"error": f"{type(err).__name__}: {err}"}
+        return out
+
+    async def _vot_tuid_candidates(self, vehicle_id: str) -> list[str]:
+        """Device IDs from ``getConnConf`` topics, the best guesses for the app's ``tuid``.
+
+        The overseas 2.0 app keys the VOT condition and charge-strategy calls on a
+        ``tuid`` (``BasicCarCondition(tuid=...)``, ``BatteryStrategyModel(tuid=...)``).
+        Where it comes from is not known; the MQTT device IDs in the topic list
+        are the likeliest source, so each one is tried.
+        """
+        config = await self._mqtt_config(vehicle_id)
+        info = ((config.get("mqttConnectionInfos") or [None])[0]) or {}
+        found: list[str] = []
+        for topic_info in info.get("topicInfos") or []:
+            for topic in [*(topic_info.get("pubTopics") or []), *(topic_info.get("subTopics") or [])]:
+                did = self._mqtt_topic_did(topic)
+                if did and did not in found:
+                    found.append(did)
+        return found
+
+    async def probe_vot_tuid(self, vehicle_id: str) -> dict[str, Any]:
+        """Read-only probes of the two ``tuid``-keyed VOT endpoints (diagnostics only).
+
+        From the overseas 2.0 app: ``vot-vrtm-car-condition/.../condition/latest/get``
+        (which answered ``CMON_1_9_01_002 System error`` on an S07 to bodies with
+        car ID, VIN or device ID, never a ``tuid``) and the charge-strategy call
+        ``vot-api-server/api/strategy/getStrategy``. Both go to the CA host. Each
+        device ID is tried as the ``tuid`` and reported by position only
+        (``did_1``, ``did_2`` ...), never by value. The condition answer is
+        reduced to its timestamp and the signal names per service, no values.
+        """
+        if not getattr(self, "ca_base_url", None):
+            raise DeepalApiError("No CA host configured for the VOT endpoints")
+        candidates = await self._vot_tuid_candidates(vehicle_id)
+        if not candidates:
+            raise DeepalApiError("No device IDs in getConnConf to try as tuid")
+        out: dict[str, Any] = {}
+        for index, tuid in enumerate(candidates, start=1):
+            entry: dict[str, Any] = {}
+            try:
+                answer = await self._post_ca(
+                    "/user-apigw/vot-vrtm-car-condition/api/car/condition/latest/get", {"tuid": tuid}
+                )
+                entry["condition_latest"] = _vot_condition_summary(answer)
+            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                entry["condition_latest"] = {"error": f"{type(err).__name__}: {err}"}
+            try:
+                answer = await self._post_ca(
+                    "/user-apigw/vot-api-server/api/strategy/getStrategy", {"tuid": tuid, "carId": vehicle_id}
+                )
+                entry["charge_strategy"] = _scrub_value(answer, set(candidates))
+            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                entry["charge_strategy"] = {"error": f"{type(err).__name__}: {err}"}
+            out[f"did_{index}"] = entry
         return out
 
     async def probe_condition_v2(self, vehicle_id: str) -> Any:
