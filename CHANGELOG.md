@@ -34,6 +34,9 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 - **Download diagnostics additions:** an `api_capture` of the last 300 redacted REST and MQTT exchanges (with redacted API logging on), a `live_mqtt` health section, a `location_check` section, and more read-only endpoint probes, now run on the S05 as well.
 - **The control PIN is checked with Changan** when you change it in Configure.
 - **Documentation:** a shorter README, a separate-account guide, and new pages for [entities](docs/entities.md), [diagnostics](docs/diagnostics.md), [regions](docs/regions.md), [polling, calls and data sources](docs/polling-and-data-sources.md) and [MQTT findings](docs/mqtt-app-findings.md). [TESTING.md](TESTING.md) lists what has been checked on a real car, and [TODO.md](TODO.md) the open work.
+- **Insulation resistance** sensor (S07, diagnostic, disabled by default): the HV battery insulation resistance, when the car reports it.
+- **More read-only endpoint probes** in the diagnostics download, from reading the overseas 2.0 app (see the 2.0 section of [docs/sda-app-findings.md](docs/sda-app-findings.md)). S07: the new feature list (`app-func-config`), departure plans v2, and the new `ota-service` (vota) backend. E07: car online status, condition v2, the new OTA task, parking photo and the car-settings profile. All read-only and reported only; whether a given cluster or account exposes them is unknown until a real download returns something.
+- **Experimental `deepal.send_test_command` service (REST S07).** Sends one raw, signed command to any car-control endpoint, for probing undocumented REST commands from Home Assistant without a proxy, for example the corrected front defrost (`{"command": "FRONT_DEFROST"}` on `control/defrost`). Unconfirmed, never sent by the integration itself, and the car may reject or ignore it. The S05 (MQTT) and E07 (SDA) command paths are not reachable this way.
 
 ### Changed
 

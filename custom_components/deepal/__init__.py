@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -35,15 +37,27 @@ from .const import (
     DOMAIN,
     PLATFORMS,
     SERVICE_AUTHORIZE_QR,
+    SERVICE_SEND_TEST_COMMAND,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
     vehicle_uses_tlv,
 )
 from .coordinator import DeepalDataUpdateCoordinator
 
+_LOGGER = logging.getLogger(__name__)
+
 _AUTHORIZE_QR_SCHEMA = vol.Schema(
     {
         vol.Required("qr_code"): str,
+        vol.Optional("entry_id"): str,
+    }
+)
+
+_SEND_TEST_COMMAND_SCHEMA = vol.Schema(
+    {
+        vol.Required("path"): str,
+        vol.Optional("payload", default=dict): dict,
+        vol.Optional("serial_type", default="1"): str,
         vol.Optional("entry_id"): str,
     }
 )
@@ -106,6 +120,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     _async_register_authorize_qr_service(hass)
+    _async_register_send_test_command_service(hass)
     return True
 
 
@@ -114,6 +129,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         _async_remove_authorize_qr_service_if_unused(hass, entry)
+        _async_remove_send_test_command_service_if_unused(hass, entry)
     return unload_ok
 
 
@@ -177,3 +193,59 @@ def _async_remove_authorize_qr_service_if_unused(hass: HomeAssistant, entry: Con
         return
     if hass.services.has_service(DOMAIN, SERVICE_AUTHORIZE_QR):
         hass.services.async_remove(DOMAIN, SERVICE_AUTHORIZE_QR)
+
+
+def _async_register_send_test_command_service(hass: HomeAssistant) -> None:
+    """Register deepal.send_test_command once, shared by every loaded entry."""
+    if hass.services.has_service(DOMAIN, SERVICE_SEND_TEST_COMMAND):
+        return
+
+    async def _async_handle_send_test_command(call: ServiceCall) -> None:
+        await async_handle_send_test_command(hass, call)
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SEND_TEST_COMMAND,
+        _async_handle_send_test_command,
+        schema=_SEND_TEST_COMMAND_SCHEMA,
+    )
+
+
+async def async_handle_send_test_command(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Experimental: send one raw signed command to a control endpoint (REST S07)."""
+    entry_id = call.data.get("entry_id")
+    if entry_id:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+            raise HomeAssistantError("Deepal config entry was not found or is not loaded")
+    else:
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if len(entries) != 1:
+            if entries:
+                raise HomeAssistantError("Multiple Deepal entries are loaded; pass entry_id to deepal.send_test_command")
+            raise HomeAssistantError("No loaded Deepal entry is available for deepal.send_test_command")
+        entry = entries[0]
+    coordinator = getattr(entry, "runtime_data", None)
+    if coordinator is None:
+        raise HomeAssistantError("Deepal entry is not loaded")
+    vehicle = (getattr(coordinator, "data", None) or {}).get("vehicle") or {}
+    if coordinator.vehicle_uses_mqtt or vehicle_uses_sda(vehicle):
+        raise HomeAssistantError("send_test_command only supports REST (S07) vehicles")
+    try:
+        command_id = await coordinator.client.send_test_command(
+            vehicle_id=coordinator.vehicle_id,
+            path=call.data["path"],
+            payload=call.data.get("payload") or {},
+            serial_type=call.data.get("serial_type", "1"),
+        )
+    except DeepalApiError as err:
+        raise HomeAssistantError(f"Deepal test command failed: {err}") from err
+    _LOGGER.warning("deepal.send_test_command sent (commandId=%s) to %s", command_id, call.data["path"])
+
+
+def _async_remove_send_test_command_service_if_unused(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Drop the shared test-command service when the last Deepal entry unloads."""
+    if any(item.entry_id != entry.entry_id for item in hass.config_entries.async_loaded_entries(DOMAIN)):
+        return
+    if hass.services.has_service(DOMAIN, SERVICE_SEND_TEST_COMMAND):
+        hass.services.async_remove(DOMAIN, SERVICE_SEND_TEST_COMMAND)

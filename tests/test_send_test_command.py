@@ -1,0 +1,72 @@
+"""deepal.send_test_command - experimental generic signed-command sender (REST S07).
+
+Lets an owner fire any raw signed command at any control endpoint from Home
+Assistant, for probing undocumented REST commands (e.g. the corrected front
+defrost) without a proxy. Unconfirmed and never sent by the integration itself.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from custom_components.deepal.api import DeepalApiError, DeepalClient, _mqtt_condition_from_params
+
+
+def make_recording_client():
+    client = object.__new__(DeepalClient)
+    client.calls = []
+
+    async def fake_signed_command(**kwargs):
+        client.calls.append(kwargs)
+        return "cmd"
+
+    client._signed_command = fake_signed_command
+    return client
+
+
+class TestSendTestCommand:
+    def test_suffix_path_is_prefixed_with_the_car_control_base(self):
+        client = make_recording_client()
+        asyncio.run(
+            client.send_test_command(
+                vehicle_id="1",
+                path="control/defrost",
+                payload={"command": "FRONT_DEFROST", "enabled": True},
+            )
+        )
+        kwargs = client.calls[0]
+        assert kwargs["path"] == "/intl-app-gw/intl-app-car-control/api/control/defrost"
+        assert kwargs["payload"] == {"command": "FRONT_DEFROST", "enabled": True}
+        assert kwargs["sign_omit_keys"] == {"command", "rcToken"}
+        assert kwargs["serial_type"] == "1"
+
+    def test_a_full_path_is_passed_through_unchanged(self):
+        client = make_recording_client()
+        asyncio.run(client.send_test_command(vehicle_id="1", path="/intl-app-gw/intl-app-car-control/api/control/doors"))
+        assert client.calls[0]["path"] == "/intl-app-gw/intl-app-car-control/api/control/doors"
+        assert client.calls[0]["payload"] == {}
+
+    def test_a_leading_slash_suffix_is_not_double_prefixed(self):
+        client = make_recording_client()
+        asyncio.run(client.send_test_command(vehicle_id="1", path="charge/percentage", serial_type="2"))
+        assert client.calls[0]["path"] == "/intl-app-gw/intl-app-car-control/api/charge/percentage"
+        assert client.calls[0]["serial_type"] == "2"
+
+    def test_the_caller_payload_is_not_mutated(self):
+        client = make_recording_client()
+        original = {"command": "x"}
+        asyncio.run(client.send_test_command(vehicle_id="1", path="control/defrost", payload=original))
+        client.calls[0]["payload"]["added"] = 1
+        assert original == {"command": "x"}
+
+    def test_an_empty_path_is_rejected(self):
+        client = make_recording_client()
+        with pytest.raises(DeepalApiError):
+            asyncio.run(client.send_test_command(vehicle_id="1", path="  "))
+
+
+def test_insulate_resistance_is_mapped_into_vehicle_status():
+    condition = _mqtt_condition_from_params({"soc": 50, "insulateResistance": 3000})
+    assert condition["vehicleStatus"]["insulateResistance"] == 3000

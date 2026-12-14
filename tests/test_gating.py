@@ -18,6 +18,9 @@ FIXTURES = Path(__file__).parent / "fixtures"
 S07_NEVER_REPORTED = {
     ("sensor", "speed"),
     ("sensor", "outside_temp"),
+    # HV insulation resistance: a diagnostic, disabled by default, and this
+    # fixture's capture does not include the insulateResistance signal.
+    ("sensor", "insulation_resistance"),
     # REST has none of these; they come from the S07's live MQTT (beta7).
     ("binary", "front_fog_lamp"),
     ("binary", "rear_fog_lamp"),

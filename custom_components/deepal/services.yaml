@@ -72,3 +72,51 @@ send_test_ac_command:
       example: "defrost"
       selector:
         text:
+
+send_test_command:
+  name: Send test command (experimental)
+  description: >-
+    Sends one raw, signed command to any car-control endpoint, for probing
+    undocumented REST commands from Home Assistant without a proxy (for example
+    the corrected front defrost, command "FRONT_DEFROST", on path
+    "control/defrost"). Unconfirmed, never sent by the integration itself, and
+    the car may reject or ignore it. REST (S07) only - the S05 (MQTT) and E07
+    (SDA) command paths are unrelated and are not reachable this way (features
+    such as Power Saving Mode, Stop at Charge Limit, camp mode and discharge
+    limit are MQTT/SDA command codes with no S07 REST endpoint).
+  fields:
+    path:
+      name: Path
+      description: >-
+        The control endpoint. Either a full gateway path starting with "/", or a
+        suffix relative to the car-control API base, e.g. "control/defrost" or
+        "charge/percentage".
+      required: true
+      example: "control/defrost"
+      selector:
+        text:
+    payload:
+      name: Payload
+      description: >-
+        The command body as an object, e.g. {"command": "FRONT_DEFROST",
+        "enabled": true}. Signing is applied automatically; "command" and
+        "rcToken" are excluded from the signature as usual.
+      required: false
+      example: '{"command": "FRONT_DEFROST", "enabled": true}'
+      selector:
+        object:
+    serial_type:
+      name: Serial type
+      description: The serial-number type for signing. Leave as "1" unless testing.
+      required: false
+      default: "1"
+      example: "1"
+      selector:
+        text:
+    entry_id:
+      name: Config entry
+      description: Which Deepal account entry to use, if more than one is loaded.
+      required: false
+      selector:
+        config_entry:
+          integration: deepal

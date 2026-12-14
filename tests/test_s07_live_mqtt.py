@@ -351,8 +351,8 @@ class TestS07DataSensor:
 
         sensor = object.__new__(DeepalMqttDataSensor)
         sensor._tlv = True
-        sensor.coordinator = types.SimpleNamespace(data={"condition": {"rawMqtt": {"driverDoorLock": 0, "insulateResistance": 4482}}})
-        assert sensor.extra_state_attributes == {"insulateResistance": 4482}
+        sensor.coordinator = types.SimpleNamespace(data={"condition": {"rawMqtt": {"driverDoorLock": 0, "constantTempCabinStatus": 2}}})
+        assert sensor.extra_state_attributes == {"constantTempCabinStatus": 2}
         assert sensor.native_value == 1
 
 

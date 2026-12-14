@@ -221,6 +221,9 @@
       "dc_charge_current": {
         "name": "Battery current"
       },
+      "insulation_resistance": {
+        "name": "Insulation resistance"
+      },
       "charging_power": {
         "name": "Charging power"
       },
