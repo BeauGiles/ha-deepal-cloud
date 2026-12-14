@@ -82,12 +82,16 @@ Everything from the 0.4.7 betas (beta1 to beta23) since 0.4.6, in one place. The
 
 See [TESTING.md](TESTING.md). In short: lights at night, fog lamps, bonnet and front boot opening, DC fast charging, the outside temperature scale, and anything on a real S05.
 
-## [Unreleased]
+## [0.4.7-beta29] - 2026-12-14
 
 ### Added
 
 - **Test MQTT listen button (E07, diagnostic).** Each press reads the E07's MQTT broker settings, connects, subscribes and listens for two minutes, and never publishes. It records whether the broker accepted the login and, for each message, the topic (with ids removed), its size and its key names. Only the `serviceKey`, `methodType` and `encryptFlag` values are kept. The result is on the button's attributes and in the diagnostics download under `sda_mqtt_probe`. It's a first look at the E07's message format and events.
 - **S05 OTA probes in the diagnostics download:** `ota_upgrade_status` and `ota_current_version`, the two reads behind the S07's OTA status sensor and software version. The S05 skips them in normal polling, so a download shows whether they work there before the sensor is turned on.
+
+### Fixed
+
+- **The 2.0-app user-service probes now use `/app-apigw` on the SDA host** (OTA vota, health check, smart trips, cloud profile, strategy list, OTA command result), the way the official app does, instead of `/user-apigw` on the CA host, which rejected the token with "invalided token" on an AU S07. Still read-only; a diagnostics download shows which services now answer.
 
 ## [0.4.7-beta28] - 2026-12-14
 
