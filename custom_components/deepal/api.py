@@ -2489,10 +2489,12 @@ class DeepalClient:
         """Read-only probe of the app's per-vehicle feature list (diagnostics only).
 
         The official app (v1.12.0) calls ``vehicle/function-config`` and a ``/v2``
-        variant, which look like the list of functions a car supports. The request
-        body is a best guess (same ``vehicleId`` the other intl endpoints take) and
-        the response shape is unconfirmed, so the result is only reported in the
-        diagnostics download and nothing in the integration acts on it.
+        variant, which list the functions a car supports. Confirmed on an S07:
+        v1 takes ``{"vehicleId"}`` and returns the feature codes under ``confList``;
+        v2 is a 404. The result is reported in the diagnostics download, and the
+        front defrost switch (``switch.py``) is only created when a ``confList``
+        code contains "defrost". Code names differ between cars (``FrontDefrostSW``,
+        ``#frontDefrost``), so match loosely.
         """
         path = "/intl-app-gw/intl-app-user/api/vehicle/function-config" + ("/v2" if v2 else "")
         return await self._post(path, {"vehicleId": vehicle_id})
