@@ -11,7 +11,7 @@ Custom Home Assistant integration for the Changan Deepal cloud API.
 It supports the **Deepal S07** (telemetry and remote controls), the **Deepal S05** (MQTT telemetry, with opt-in lock, window and boot controls) and the **Deepal E07** (telemetry only). See [Supported Vehicles](#supported-vehicles) for what has actually been tested on each.
 
 > [!IMPORTANT]
-> **Upgrading from 0.3.x?** Windows and Boot are now buttons instead of covers, and sensors are only created for data your car reports. See the [0.4.0 upgrade notes](CHANGELOG.md#040---2026-10-25) before updating.
+> **Upgrading from 0.4.6?** Vehicle status now reads In use / Parked instead of 1 / 2, three charge sensors were removed, and Reauthenticate is now Reconfigure. See the [0.5.0 upgrade notes](CHANGELOG.md#050---2026-12-15) before updating.
 
 ## About This Integration
 
@@ -156,7 +156,7 @@ The tracker stays unavailable until sharing is on and the car has reported a pos
 
 ## Features
 
-- Email-code, phone/SMS-code and (experimental) password login through Home Assistant, with native reauthentication/repair when the cloud session is invalidated. Email password login is confirmed on an Australian account; mobile password login is untested.
+- Email-code, phone/SMS-code and (experimental) password login through Home Assistant, with native reauthentication/repair when the cloud session is invalidated, and **Reconfigure** to log in again without losing entities or settings. Email password login is confirmed on an Australian account; mobile password login is untested.
 - Telemetry sensors and binary sensors with friendly names, including **Any door** and **Any window** (on if any door or window is open). Entities are only created for data your car actually reports, and added later if it first appears later.
 - **Download diagnostics** on the device page: protocol detection, mapped and raw signals, and which signals no entity reads yet. VIN, plate, location and tokens are redacted.
 - Manual *Refresh vehicle data* button. On MQTT vehicles it wakes a car whose last report is stale, at most once per 5 minutes; the periodic poll never wakes the car.

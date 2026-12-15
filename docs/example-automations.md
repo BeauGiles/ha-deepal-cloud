@@ -10,31 +10,39 @@ Deepal -> Entities**) and `notify.my_phone` with your own notify target or a
 Not every entity below exists on every model; skip an automation if yours is
 missing.
 
+Entity IDs come from the entity's name when it was first created, so older
+installs can differ from the ones below: for example `_trunk` or `_boot`, `_charge_status` or `_charging_status`,
+`_total_mileage` or `_odometer`. Check yours on the Entities page.
+
 ## A reliable "parked" condition
 
-> [!TIP]
-> The car does not switch itself off when you walk away, so `power_status`
-> (values `Idle` or `Drive`) often stays **Drive** long after you've left.
-> Waiting for `Idle` alone means some of these alerts never fire. The fix:
-> treat the car as parked when `power_status` is `Idle`, **or** it's `Drive`
-> but the odometer hasn't changed for a few minutes (it keeps changing while
-> you actually drive).
+Two sensors tell you directly:
+
+- **Vehicle status** reads `Parked` or `In use`. It has only been decoded on
+  the S07, and it comes from the regular poll, so it can lag by a few minutes.
+- **Power status** reads `Off` or `On`. It updates live with MQTT on, but an
+  S07 can stay `On` for a while after you walk away.
+
+So treat the car as parked when either says so:
 
 ```yaml
 condition: or
 conditions:
   - condition: state
+    entity_id: sensor.<car>_vehicle_status
+    state: Parked
+  - condition: state
     entity_id: sensor.<car>_power_status
-    state: Idle
-  - condition: template
-    value_template: >-
-      {{ states('sensor.<car>_power_status') == 'Drive' and
-         (now() - states.sensor.<car>_total_mileage.last_changed).total_seconds() > 300 }}
+    state: "Off"
 ```
 
+> [!NOTE]
+> Power status read `Idle` / `Drive` before 0.4.6, and Vehicle status read
+> `1` / `2` before 0.5.0. Automations written for those values no longer fire;
+> update them to the ones above.
+
 Every automation below that should stay quiet while you're driving uses this
-condition block. Adjust the 5 minutes to taste; much shorter and a stop at
-traffic lights can trigger it.
+condition block.
 
 ## Lost cloud connection
 
@@ -72,12 +80,11 @@ conditions:
   - condition: or
     conditions:
       - condition: state
+        entity_id: sensor.<car>_vehicle_status
+        state: Parked
+      - condition: state
         entity_id: sensor.<car>_power_status
-        state: Idle
-      - condition: template
-        value_template: >-
-          {{ states('sensor.<car>_power_status') == 'Drive' and
-             (now() - states.sensor.<car>_total_mileage.last_changed).total_seconds() > 300 }}
+        state: "Off"
 actions:
   - action: notify.my_phone
     data:
@@ -102,12 +109,11 @@ conditions:
   - condition: or
     conditions:
       - condition: state
+        entity_id: sensor.<car>_vehicle_status
+        state: Parked
+      - condition: state
         entity_id: sensor.<car>_power_status
-        state: Idle
-      - condition: template
-        value_template: >-
-          {{ states('sensor.<car>_power_status') == 'Drive' and
-             (now() - states.sensor.<car>_total_mileage.last_changed).total_seconds() > 300 }}
+        state: "Off"
 actions:
   - action: notify.my_phone
     data:
@@ -132,7 +138,7 @@ triggers:
 conditions:
   - condition: state
     entity_id: sensor.<car>_power_status
-    state: Idle
+    state: "Off"
 actions:
   - action: notify.my_phone
     data:
@@ -142,9 +148,8 @@ mode: single
 ```
 
 > [!NOTE]
-> This one checks `power_status` alone, not the full parked condition above:
-> seat heating only matters once the car is actually switched off, and the
-> odometer side of the parked check would let it fire while briefly stopped.
+> This one checks Power status alone, not the full parked condition above:
+> seat heating only matters once the car is actually switched off.
 
 ## Tyre pressure warning
 
