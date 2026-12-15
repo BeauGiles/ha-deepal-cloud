@@ -180,3 +180,25 @@ def test_cma_app_reads_are_list_reads_and_hide_people_and_messages():
     assert path.endswith("/getProtocolTypeByCarId")
     assert kwargs["base_url"] == "https://sda.example"
     assert payload == {"vehicleId": "CAR1", "carId": "CAR1"}
+
+
+def test_energy_stats_probe_all_six_endpoints_and_hides_ranking_values():
+    def answer(path):
+        if path.endswith("one-year-energy-info"):
+            return DeepalApiError("COMMON_1_1_01_001")
+        if path.endswith("energy-rank"):
+            return {"rank": 12, "nickName": "SomeoneElse"}
+        return {"totalKwh": 42.5, "list": list(range(9))}
+
+    client = make_client(answer)
+    out = run(client.probe_energy_stats("CAR1", "VIN1"))
+    paths = [path for path, _, _ in client.calls]
+    assert len(paths) == 6
+    assert all(path.startswith("/app-apigw/data-api/api/") for path in paths)
+    _, body, kwargs = client.calls[0]
+    assert kwargs["base_url"] == "https://sda.example"
+    assert body["vehicleId"] == "CAR1" and body["carId"] == "CAR1" and body["vin"] == "VIN1"
+    assert out["energy_stat"]["totalKwh"] == 42.5
+    assert len(out["energy_stat"]["list"]) == 6  # five kept plus a "more" note
+    assert "error" in out["one_year"]
+    assert "SomeoneElse" not in json.dumps(out["energy_rank"])

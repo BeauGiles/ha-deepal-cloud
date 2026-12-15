@@ -260,6 +260,55 @@ Commands need a control token, the SDA equivalent of the S07's security code. Fo
 
 All three come from **one captured command** from a 2.0 app on a real E07 (for example a single climate-on request), which also confirms the account and region actually expose the HTTP channel and the digital-PIN flow. Do not send guessed commands to a car.
 
+## A second app confirms the crypto primitives (statically, no E07 needed)
+
+The ASEAN **CHANGAN CONNECT** app (iOS, `com.changan.auto.th`, build 2.0.0) runs on the same backend and was read the same way: strings and leaked Swift source paths only, no captured traffic and no car. It is a native Objective-C/Swift app, not the Kotlin Deepal 2.0 build the section above came from, so where the two agree the detail is corroborated by an independent decompile. Two things it settles without an E07:
+
+### 1. The encryption primitives are a fixed, small set in a shared SDK
+
+Both apps embed the same Kotlin Multiplatform crypto layer, here named `OverseasSdkEncryptManagerKt`. Its algorithm enum has exactly three members:
+
+```
+AES_ECB_PKCS5
+AES_GCM_NO_PADDING
+DES_ECB_PKCS5
+```
+
+So the AES payload option in the shared SDK is specifically **AES/ECB/PKCS5** (PKCS5 == PKCS7 for 16-byte blocks), with **GCM** as the only alternative. This matches the earlier ECB inference and narrows it: there is no CBC payload option in the SDK, and the mode in use is selected by the `encryptFlag` field on the MQTT header (class `CARemoteControl.MQTTHeader`, fields `productKey`, `serviceKey`, ..., `encryptFlag`), not fixed in code. The Objective-C crypto helpers are `encryptByPublicKey:publicKey:algorithm:`, `decryptData:algorithm:`/`decryptData:privateKey:`, `aesEncrypt:secretKey:iv:`/`aesDecrypt:secretKey:iv:` (the `iv:` argument is ignored in ECB mode), plus `gzipData:`/`unGzip:` and base64 helpers. RSA is `RSA/ECB/PKCS1Padding` (from `CAAccount/RSA/SDARSACrypto.swift`, built on SwCrypt).
+
+> One false lead to ignore: the string `RSA_AES_CBC` is present, but only as `AMA__REPORT_MESSAGE__SESSION__EVENT__ENCODING_TYPE__RSA_AES_CBC` — it belongs to the bundled AppMetrica analytics SDK, not to car control. Do not read it as the control cipher.
+
+### 2. The digital-PIN -> control-token -> RSA flow is confirmed independently
+
+The `CARemoteControl` module's PIN screens call, in order: `sda-app/rsa/public-key` (v2) to fetch the server key (view-model fields `publicKey`, `publicKeyNeedsRefresh`), then `pin/verify-digital-pin`, then `pin/get-token` to exchange a verified PIN for a `controlToken`. The session object carries `controlToken` separately from `accessToken`/`refreshToken`/`tspToken`/`cacToken`, with a `kControlTokenPrefix`. The PIN itself is sent RSA-encrypted: the change-PIN call uses fields `old_digital_value` and `new_digital_value`. So **RSA-with-the-server-public-key encrypts the PIN** is confirmed; "RSA also wraps an AES session key" remains an inference, as no key-exchange field is exposed by name.
+
+### What this app does *not* have (and why it still needs an E07)
+
+This app controls SDA cars over the **MQTT broker only** — every command is an `MQTT*Cmd` class and the control network service has just `get-mqtt-server-config`, `getCarConditionByCarId`, `rapid-func`, `getCmdLogByEventTypeCarId` and `getAuthTokenByUserId`. There is **no** `car-control-encrypt`, `cipherText` or `HttpEncryptedRequest` anywhere in the app or its frameworks. So the two-POST HTTP control path described above is specific to the Deepal 2.0 KMP build; this ASEAN app is a reminder that a given app/region may expose only the MQTT path. The things still missing are unchanged and still need one real capture: which `encryptFlag` value a live command uses (ECB vs GCM), how the AES session key is derived or exchanged, what `SHA256withRSA` signs, and the per-command parameter layout.
+
+## What one capture needs to contain (for an E07 owner)
+
+The crypto family is now pinned, so this is no longer a guessing exercise: a **single captured command** from a Deepal 2.0 app on a real E07 unlocks everything left. If you can run the app through a TLS-intercepting proxy (for example mitmproxy, with the app's certificate pinning handled) and trigger one benign command, please capture the exchange below. **Climate-on at a set temperature** is the recommended command — it is harmless and exercises the full path.
+
+Capture, for that one command, the following requests and responses in order (headers included):
+
+- [ ] `GET/POST .../sda-app/rsa/public-key` (v2) — the server RSA public key and any key id it returns.
+- [ ] `.../pin/verify-digital-pin` then `.../pin/get-token` — how the PIN is encrypted (the `digital_value` field) and the `controlToken` that comes back.
+- [ ] `POST .../car-ctrl/car-control-encrypt` — **the important one.** The full request body (`{ cipherText }`), every header (especially anything carrying the token, a key id, or an `encryptFlag`), and the response.
+- [ ] `POST .../car-ctrl/car-control-result` — the poll body (`carId` / `requestId`) and the result sequence (`Sending → … → Success`).
+
+What each line settles:
+
+| Capture | Resolves |
+|---|---|
+| `car-control-encrypt` headers + body | ECB vs GCM (is there an IV/nonce/tag?), and the outer envelope |
+| `rsa/public-key` + `pin/get-token` + the request that follows | where the AES session key comes from (RSA-wrapped, or derived from the control-token) |
+| the decrypted `cipherText` (once the key is known) | the `HttpPayload { h, p }` JSON and the parameter encoding for this command |
+| any signature header | what `SHA256withRSA` signs, and whether `appDeviceId` is validated |
+| the whole thing succeeding | that this account/region actually exposes the HTTP channel at all (the ASEAN app above does not) |
+
+Please redact your VIN, tokens, account id and location before sharing, or send the capture privately. **Do not** send guessed or hand-crafted commands to a car to probe it — only capture the app doing what it already does.
+
 ## Where this is going
 
 - The diagnostics download of an E07 already includes `endpoint_probes` (read-only calls to a few of the endpoints above) and the SDA Data sensor lists signals no entity reads yet. Real responses from owners are what turn names into sensors.

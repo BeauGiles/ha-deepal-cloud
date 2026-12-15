@@ -2,7 +2,11 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
-## [Unreleased]
+## [0.5.1-beta2] - 2026-12-16
+
+### Added
+
+- **Energy-statistics probes in the diagnostics download** (`energy_stats`), for the S07, S05 and E07. They read six `/app-apigw/data-api` endpoints from the 2.0 app's energy screens (monthly, yearly and overall energy, the energy curve and mileage-energy info, plus a ranking reported as structure only). The request bodies are a guess, so a download is needed to see which answer and whether they could back monthly or yearly energy sensors. Read-only; nothing in the integration uses them yet.
 
 ### Changed
 

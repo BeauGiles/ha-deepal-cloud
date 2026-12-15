@@ -2728,6 +2728,42 @@ class DeepalClient:
             out["strategies"] = strategies
         return out
 
+    async def probe_energy_stats(self, vehicle_id: str, vin: str | None = None) -> dict[str, Any]:
+        """The 2.0 app's energy-statistics screens under ``/app-apigw/data-api`` (diagnostics only).
+
+        Found in the ASEAN CHANGAN CONNECT 2.0.0 app; never called by this
+        integration before. Each is tried as a POST on the SDA host with the car
+        ID under both names, the VIN when known, and the current month and year,
+        since the real request bodies are unknown. Lists are trimmed. The ranking
+        endpoint may compare against other owners, so it reports structure only.
+        """
+        now = datetime.now(UTC)
+        body: dict[str, Any] = {
+            **_probe_ids(vehicle_id),
+            "month": now.strftime("%Y-%m"),
+            "year": now.strftime("%Y"),
+        }
+        if vin:
+            body["vin"] = vin
+        base = "/app-apigw/data-api/api"
+        calls = {
+            "energy_stat": f"{base}/energy-center-doris/energy_stat",
+            "one_month": f"{base}/energy-center-doris/one-month-energy-info",
+            "one_year": f"{base}/energy-center-doris/one-year-energy-info",
+            "energy_rank": f"{base}/energy-center-doris/energy-rank",
+            "energy_curve": f"{base}/vin-milg-history/energy-curve",
+            "mileage_energy": f"{base}/vin-milg-history/milg-energy-info",
+        }
+        out: dict[str, Any] = {}
+        for name, path in calls.items():
+            try:
+                answer = await self._probe_app_apigw(path, payload=dict(body))
+            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                out[name] = {"error": f"{type(err).__name__}: {err}"}
+                continue
+            out[name] = shape_of(answer) if name == "energy_rank" else trim_lists(strip_url_queries(answer))
+        return out
+
     async def probe_cloud_profile(self, vehicle_id: str) -> dict[str, Any]:
         """The car-settings profile under ``/app-apigw``: structure only (may hold personal settings).
 
