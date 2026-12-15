@@ -35,6 +35,9 @@ E07, as long as the entities below exist for your vehicle.
 - Your vehicle's entities, with whatever prefix Home Assistant gave them
   (shown here as `<car>`, for example `sensor.<car>_charge_status`). Find
   yours under **Settings -> Devices & services -> Deepal -> Entities**.
+  Entity IDs come from the name when the entity was first created, so a newer
+  install may have `sensor.<car>_charging_status` instead of
+  `sensor.<car>_charge_status`.
 
 ## Entities this automation reads
 

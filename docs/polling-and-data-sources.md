@@ -1,6 +1,6 @@
 # Polling, calls and data sources
 
-How often the integration talks to Changan's cloud, what each call does, and which values come from the REST poll or from live MQTT. Written for 0.4.7-beta11 and updated for beta13, from the code and an Australian S07 (December 2026).
+How often the integration talks to Changan's cloud, what each call does, and which values come from the REST poll or from live MQTT. Written for 0.4.7-beta11 and updated for 0.5.1-beta1, from the code and an Australian S07 (December 2026).
 
 ## The settings you can change
 
@@ -52,7 +52,7 @@ The same follow-up (steps 3 and 4) runs after every command you send, such as lo
 
 ## Live MQTT (S05 and S07)
 
-With **Keep a live MQTT connection** on, the integration keeps one connection open for 4 minutes at a time, then reconnects. Each reconnect fetches a login token (they're reused for only 60 seconds, so each 4-minute session needs a new one) and, every 11 minutes, the broker config. That's **about 20 calls an hour**, whether or not the car is awake. The pushes themselves don't cost any calls.
+With **Keep a live MQTT connection** on, the integration keeps one connection open for 4 minutes at a time, then reconnects. Each reconnect may fetch a login token (cached for 5 minutes since 0.5.1-beta1, up from 60 seconds, so a 4-minute session can often reuse the last one) and, every 11 minutes, the broker config. That was **about 20 calls an hour** with the 60-second cache, and should be fewer now, whether or not the car is awake. The pushes themselves don't cost any calls.
 
 ## What's live and what's polled (S07)
 
@@ -108,4 +108,4 @@ The status poll stays at 60 s: REST carries values live MQTT doesn't (charging s
 
 Altogether an S07 with live MQTT went from roughly 300 to 650 calls an hour to about 80 to 100 while awake and pushing. Nothing suggested the old rate was a problem (the only limits we've hit were on login codes), but fewer calls is kinder to the account and less likely to trip a limit later.
 
-Still to look at: reusing the MQTT login token for longer than 60 seconds (about 10 calls an hour). Nobody knows how long it lasts, so it needs a test first.
+0.5.1-beta1 caches the MQTT login token for 5 minutes instead of 60 seconds, as an experiment. Nobody knows how long a token really lasts, so if live MQTT starts failing to reconnect, this is the first thing to suspect.
