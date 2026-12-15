@@ -147,3 +147,9 @@ class TestSetupGating:
 
     def test_skipped_without_vota(self):
         assert self._run_setup(mqtt=False, vota=None) == []
+
+
+class TestIcon:
+    def test_no_entity_picture_so_the_firmware_icon_shows(self):
+        # UpdateEntity would otherwise fall back to the brand logo.
+        assert _make_entity(vota=_vota()).entity_picture is None

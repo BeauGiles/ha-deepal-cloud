@@ -74,6 +74,15 @@ class DeepalFirmwareUpdate(DeepalEntity, UpdateEntity):
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
         super().__init__(coordinator, "firmware_update")
 
+    @property
+    def entity_picture(self) -> str | None:
+        """No picture, so Home Assistant shows the firmware icon instead of the brand logo.
+
+        UpdateEntity falls back to the brand logo whenever the picture is None, so the
+        property is overridden.
+        """
+        return None
+
     def _vota(self) -> dict[str, Any]:
         return (self.coordinator.data or {}).get("ota_vota") or {}
 

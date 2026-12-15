@@ -2,6 +2,12 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [Unreleased]
+
+### Changed
+
+- **The Firmware update entity shows the firmware icon** instead of the Deepal logo.
+
 ## [0.5.1-beta1] - 2026-12-15
 
 ### Changed
