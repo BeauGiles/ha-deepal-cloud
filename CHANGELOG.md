@@ -10,7 +10,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Added
 
-- **Diagnostics: new read-only `cma_app_reads` probe** on the S05, S07 and E07. It tries list and check calls found in another app built on the same Changan backend: preconditioning (heating) plans and their availability, charge and departure plan validity, vital-signs alerts, and `getProtocolTypeByCarId` to compare against the vehicle list's `protocolType`. No writes are sent. A 404 means Deepal's gateway doesn't have that service.
+- **Diagnostics: new read-only `cma_app_reads` probe** on the S05, S07 and E07. It tries list calls found in another app built on the same Changan backend: preconditioning (heating) plans, vital-signs alerts, the `vehicle/` model and manual reads, the shared-user lists, the latest message and message tags, and `getProtocolTypeByCarId` to compare against the vehicle list's `protocolType`. Shared users and messages are reported as structure only. No writes are sent: that app's `validity`, `plan-availability` and `fota-plan` calls are left out, since they switch plans or book an OTA install. A 404 means Deepal's gateway doesn't have that service.
 
 ## [0.5.1-beta1] - 2026-12-15
 

@@ -2788,27 +2788,38 @@ class DeepalClient:
 
         That app runs on the same Changan backend under a ``cma-app-*`` prefix;
         these are the ``intl-app-*`` equivalents, which only exist if Deepal's
-        gateway has the same services (a 404 says it doesn't). Only list and
-        check reads: the matching add/update/remove writes are never sent.
+        gateway has the same services (a 404 says it doesn't). Only list reads.
+        Never add ``charge/validity``, ``departure-plans/validity``,
+        ``heating-plans/plan-availability`` or ``control/fota-plan`` here: the
+        first two (and by naming the third) switch a plan on or off, and
+        fota-plan books an OTA install (see the 0.4.x changelog and issue #74).
         ``getProtocolTypeByCarId`` is compared against the vehicle list's
         ``protocolType`` by hand. Body shapes are guesses (the car ID under both
-        names); response shapes are unconfirmed.
+        names); response shapes are unconfirmed. Answers that may name people
+        or quote message text (shares, messages) are reported as shape only.
         """
         ids = _probe_ids(vehicle_id)
-        control = "/intl-app-gw/intl-app-car-control/api"
+        user = "/intl-app-gw/intl-app-user/api"
         calls = {
-            "heating_plans": f"{control}/heating-plans/query/list",
-            "heating_plan_availability": f"{control}/heating-plans/plan-availability",
-            "charge_plan_validity": f"{control}/charge/validity",
-            "departure_plan_validity": f"{control}/departure-plans/validity",
-            "vital_signs": "/intl-app-gw/intl-app-user/api/vital-signs/query-list",
+            "heating_plans": ("/intl-app-gw/intl-app-car-control/api/heating-plans/query/list", False),
+            "vital_signs": (f"{user}/vital-signs/query-list", False),
+            "vehicle_model": (f"{user}/vehicle/get-vehicle-model", False),
+            "vehicle_manual": (f"{user}/vehicle/get-vehicle-manual", False),
+            "shares_list": (f"{user}/shares/list", True),
+            "shares_detail": (f"{user}/shares/detail", True),
+            "ca_shares_list": (f"{user}/ca/shares/list", True),
+            "ca_shares_detail": (f"{user}/ca/shares/detail", True),
+            "latest_message": (f"{user}/ca-msg/get-my-latest-msg", True),
+            "message_tags": ("/intl-app-gw/intl-app-msg/api/ca-msg/get-my-tag", False),
         }
         out: dict[str, Any] = {}
-        for name, path in calls.items():
+        for name, (path, shape_only) in calls.items():
             try:
-                out[name] = trim_lists(await self._post(path, ids))
+                answer = await self._post(path, ids)
             except Exception as err:  # noqa: BLE001 - diagnostics must never fail
                 out[name] = {"error": f"{type(err).__name__}: {err}"}
+                continue
+            out[name] = {"shape": shape_of(answer)} if shape_only else trim_lists(strip_url_queries(answer))
         try:
             out["protocol_type"] = await self._probe_app_apigw(
                 "/app-apigw/vot-api-server/api/product/getProtocolTypeByCarId", payload=ids
