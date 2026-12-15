@@ -198,6 +198,7 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str, vin: str | N
         "cloud_profile": lambda: client.probe_cloud_profile(vehicle_id),
         "ota_cmd_result": lambda: client.probe_ota_cmd_result(vin),
         "cma_app_reads": lambda: client.probe_cma_app_reads(vehicle_id),
+        "energy_stats": lambda: client.probe_energy_stats(vehicle_id, vin),
     }
     if source in ("mqtt", "rest (mqtt fallback)"):
         # The coordinator skips OTA for MQTT cars (S05); these are the two
@@ -233,6 +234,9 @@ async def _run_sda_probes(client: Any, vehicle_id: str) -> dict[str, Any]:
         results["cma_app_reads"] = {"ok": True, "data": await client.probe_cma_app_reads(vehicle_id)}
     except Exception as err:  # noqa: BLE001 - diagnostics must never fail
         results["cma_app_reads"] = {"ok": False, "error": f"{type(err).__name__}: {err}"}
+        results["energy_stats"] = {"ok": True, "data": await client.probe_energy_stats(vehicle_id)}
+    except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+        results["energy_stats"] = {"ok": False, "error": f"{type(err).__name__}: {err}"}
     return results
 
 
