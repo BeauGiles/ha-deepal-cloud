@@ -286,6 +286,29 @@ The `CARemoteControl` module's PIN screens call, in order: `sda-app/rsa/public-k
 
 This app controls SDA cars over the **MQTT broker only** — every command is an `MQTT*Cmd` class and the control network service has just `get-mqtt-server-config`, `getCarConditionByCarId`, `rapid-func`, `getCmdLogByEventTypeCarId` and `getAuthTokenByUserId`. There is **no** `car-control-encrypt`, `cipherText` or `HttpEncryptedRequest` anywhere in the app or its frameworks. So the two-POST HTTP control path described above is specific to the Deepal 2.0 KMP build; this ASEAN app is a reminder that a given app/region may expose only the MQTT path. The things still missing are unchanged and still need one real capture: which `encryptFlag` value a live command uses (ECB vs GCM), how the AES session key is derived or exchanged, what `SHA256withRSA` signs, and the per-command parameter layout.
 
+## What one capture needs to contain (for an E07 owner)
+
+The crypto family is now pinned, so this is no longer a guessing exercise: a **single captured command** from a Deepal 2.0 app on a real E07 unlocks everything left. If you can run the app through a TLS-intercepting proxy (for example mitmproxy, with the app's certificate pinning handled) and trigger one benign command, please capture the exchange below. **Climate-on at a set temperature** is the recommended command — it is harmless and exercises the full path.
+
+Capture, for that one command, the following requests and responses in order (headers included):
+
+- [ ] `GET/POST .../sda-app/rsa/public-key` (v2) — the server RSA public key and any key id it returns.
+- [ ] `.../pin/verify-digital-pin` then `.../pin/get-token` — how the PIN is encrypted (the `digital_value` field) and the `controlToken` that comes back.
+- [ ] `POST .../car-ctrl/car-control-encrypt` — **the important one.** The full request body (`{ cipherText }`), every header (especially anything carrying the token, a key id, or an `encryptFlag`), and the response.
+- [ ] `POST .../car-ctrl/car-control-result` — the poll body (`carId` / `requestId`) and the result sequence (`Sending → … → Success`).
+
+What each line settles:
+
+| Capture | Resolves |
+|---|---|
+| `car-control-encrypt` headers + body | ECB vs GCM (is there an IV/nonce/tag?), and the outer envelope |
+| `rsa/public-key` + `pin/get-token` + the request that follows | where the AES session key comes from (RSA-wrapped, or derived from the control-token) |
+| the decrypted `cipherText` (once the key is known) | the `HttpPayload { h, p }` JSON and the parameter encoding for this command |
+| any signature header | what `SHA256withRSA` signs, and whether `appDeviceId` is validated |
+| the whole thing succeeding | that this account/region actually exposes the HTTP channel at all (the ASEAN app above does not) |
+
+Please redact your VIN, tokens, account id and location before sharing, or send the capture privately. **Do not** send guessed or hand-crafted commands to a car to probe it — only capture the app doing what it already does.
+
 ## Where this is going
 
 - The diagnostics download of an E07 already includes `endpoint_probes` (read-only calls to a few of the endpoints above) and the SDA Data sensor lists signals no entity reads yet. Real responses from owners are what turn names into sensors.

@@ -234,6 +234,7 @@ async def _run_sda_probes(client: Any, vehicle_id: str) -> dict[str, Any]:
         results["cma_app_reads"] = {"ok": True, "data": await client.probe_cma_app_reads(vehicle_id)}
     except Exception as err:  # noqa: BLE001 - diagnostics must never fail
         results["cma_app_reads"] = {"ok": False, "error": f"{type(err).__name__}: {err}"}
+    try:
         results["energy_stats"] = {"ok": True, "data": await client.probe_energy_stats(vehicle_id)}
     except Exception as err:  # noqa: BLE001 - diagnostics must never fail
         results["energy_stats"] = {"ok": False, "error": f"{type(err).__name__}: {err}"}
