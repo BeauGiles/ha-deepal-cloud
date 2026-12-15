@@ -293,6 +293,7 @@ def test_s07_probes_not_run_for_e07(monkeypatch):
         "ota_task_new",
         "parking_photo",
         "car_profile",
+        "cma_app_reads",
     }
 
 

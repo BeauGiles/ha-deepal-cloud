@@ -156,3 +156,22 @@ def test_mqtt_request_test_without_a_reply_says_so():
         return {"soc": 83}
 
     assert run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))["result"] == "pushes only"
+
+
+def test_cma_app_reads_are_list_reads_and_protocol_type_goes_to_sda():
+    def answer(path):
+        if "vital-signs" in path:
+            raise DeepalApiError("404")
+        return {"rows": [{"n": i} for i in range(10)]}
+
+    client = make_client(answer)
+    out = run(client.probe_cma_app_reads("CAR1"))
+    paths = [path for path, _, _ in client.calls]
+    assert not any(word in path for path in paths for word in ("add", "update", "remove", "delete", "modify"))
+    assert "/intl-app-gw/intl-app-car-control/api/heating-plans/query/list" in paths
+    assert out["vital_signs"]["error"].startswith("DeepalApiError")
+    assert len(out["heating_plans"]["rows"]) < 10  # lists trimmed
+    path, payload, kwargs = client.calls[-1]
+    assert path.endswith("/getProtocolTypeByCarId")
+    assert kwargs["base_url"] == "https://sda.example"
+    assert payload == {"vehicleId": "CAR1", "carId": "CAR1"}

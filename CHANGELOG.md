@@ -8,6 +8,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 - **The Firmware update entity shows the firmware icon** instead of the Deepal logo.
 
+### Added
+
+- **Diagnostics: new read-only `cma_app_reads` probe** on the S05, S07 and E07. It tries list and check calls found in another app built on the same Changan backend: preconditioning (heating) plans and their availability, charge and departure plan validity, vital-signs alerts, and `getProtocolTypeByCarId` to compare against the vehicle list's `protocolType`. No writes are sent. A 404 means Deepal's gateway doesn't have that service.
+
 ## [0.5.1-beta1] - 2026-12-15
 
 ### Changed

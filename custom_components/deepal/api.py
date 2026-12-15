@@ -2783,6 +2783,40 @@ class DeepalClient:
         path = "/intl-app-gw/intl-app-car-control/api/charge/plans"
         return await self._post(path, _probe_ids(vehicle_id))
 
+    async def probe_cma_app_reads(self, vehicle_id: str) -> dict[str, Any]:
+        """Read-only calls found in the Mazda 6e ASEAN app (1.0.5), tried here (diagnostics only).
+
+        That app runs on the same Changan backend under a ``cma-app-*`` prefix;
+        these are the ``intl-app-*`` equivalents, which only exist if Deepal's
+        gateway has the same services (a 404 says it doesn't). Only list and
+        check reads: the matching add/update/remove writes are never sent.
+        ``getProtocolTypeByCarId`` is compared against the vehicle list's
+        ``protocolType`` by hand. Body shapes are guesses (the car ID under both
+        names); response shapes are unconfirmed.
+        """
+        ids = _probe_ids(vehicle_id)
+        control = "/intl-app-gw/intl-app-car-control/api"
+        calls = {
+            "heating_plans": f"{control}/heating-plans/query/list",
+            "heating_plan_availability": f"{control}/heating-plans/plan-availability",
+            "charge_plan_validity": f"{control}/charge/validity",
+            "departure_plan_validity": f"{control}/departure-plans/validity",
+            "vital_signs": "/intl-app-gw/intl-app-user/api/vital-signs/query-list",
+        }
+        out: dict[str, Any] = {}
+        for name, path in calls.items():
+            try:
+                out[name] = trim_lists(await self._post(path, ids))
+            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                out[name] = {"error": f"{type(err).__name__}: {err}"}
+        try:
+            out["protocol_type"] = await self._probe_app_apigw(
+                "/app-apigw/vot-api-server/api/product/getProtocolTypeByCarId", payload=ids
+            )
+        except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+            out["protocol_type"] = {"error": f"{type(err).__name__}: {err}"}
+        return out
+
     async def probe_car_detail(self, vehicle_id: str) -> Any:
         """Read-only probe of per-vehicle detail, beyond ``car/vehicles`` (diagnostics only).
 
