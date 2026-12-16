@@ -2784,58 +2784,6 @@ class DeepalClient:
             out["strategies"] = strategies
         return out
 
-    async def probe_energy_stats(self, vehicle_id: str, vin: str | None = None) -> dict[str, Any]:
-        """The 2.0 app's energy-statistics screens, under two gateway prefixes (diagnostics only).
-
-        Found in the ASEAN CHANGAN CONNECT 2.0.0 app, which fronts them at
-        ``/app-apigw/data-api`` on the SDA host; never called by this integration
-        before. On an AU S07 those all 404, so each leaf is now tried two ways and
-        reported side by side: ``app_apigw`` is the ASEAN path on the SDA host, and
-        ``appgw`` is the same ``data-api`` service under this region's own gateway
-        prefix (written ``/intl-app-gw`` and rewritten by ``_post`` to e.g.
-        ``/appgw``) on the regular host. Each is a POST with the car ID under both
-        names, the VIN when known, and the current month and year, since the real
-        request bodies are unknown. Lists are trimmed. The ranking endpoint may
-        compare against other owners, so it reports structure only.
-        """
-        now = datetime.now(UTC)
-        body: dict[str, Any] = {
-            **_probe_ids(vehicle_id),
-            "month": now.strftime("%Y-%m"),
-            "year": now.strftime("%Y"),
-        }
-        if vin:
-            body["vin"] = vin
-        leaves = {
-            "energy_stat": "energy-center-doris/energy_stat",
-            "one_month": "energy-center-doris/one-month-energy-info",
-            "one_year": "energy-center-doris/one-year-energy-info",
-            "energy_rank": "energy-center-doris/energy-rank",
-            "energy_curve": "vin-milg-history/energy-curve",
-            "mileage_energy": "vin-milg-history/milg-energy-info",
-        }
-
-        def _reduce(name: str, answer: Any) -> Any:
-            return shape_of(answer) if name == "energy_rank" else trim_lists(strip_url_queries(answer))
-
-        out: dict[str, Any] = {}
-        for name, leaf in leaves.items():
-            entry: dict[str, Any] = {}
-            # ASEAN path: /app-apigw/data-api on the SDA host.
-            try:
-                answer = await self._probe_app_apigw(f"/app-apigw/data-api/api/{leaf}", payload=dict(body))
-                entry["app_apigw"] = _reduce(name, answer)
-            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
-                entry["app_apigw"] = {"error": f"{type(err).__name__}: {err}"}
-            # Same service under this region's gateway prefix on the regular host.
-            try:
-                answer = await self._post(f"/intl-app-gw/data-api/api/{leaf}", dict(body))
-                entry["appgw"] = _reduce(name, answer)
-            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
-                entry["appgw"] = {"error": f"{type(err).__name__}: {err}"}
-            out[name] = entry
-        return out
-
     async def probe_cloud_profile(self, vehicle_id: str) -> dict[str, Any]:
         """The car-settings profile under ``/app-apigw``: structure only (may hold personal settings).
 
@@ -2895,45 +2843,29 @@ class DeepalClient:
         """Read-only calls found in the Mazda 6e ASEAN app (1.0.5), tried here (diagnostics only).
 
         That app runs on the same Changan backend under a ``cma-app-*`` prefix;
-        these are the ``intl-app-*`` equivalents, which only exist if Deepal's
-        gateway has the same services (a 404 says it doesn't). Only list reads.
-        Never add ``charge/validity``, ``departure-plans/validity``,
-        ``heating-plans/plan-availability`` or ``control/fota-plan`` here: the
-        first two (and by naming the third) switch a plan on or off, and
-        fota-plan books an OTA install (see the 0.4.x changelog and issue #74).
-        ``getProtocolTypeByCarId`` is compared against the vehicle list's
-        ``protocolType`` by hand. Body shapes are guesses (the car ID under both
-        names); response shapes are unconfirmed. Answers that may name people
-        or quote message text (shares, messages) are reported as shape only.
+        these are the ``intl-app-*`` equivalents that answered on an AU S07
+        (0.5.1-beta5 download). The heating-plan, vital-signs, shares,
+        latest-message and ``getProtocolTypeByCarId`` reads were dropped after
+        they returned 404 or an error there. Never add ``charge/validity``,
+        ``departure-plans/validity``, ``heating-plans/plan-availability`` or
+        ``control/fota-plan`` here: they switch a plan on or off or book an OTA
+        install (see the 0.4.x changelog and issue #74).
         """
         ids = _probe_ids(vehicle_id)
         user = "/intl-app-gw/intl-app-user/api"
         calls = {
-            "heating_plans": ("/intl-app-gw/intl-app-car-control/api/heating-plans/query/list", False),
-            "vital_signs": (f"{user}/vital-signs/query-list", False),
-            "vehicle_model": (f"{user}/vehicle/get-vehicle-model", False),
-            "vehicle_manual": (f"{user}/vehicle/get-vehicle-manual", False),
-            "shares_list": (f"{user}/shares/list", True),
-            "shares_detail": (f"{user}/shares/detail", True),
-            "ca_shares_list": (f"{user}/ca/shares/list", True),
-            "ca_shares_detail": (f"{user}/ca/shares/detail", True),
-            "latest_message": (f"{user}/ca-msg/get-my-latest-msg", True),
-            "message_tags": ("/intl-app-gw/intl-app-msg/api/ca-msg/get-my-tag", False),
+            "vehicle_model": f"{user}/vehicle/get-vehicle-model",
+            "vehicle_manual": f"{user}/vehicle/get-vehicle-manual",
+            "message_tags": "/intl-app-gw/intl-app-msg/api/ca-msg/get-my-tag",
         }
         out: dict[str, Any] = {}
-        for name, (path, shape_only) in calls.items():
+        for name, path in calls.items():
             try:
                 answer = await self._post(path, ids)
             except Exception as err:  # noqa: BLE001 - diagnostics must never fail
                 out[name] = {"error": f"{type(err).__name__}: {err}"}
                 continue
-            out[name] = {"shape": shape_of(answer)} if shape_only else trim_lists(strip_url_queries(answer))
-        try:
-            out["protocol_type"] = await self._probe_app_apigw(
-                "/app-apigw/vot-api-server/api/product/getProtocolTypeByCarId", payload=ids
-            )
-        except Exception as err:  # noqa: BLE001 - diagnostics must never fail
-            out["protocol_type"] = {"error": f"{type(err).__name__}: {err}"}
+            out[name] = trim_lists(strip_url_queries(answer))
         return out
 
     async def probe_car_detail(self, vehicle_id: str) -> Any:

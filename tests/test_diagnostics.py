@@ -294,7 +294,6 @@ def test_s07_probes_not_run_for_e07(monkeypatch):
         "parking_photo",
         "car_profile",
         "cma_app_reads",
-        "energy_stats",
     }
 
 
