@@ -23,6 +23,39 @@ authorize_qr:
         config_entry:
           integration: deepal
 
+get_engineering_code:
+  name: Get engineering menu code (unofficial, at your own risk)
+  description: >-
+    UNOFFICIAL, AT YOUR OWN RISK. Returns the daily code for the head unit's
+    hidden engineering (service) menu, worked out in Home Assistant from the
+    car's VIN and today's date in China; nothing is sent to the car. The
+    method comes from community research, not from Changan or Deepal, and is
+    only reported to work on firmware up to 3.0. The engineering menu is meant
+    for service technicians: changing settings there can disable features or
+    safety systems, cause faults, leave the car unusable or affect your
+    warranty, and should never be done while driving. The authors accept no
+    responsibility for any damage, injury, loss or other consequences. Try the
+    "code" first, then the alternatives, then tomorrow's.
+  fields:
+    date:
+      name: Date
+      description: >-
+        Head-unit date to calculate for (China time). Defaults to today in
+        China.
+      required: false
+      example: "2026-12-16"
+      selector:
+        date:
+    entry_id:
+      name: Config entry
+      description: >-
+        Deepal config entry to use. Required only when more than one Deepal
+        vehicle is set up.
+      required: false
+      selector:
+        config_entry:
+          integration: deepal
+
 set_charge_window:
   name: Set charge window
   description: >-

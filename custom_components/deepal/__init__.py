@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -37,6 +38,7 @@ from .const import (
     DOMAIN,
     PLATFORMS,
     SERVICE_AUTHORIZE_QR,
+    SERVICE_GET_ENGINEERING_CODE,
     SERVICE_SEND_TEST_COMMAND,
     SERVICE_SEND_TEST_MQTT_COMMAND,
     vehicle_uses_mqtt,
@@ -44,6 +46,7 @@ from .const import (
     vehicle_uses_tlv,
 )
 from .coordinator import DeepalDataUpdateCoordinator
+from .engineering_code import engineering_codes
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,6 +54,13 @@ _AUTHORIZE_QR_SCHEMA = vol.Schema(
     {
         vol.Required("qr_code"): str,
         vol.Optional("entry_id"): str,
+    }
+)
+
+_GET_ENGINEERING_CODE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("entry_id"): str,
+        vol.Optional("date"): str,
     }
 )
 
@@ -133,6 +143,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     _async_register_authorize_qr_service(hass)
+    _async_register_get_engineering_code_service(hass)
     _async_register_send_test_command_service(hass)
     _async_register_send_test_mqtt_command_service(hass)
     return True
@@ -143,6 +154,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         _async_remove_authorize_qr_service_if_unused(hass, entry)
+        _async_remove_get_engineering_code_service_if_unused(hass, entry)
         _async_remove_send_test_command_service_if_unused(hass, entry)
         _async_remove_send_test_mqtt_command_service_if_unused(hass, entry)
     return unload_ok
@@ -208,6 +220,67 @@ def _async_remove_authorize_qr_service_if_unused(hass: HomeAssistant, entry: Con
         return
     if hass.services.has_service(DOMAIN, SERVICE_AUTHORIZE_QR):
         hass.services.async_remove(DOMAIN, SERVICE_AUTHORIZE_QR)
+
+
+def _async_register_get_engineering_code_service(hass: HomeAssistant) -> None:
+    """Register deepal.get_engineering_code once, shared by every loaded entry."""
+    if hass.services.has_service(DOMAIN, SERVICE_GET_ENGINEERING_CODE):
+        return
+
+    async def _async_handle(call: ServiceCall) -> ServiceResponse:
+        return async_handle_get_engineering_code(hass, call)
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_ENGINEERING_CODE,
+        _async_handle,
+        schema=_GET_ENGINEERING_CODE_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+
+
+def async_handle_get_engineering_code(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Return the head-unit engineering-menu codes for one Deepal vehicle.
+
+    Computed locally from the VIN and date; nothing is sent to the car or cloud.
+    """
+    entry_id = call.data.get("entry_id")
+    if entry_id:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+            raise HomeAssistantError("Deepal config entry was not found or is not loaded")
+    else:
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if len(entries) != 1:
+            if entries:
+                raise HomeAssistantError(
+                    "Multiple Deepal entries are loaded; pass entry_id to deepal.get_engineering_code"
+                )
+            raise HomeAssistantError("No loaded Deepal entry is available for deepal.get_engineering_code")
+        entry = entries[0]
+    coordinator = getattr(entry, "runtime_data", None)
+    data = getattr(coordinator, "data", None) or {}
+    vin = (data.get("vehicle") or {}).get("vin")
+    if not vin:
+        raise HomeAssistantError("The vehicle's VIN is not known yet; try again after the next update")
+    day = None
+    if raw_date := call.data.get("date"):
+        try:
+            day = date.fromisoformat(raw_date)
+        except ValueError as err:
+            raise HomeAssistantError(f"Invalid date {raw_date!r}; use YYYY-MM-DD") from err
+    try:
+        return engineering_codes(vin, day)
+    except ValueError as err:
+        raise HomeAssistantError(str(err)) from err
+
+
+def _async_remove_get_engineering_code_service_if_unused(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Drop the shared engineering-code service when the last Deepal entry unloads."""
+    if any(item.entry_id != entry.entry_id for item in hass.config_entries.async_loaded_entries(DOMAIN)):
+        return
+    if hass.services.has_service(DOMAIN, SERVICE_GET_ENGINEERING_CODE):
+        hass.services.async_remove(DOMAIN, SERVICE_GET_ENGINEERING_CODE)
 
 
 def _async_register_send_test_command_service(hass: HomeAssistant) -> None:

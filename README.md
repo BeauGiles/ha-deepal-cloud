@@ -154,6 +154,15 @@ The tracker shows the car's zone (for example **Home**) or **Away**, with altitu
 
 The tracker stays unavailable until sharing is on and the car has reported a position.
 
+## Engineering menu code
+
+> [!CAUTION]
+> **Unofficial, community research, at your own risk.** The `deepal.get_engineering_code` service returns the daily code for the head unit's hidden engineering (service) menu. That menu is meant for service technicians. Changing settings there can turn off features or safety systems, cause faults, leave the car unusable, or affect your warranty. Don't use it while driving. The authors are not responsible for any damage, injury, loss or other consequences.
+
+The code is worked out in Home Assistant from the car's VIN and the date in China (the head unit runs on China time). Nothing is sent to the car or the cloud. The method is community reverse-engineered, from [vladpopovv/deepal-s07-code-generator](https://github.com/vladpopovv/deepal-s07-code-generator) and [safeboxever/deepal_engineer_code](https://github.com/safeboxever/deepal_engineer_code). It is not from Changan or Deepal, and is only reported to work on head-unit firmware up to 3.0.
+
+Run it from **Developer Tools → Actions**. The response has today's and tomorrow's codes: try `code` first, then the `alternatives`, then tomorrow's. Pass `date` (`YYYY-MM-DD`) for another day, and `entry_id` when more than one Deepal vehicle is set up.
+
 ## Features
 
 - Email-code, phone/SMS-code and (experimental) password login through Home Assistant, with native reauthentication/repair when the cloud session is invalidated, and **Reconfigure** to log in again without losing entities or settings. Email password login is confirmed on an Australian account; mobile password login is untested.
@@ -271,6 +280,7 @@ Entities by platform, and the two services, are listed in [Entities and services
 - [kobizz/ha-deepal](https://github.com/kobizz/ha-deepal) for the S05 MQTT command protocol.
 - [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) (MIT) for the E07 SDA request shape and signal mapping, S05 payload key names, and the ideas behind diagnostics, the wake, the image fallback and the `H:MM` sensor. See [NOTICE.md](NOTICE.md).
 - [DylanTusler/ha-deepal](https://github.com/DylanTusler/ha-deepal) for Australia region support.
+- [vladpopovv/deepal-s07-code-generator](https://github.com/vladpopovv/deepal-s07-code-generator) and [safeboxever/deepal_engineer_code](https://github.com/safeboxever/deepal_engineer_code) for the community-researched engineering menu code method. `deepal.get_engineering_code` is a fresh Python implementation of that method, with no code copied from either repo.
 - @timalpipo for testing on a live AU E07.
 
 The MIT licence in [LICENSE](LICENSE) covers my own work. danperks/ha-deepal, kobizz/ha-deepal and DylanTusler/ha-deepal don't publish a licence, so the parts that come from them stay their authors'. [NOTICE.md](NOTICE.md) has the details.
@@ -284,6 +294,7 @@ This is an independent project. It is not affiliated with, authorized by, endors
 
 - **Terms of service.** Using it may breach the Deepal terms of service in some regions, and could lead to your account being limited or blocked. Consider using a secondary account that has been given access to your car, not your main one.
 - **It controls a real car.** Commands such as lock, unlock, start climate and start charging act on your actual vehicle. You are responsible for how you use them, and for automations you build on them. Do not rely on this for anything safety critical.
+- **Engineering menu code.** The `deepal.get_engineering_code` service is based on community research only. Anything you do in the head unit's engineering menu is entirely at your own risk; see [Engineering menu code](#engineering-menu-code).
 - **Your credentials.** Sign-in tokens are stored in your Home Assistant configuration. Protect your Home Assistant backups and access accordingly.
 - **No warranty and no support from Changan or Deepal.** Use it at your own risk. It is provided as is, as set out in the licence. The authors are not responsible for any consequences of using it, including vehicle malfunctions, warranty implications or account restrictions. **Please do not contact Changan, Deepal or your dealer for help with this integration**; open an issue here instead.
 

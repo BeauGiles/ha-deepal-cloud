@@ -148,6 +148,7 @@ CONF_QR_AUTH_URL = "qr_auth_url"
 CONF_ENABLE_LOCATION = "enable_location"
 
 SERVICE_AUTHORIZE_QR = "authorize_qr"
+SERVICE_GET_ENGINEERING_CODE = "get_engineering_code"
 SERVICE_SEND_TEST_COMMAND = "send_test_command"
 SERVICE_SEND_TEST_MQTT_COMMAND = "send_test_mqtt_command"
 
