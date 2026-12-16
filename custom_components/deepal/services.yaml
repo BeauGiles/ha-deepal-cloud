@@ -30,12 +30,15 @@ get_engineering_code:
     hidden engineering (service) menu, worked out in Home Assistant from the
     car's VIN and today's date in China; nothing is sent to the car. The
     method comes from community research, not from Changan or Deepal, and is
-    only reported to work on firmware up to 3.0. The engineering menu is meant
+    only reported to work on the Deepal S07 and Mazda 6e (EZ-6), firmware up
+    to 3.0; other models still get codes, which will probably not work. Open
+    the prompt by tapping the head unit's clock 10 times. Too many wrong codes
+    may block the prompt, so try only a few at a time. The engineering menu is meant
     for service technicians: changing settings there can disable features or
     safety systems, cause faults, leave the car unusable or affect your
     warranty, and should never be done while driving. The authors accept no
     responsibility for any damage, injury, loss or other consequences. Try the
-    "code" first, then the alternatives, then tomorrow's.
+    "code" first, then the alternatives, then tomorrow's, waiting between tries.
   fields:
     date:
       name: Date
