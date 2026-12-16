@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -43,4 +43,4 @@ def test_short_vin_rejected():
 
 def test_china_today_crosses_midnight_before_utc():
     # 17:00 UTC on 16 Dec is 01:00 on 17 Dec in China.
-    assert china_today(datetime(2026, 12, 16, 17, tzinfo=timezone.utc)) == date(2026, 12, 17)
+    assert china_today(datetime(2026, 12, 16, 17, tzinfo=UTC)) == date(2026, 12, 17)
