@@ -2,7 +2,7 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
-## [0.5.1-beta6] - 2026-12-16
+## [0.5.1-beta7] - 2026-12-16
 
 ### Removed
 
@@ -12,6 +12,22 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 ### Docs
 
 - **Shorter README.** Location, the engineering menu code, troubleshooting and known limitations moved to their own pages under `docs/`, the danperks switch-over steps joined the migration page, and the project history moved to `NOTICE.md`.
+
+## [0.5.1-beta6] - 2026-12-16
+
+### Added
+
+- **Diagnostics show the car's feature list and what it offers.** A new `feature_list` section has the raw codes, when they were read, and which controls they offer (`offered`), so a missing control can be traced to the car's list. `offered` is empty when the list couldn't be read, in which case every control is created.
+- **S05 Cabin humidity shows its raw value.** New attributes: `raw_value` (the car's unconverted `innerHumidity`), `cabin_temperature`, and `if_absolute_g_m3_percent`, the relative humidity the raw value would mean if it were absolute humidity. **S05 owners:** a screenshot of these attributes next to the car's own humidity reading (if it shows one) is enough to settle which interpretation is right.
+
+### Changed
+
+- **The feature list is re-read daily.** It used to be read only when the integration loaded. It's now re-read every 24 hours, or an hour after a failed read, keeping the last good list if a read fails. New or removed controls still take effect at the next reload.
+- **"Changan Connect app" login option no longer says "ASEAN".** The app ID is the same; the label just stops implying it's region-specific.
+
+### Fixed
+
+- **The odometer no longer steps back between live and polled readings.** Live reports carry a fraction of a kilometre, and the cloud poll rounds down to whole kilometres, so the Odometer could drop from 18498.4 to 18498 and Home Assistant would record that as a reset. A lower reading within the same kilometre now keeps the last value. Idea from RaiAnsar/my-deepal (MIT).
 
 ## [0.5.1-beta5] - 2026-12-16
 
