@@ -2729,13 +2729,18 @@ class DeepalClient:
         return out
 
     async def probe_energy_stats(self, vehicle_id: str, vin: str | None = None) -> dict[str, Any]:
-        """The 2.0 app's energy-statistics screens under ``/app-apigw/data-api`` (diagnostics only).
+        """The 2.0 app's energy-statistics screens, under two gateway prefixes (diagnostics only).
 
-        Found in the ASEAN CHANGAN CONNECT 2.0.0 app; never called by this
-        integration before. Each is tried as a POST on the SDA host with the car
-        ID under both names, the VIN when known, and the current month and year,
-        since the real request bodies are unknown. Lists are trimmed. The ranking
-        endpoint may compare against other owners, so it reports structure only.
+        Found in the ASEAN CHANGAN CONNECT 2.0.0 app, which fronts them at
+        ``/app-apigw/data-api`` on the SDA host; never called by this integration
+        before. On an AU S07 those all 404, so each leaf is now tried two ways and
+        reported side by side: ``app_apigw`` is the ASEAN path on the SDA host, and
+        ``appgw`` is the same ``data-api`` service under this region's own gateway
+        prefix (written ``/intl-app-gw`` and rewritten by ``_post`` to e.g.
+        ``/appgw``) on the regular host. Each is a POST with the car ID under both
+        names, the VIN when known, and the current month and year, since the real
+        request bodies are unknown. Lists are trimmed. The ranking endpoint may
+        compare against other owners, so it reports structure only.
         """
         now = datetime.now(UTC)
         body: dict[str, Any] = {
@@ -2745,23 +2750,34 @@ class DeepalClient:
         }
         if vin:
             body["vin"] = vin
-        base = "/app-apigw/data-api/api"
-        calls = {
-            "energy_stat": f"{base}/energy-center-doris/energy_stat",
-            "one_month": f"{base}/energy-center-doris/one-month-energy-info",
-            "one_year": f"{base}/energy-center-doris/one-year-energy-info",
-            "energy_rank": f"{base}/energy-center-doris/energy-rank",
-            "energy_curve": f"{base}/vin-milg-history/energy-curve",
-            "mileage_energy": f"{base}/vin-milg-history/milg-energy-info",
+        leaves = {
+            "energy_stat": "energy-center-doris/energy_stat",
+            "one_month": "energy-center-doris/one-month-energy-info",
+            "one_year": "energy-center-doris/one-year-energy-info",
+            "energy_rank": "energy-center-doris/energy-rank",
+            "energy_curve": "vin-milg-history/energy-curve",
+            "mileage_energy": "vin-milg-history/milg-energy-info",
         }
+
+        def _reduce(name: str, answer: Any) -> Any:
+            return shape_of(answer) if name == "energy_rank" else trim_lists(strip_url_queries(answer))
+
         out: dict[str, Any] = {}
-        for name, path in calls.items():
+        for name, leaf in leaves.items():
+            entry: dict[str, Any] = {}
+            # ASEAN path: /app-apigw/data-api on the SDA host.
             try:
-                answer = await self._probe_app_apigw(path, payload=dict(body))
+                answer = await self._probe_app_apigw(f"/app-apigw/data-api/api/{leaf}", payload=dict(body))
+                entry["app_apigw"] = _reduce(name, answer)
             except Exception as err:  # noqa: BLE001 - diagnostics must never fail
-                out[name] = {"error": f"{type(err).__name__}: {err}"}
-                continue
-            out[name] = shape_of(answer) if name == "energy_rank" else trim_lists(strip_url_queries(answer))
+                entry["app_apigw"] = {"error": f"{type(err).__name__}: {err}"}
+            # Same service under this region's gateway prefix on the regular host.
+            try:
+                answer = await self._post(f"/intl-app-gw/data-api/api/{leaf}", dict(body))
+                entry["appgw"] = _reduce(name, answer)
+            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                entry["appgw"] = {"error": f"{type(err).__name__}: {err}"}
+            out[name] = entry
         return out
 
     async def probe_cloud_profile(self, vehicle_id: str) -> dict[str, Any]:

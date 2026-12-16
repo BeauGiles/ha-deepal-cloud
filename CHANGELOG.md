@@ -2,6 +2,12 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.5.1-beta3] - 2026-12-16
+
+### Changed
+
+- **The `energy_stats` probe now tries two gateway prefixes.** A beta2 diagnostics download showed all six `/app-apigw/data-api` endpoints returning 404 on an AU S07, so each leaf is now also tried under this region's own gateway prefix (`/appgw` in that case) on the regular host. Each result is reported side by side (`app_apigw` and `appgw`) so a download shows which prefix, if either, serves the energy screens. Still read-only; nothing uses the answers yet.
+
 ## [0.5.1-beta2] - 2026-12-16
 
 ### Added

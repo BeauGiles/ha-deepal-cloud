@@ -182,7 +182,7 @@ def test_cma_app_reads_are_list_reads_and_hide_people_and_messages():
     assert payload == {"vehicleId": "CAR1", "carId": "CAR1"}
 
 
-def test_energy_stats_probe_all_six_endpoints_and_hides_ranking_values():
+def test_energy_stats_probe_tries_both_gateway_prefixes_and_hides_ranking_values():
     def answer(path):
         if path.endswith("one-year-energy-info"):
             return DeepalApiError("COMMON_1_1_01_001")
@@ -193,12 +193,19 @@ def test_energy_stats_probe_all_six_endpoints_and_hides_ranking_values():
     client = make_client(answer)
     out = run(client.probe_energy_stats("CAR1", "VIN1"))
     paths = [path for path, _, _ in client.calls]
-    assert len(paths) == 6
-    assert all(path.startswith("/app-apigw/data-api/api/") for path in paths)
-    _, body, kwargs = client.calls[0]
-    assert kwargs["base_url"] == "https://sda.example"
+    assert len(paths) == 12  # six leaves, two prefixes each
+    # ASEAN path on the SDA host...
+    sda_calls = [(p, kw) for p, _, kw in client.calls if p.startswith("/app-apigw/data-api/api/")]
+    assert len(sda_calls) == 6
+    assert all(kw["base_url"] == "https://sda.example" for _, kw in sda_calls)
+    # ...and the region gateway path on the regular host (no base_url override).
+    appgw_calls = [(p, kw) for p, _, kw in client.calls if p.startswith("/intl-app-gw/data-api/api/")]
+    assert len(appgw_calls) == 6
+    assert all("base_url" not in kw for _, kw in appgw_calls)
+    _, body, _ = client.calls[0]
     assert body["vehicleId"] == "CAR1" and body["carId"] == "CAR1" and body["vin"] == "VIN1"
-    assert out["energy_stat"]["totalKwh"] == 42.5
-    assert len(out["energy_stat"]["list"]) == 6  # five kept plus a "more" note
-    assert "error" in out["one_year"]
+    for variant in ("app_apigw", "appgw"):
+        assert out["energy_stat"][variant]["totalKwh"] == 42.5
+        assert len(out["energy_stat"][variant]["list"]) == 6  # five kept plus a "more" note
+        assert "error" in out["one_year"][variant]
     assert "SomeoneElse" not in json.dumps(out["energy_rank"])
