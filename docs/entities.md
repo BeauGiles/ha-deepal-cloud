@@ -46,6 +46,8 @@ Controls follow the car's feature list, the same list (`function-config`, `confL
 
 An Australian S07 (2026-12-16) lists every control here except defrost.
 
+The services below don't check the feature list. The one exception is `deepal.set_charge_window`: it acts on the Charging schedule switch, so it's only registered when that switch is created.
+
 **Low tyre pressure.** The Lowest tyre pressure sensor and Low tyre pressure binary sensor are built in on every vehicle that reports any tyre pressure (not just the per-wheel warning flags, which come from the S05 and from S07 live MQTT) - the same thing a `min_max` + `threshold` helper pair would do by hand. The warning threshold defaults to 230 kPa and is configurable per vehicle under **Configure**.
 
 **`deepal.set_charge_window` service.** Sets the Charging schedule start and end times in one call, without disturbing whether each is currently on or off (the plain switch and the Time entities always set both together). Target the Charging schedule switch entity. Ported from [danperks/ha-deepal](https://github.com/danperks/ha-deepal).
