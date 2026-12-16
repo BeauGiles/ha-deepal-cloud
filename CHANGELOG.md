@@ -2,6 +2,12 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [Unreleased]
+
+### Fixed
+
+- **Diagnostics redact the account ID.** The `account` field (in the message-tags probe and the API log) was left in the download. It's now redacted like the other account IDs.
+
 ## [0.5.1-beta7] - 2026-12-16
 
 ### Added

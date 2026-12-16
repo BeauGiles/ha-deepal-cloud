@@ -54,6 +54,7 @@ The S07 column was steady across downloads on an Australian S07 (2026-12-11 to 1
 | `messages`, `unread` | ⚠️ the message lists error (`COMMON_1_1_01_001` / `_005`), unread empty; an earlier download returned counts, so maybe transient | 🆕 |
 | `vot_strategy_list` | ⚠️ `APIGW_1_1_01_008 illegal parameter userId` | 🆕 |
 | `cloud_profile` (`profile_v4`) | ✅ field names and types only; sometimes `40005 System busy` | 🆕 |
+| `cma_app_reads` (vehicle model, manual, message tags) | ✅ links to the 3D car model and the owner's manual, and an empty tag list; no telemetry | 🆕 |
 | `ota_upgrade_status`, `ota_current_version` | not run (S07 reads these directly) | 🆕 S05 only |
 
 `function-config` returns the feature codes under `confList`. The front defrost switch is only created when one of them contains "defrost". Code names differ between cars and regions (for example `FrontDefrostSW` or `#frontDefrost`), so the match ignores case and the exact name.
