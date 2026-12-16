@@ -71,7 +71,21 @@ _S05_VEHICLE_ERROR_MESSAGES = {
     "VVCC_-1_-1_02_023": "door status does not meet the command requirements",
 }
 
-_MQTT_SERVICE_CODES = (None, "car_condition", "BDC_Service", "BMS_Service", "OBC_Service", "THU_Service")
+# troubleDiagonotics (sic, Changan's spelling) carries the dashboard warning
+# lights in S05 live reports (hrkvalvik/homey-deepal, seen on a real S05).
+_MQTT_SERVICE_CODES = (
+    None,
+    "car_condition",
+    "BDC_Service",
+    "BMS_Service",
+    "OBC_Service",
+    "THU_Service",
+    "troubleDiagonotics",
+)
+# The S05 sends its own notices (charging, a control unit that did not sleep)
+# on this topic as service items with an event_code. Not in the CA topic
+# config, so it is subscribed to by name (as homey-deepal does).
+_MQTT_EVENT_TOPIC = "$vdp/{did}/{did}/server/event"
 
 _REDACTED = "[redacted]"
 #: How many redacted API/MQTT exchanges the client keeps for Download
@@ -3124,6 +3138,7 @@ class DeepalClient:
         *,
         duration: float = MQTT_LIVE_SESSION_DURATION,
         tlv: bool = False,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         """Keep one MQTT connection open and push every condition update.
 
@@ -3144,7 +3159,9 @@ class DeepalClient:
         try:
             config = await self._mqtt_config(vehicle_id)
             token = await self._mqtt_token()
-            await self._mqtt_read_condition_stream(config, token, on_condition, duration, tlv=tlv)
+            await self._mqtt_read_condition_stream(
+                config, token, on_condition, duration, tlv=tlv, on_event=on_event
+            )
         except DeepalApiError:
             self._invalidate_mqtt_caches()
             raise
@@ -3793,6 +3810,7 @@ class DeepalClient:
         duration: float,
         *,
         tlv: bool = False,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         """Connect/login/subscribe once (same flow as _mqtt_read_condition),
         then keep reading for ``duration`` seconds, pushing a merged condition
@@ -3853,6 +3871,12 @@ class DeepalClient:
                 if rc != 0:
                     raise DeepalApiError(f"MQTT broker rejected connection: rc={rc}")
 
+                event_did = device_did or login_did
+                if on_event is not None and event_did:
+                    # S05 confirmed (homey-deepal); on the S07 a trial: if the
+                    # broker refuses it, the SUBACK says so and the session
+                    # carries on with the other topics.
+                    topics.append(_MQTT_EVENT_TOPIC.format(did=event_did))
                 writer.write(_mqtt_subscribe_packet(1, sorted(set(topics))))
                 await writer.drain()
                 await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
@@ -3910,6 +3934,11 @@ class DeepalClient:
                         await writer.drain()
 
                     self.last_mqtt_model_code = _mqtt_model_code(payload) or self.last_mqtt_model_code
+
+                    if on_event is not None and (tlv or secret_key):
+                        for _field, item in self._mqtt_service_items(payload, secret_key or ""):
+                            if item.get("event_code"):
+                                on_event(item)
 
                     if tlv:
                         # Plain JSON reports; the car pushes them on its own
@@ -4078,10 +4107,28 @@ class DeepalClient:
         }
 
     def _mqtt_condition_params_from_payload(self, payload: dict[str, Any], secret_key: str) -> dict[str, Any]:
+        params: dict[str, Any] = {}
+        for field, item in self._mqtt_service_items(payload, secret_key):
+            service_code = item.get("service_code")
+            item_params = item.get("params")
+            if self.enable_api_logging:
+                _LOGGER.debug(
+                    "Deepal MQTT debug field=%s service_code=%s accepted=%s param_count=%s",
+                    field,
+                    service_code,
+                    service_code in _MQTT_SERVICE_CODES,
+                    len(item_params) if isinstance(item_params, dict) else None,
+                )
+            if service_code in _MQTT_SERVICE_CODES and isinstance(item_params, dict):
+                params.update(item_params)
+        return params
+
+    def _mqtt_service_items(self, payload: dict[str, Any], secret_key: str) -> list[tuple[str, dict[str, Any]]]:
+        """Decrypt a VDP payload's ``rs``/``sers`` into (field, service item) pairs."""
         req_id = payload.get("r")
         if not isinstance(req_id, str):
-            return {}
-        params: dict[str, Any] = {}
+            return []
+        result: list[tuple[str, dict[str, Any]]] = []
         for field in ("rs", "sers"):
             encrypted = payload.get(field)
             if isinstance(encrypted, list):
@@ -4096,22 +4143,8 @@ class DeepalClient:
                 except (ValueError, json.JSONDecodeError, gzip.BadGzipFile) as err:
                     _LOGGER.debug("Failed to decrypt MQTT %s payload: %s", field, err)
                     continue
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                service_code = item.get("service_code")
-                item_params = item.get("params")
-                if self.enable_api_logging:
-                    _LOGGER.debug(
-                        "Deepal MQTT debug field=%s service_code=%s accepted=%s param_count=%s",
-                        field,
-                        service_code,
-                        service_code in _MQTT_SERVICE_CODES,
-                        len(item_params) if isinstance(item_params, dict) else None,
-                    )
-                if service_code in _MQTT_SERVICE_CODES and isinstance(item_params, dict):
-                    params.update(item_params)
-        return params
+            result.extend((field, item) for item in items if isinstance(item, dict))
+        return result
 
     def decrypt_seriral_no(self, serial_data: str) -> str:
         """Decrypt /serial-no/get response into the misspelled seriralNo field."""

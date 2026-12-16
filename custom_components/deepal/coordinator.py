@@ -13,6 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -27,6 +28,7 @@ from .api import (
     merge_condition,
 )
 from .const import (
+    CAR_EVENT_REPEAT_WINDOW,
     COMMAND_INQUIRY_WAIT,
     COMMAND_SUCCESS_GRACE,
     CONF_ACCESS_TOKEN,
@@ -36,6 +38,7 @@ from .const import (
     DEFAULT_ACTIVE_REFRESH_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    EVENT_CAR,
     LIVE_PUSH_FRESH_SECONDS,
     MAX_QUEUED_COMMANDS,
     MQTT_BACKOFF_BASE,
@@ -93,6 +96,14 @@ def command_failure_message(result_code: Any, error_message: Any) -> str:
     return message
 
 
+# Kept out of deepal_car_event data: identifiers and location.
+_EVENT_PRIVATE_KEYS = frozenset(
+    {"vin", "uid", "cid", "ruid", "did", "userid", "carid", "deviceid", "lat", "lon", "lng", "latitude", "longitude"}
+)
+# Change in every repeat of an event, so left out when spotting a burst.
+_EVENT_TIMESTAMP_KEYS = frozenset({"latestDate", "lastUpdatedTime", "dt", "ts"})
+
+
 class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Fetch vehicle list and condition data."""
 
@@ -115,6 +126,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.refresh_failure_count = 0
         self.last_refresh_failure: str | None = None
         self._command_lock = asyncio.Lock()
+        self._last_car_events: dict[str, tuple[str, float]] = {}
         self._queued_commands = 0  # running + waiting
         self._last_active_refresh_at: float | None = None
         self._last_wake_at: float | None = None
@@ -166,6 +178,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "consecutive_failures": 0,
                 "last_error": None,
                 "last_error_at": None,
+                "events": 0,
+                "recent_events": [],
             }
         return self._live_status
 
@@ -195,7 +209,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         failures = 0
         while True:
             # Only passed when set, so the S05 call is exactly as before.
-            extra = {"tlv": True} if self._live_session_is_tlv else {}
+            extra = {"on_event": self._on_live_event}
+            if self._live_session_is_tlv:
+                extra["tlv"] = True
             try:
                 await self.client.mqtt_live_condition_stream(
                     self.vehicle_id, self._on_live_condition, duration=MQTT_LIVE_SESSION_DURATION, **extra
@@ -228,6 +244,44 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _live_session_is_tlv(self) -> bool:
         """Return whether the live session is for an S07 (TLV) vehicle."""
         return vehicle_uses_tlv((getattr(self, "data", None) or {}).get("vehicle") or {})
+
+    def _on_live_event(self, item: dict[str, Any]) -> None:
+        """Fire a ``deepal_car_event`` for a notice the car pushed on its event topic (S05, S07).
+
+        A burst of the same event code with the same params (the car sends
+        AbnNotSleepEvent once per control unit within seconds) fires once.
+        """
+        code = str(item.get("event_code"))
+        params = item.get("params") if isinstance(item.get("params"), dict) else {}
+        params = {
+            key: value
+            for key, value in params.items()
+            if value not in (None, "") and key.lower() not in _EVENT_PRIVATE_KEYS
+        }
+        now = time.monotonic()
+        seen = self.__dict__.setdefault("_last_car_events", {})
+        last = seen.get(code)
+        fingerprint = repr(sorted((k, repr(v)) for k, v in params.items() if k not in _EVENT_TIMESTAMP_KEYS))
+        if last and last[0] == fingerprint and now - last[1] < CAR_EVENT_REPEAT_WINDOW:
+            return
+        seen[code] = (fingerprint, now)
+
+        data: dict[str, Any] = {
+            "vehicle_id": self.vehicle_id,
+            "event_code": code,
+            "service_code": item.get("service_code"),
+            "params": params,
+        }
+        device = dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, self.vehicle_id)})
+        if device is not None:
+            data["device_id"] = device.id
+        status = self.live_mqtt_status
+        status["events"] += 1
+        status["recent_events"] = [
+            {"at": datetime.now(UTC).isoformat(), "event_code": code, "service_code": item.get("service_code")},
+            *status["recent_events"],
+        ][:10]
+        self.hass.bus.async_fire(EVENT_CAR, data)
 
     def _on_live_condition(self, condition: dict[str, Any]) -> None:
         """Push a live MQTT update between polls, without disturbing the rest

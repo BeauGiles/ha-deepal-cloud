@@ -249,7 +249,7 @@ def make_coordinator(monkeypatch, *, cycles):
     remaining = list(cycles)
     delays: list[float] = []
 
-    async def fake_stream(vehicle_id, on_condition, duration=None):
+    async def fake_stream(vehicle_id, on_condition, duration=None, **kwargs):
         if not remaining:
             raise asyncio.CancelledError
         outcome = remaining.pop(0)
