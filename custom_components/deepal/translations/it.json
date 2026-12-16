@@ -5,7 +5,8 @@
         "title": "Metodo di accesso",
         "description": "Scegli lo stesso metodo di accesso che usi nell'app Deepal ufficiale. L'accesso con codice via email è consigliato quando l'accesso con telefono/SMS non trova l'account.",
         "data": {
-          "login_method": "Metodo di accesso"
+          "login_method": "Metodo di accesso",
+          "app_id": "App ufficiale"
         }
       },
       "email": {
@@ -176,6 +177,12 @@
         "email": "Codice via email",
         "phone": "Codice via telefono/SMS",
         "password": "Password (sperimentale)"
+      }
+    },
+    "app_id": {
+      "options": {
+        "ca": "App Deepal",
+        "changan": "App Changan Connect (ASEAN, sperimentale)"
       }
     }
   }

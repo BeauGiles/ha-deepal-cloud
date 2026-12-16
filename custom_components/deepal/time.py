@@ -13,6 +13,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
+from .capabilities import filter_offered
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 
@@ -26,10 +27,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     if coordinator.vehicle_uses_mqtt and not coordinator.s05_charge_schedule_supported:
         return
     async_add_entities(
-        [
-            DeepalChargeScheduleTime(coordinator, "charge_schedule_start_time", "Charging schedule start", "startTime"),
-            DeepalChargeScheduleTime(coordinator, "charge_schedule_end_time", "Charging schedule end", "endTime"),
-        ]
+        filter_offered(
+            hass,
+            coordinator,
+            "time",
+            [
+                (DeepalChargeScheduleTime(coordinator, "charge_schedule_start_time", "Charging schedule start", "startTime"), "charge_schedule"),
+                (DeepalChargeScheduleTime(coordinator, "charge_schedule_end_time", "Charging schedule end", "endTime"), "charge_schedule"),
+            ],
+        )
     )
 
 

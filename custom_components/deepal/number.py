@@ -12,6 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
+from .capabilities import filter_offered
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 
@@ -21,7 +22,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     entities: list[NumberEntity] = []
     # Charge limit stays S07-only; no command for it is known on an S05.
     if not coordinator.vehicle_uses_mqtt:
-        entities.append(DeepalChargeLimitNumber(coordinator))
+        entities.extend(filter_offered(hass, coordinator, "number", [(DeepalChargeLimitNumber(coordinator), "charge_limit")]))
     # Seat heating/ventilation level: S07 always; S05 (literal MQTT, not the
     # E07's SDA-MQTT) once commands are enabled. Ported from danperks/ha-deepal
     # (MIT) for the MQTT command shape; "limited live use" there, not
@@ -30,12 +31,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         coordinator.mqtt_commands_supported and coordinator.client.commands_enabled
     ):
         entities.extend(
-            [
-                DeepalSeatLevelNumber(coordinator, driver=True, function="heat"),
-                DeepalSeatLevelNumber(coordinator, driver=False, function="heat"),
-                DeepalSeatLevelNumber(coordinator, driver=True, function="vent"),
-                DeepalSeatLevelNumber(coordinator, driver=False, function="vent"),
-            ]
+            filter_offered(
+                hass,
+                coordinator,
+                "number",
+                [
+                    (DeepalSeatLevelNumber(coordinator, driver=True, function="heat"), "driver_seat_heat"),
+                    (DeepalSeatLevelNumber(coordinator, driver=False, function="heat"), "passenger_seat_heat"),
+                    (DeepalSeatLevelNumber(coordinator, driver=True, function="vent"), "driver_seat_vent"),
+                    (DeepalSeatLevelNumber(coordinator, driver=False, function="vent"), "passenger_seat_vent"),
+                ],
+            )
         )
     async_add_entities(entities)
 

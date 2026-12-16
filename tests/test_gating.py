@@ -44,6 +44,10 @@ S07_NEVER_REPORTED = {
     ("binary", "warning_airbag"),
     ("binary", "warning_abs"),
     ("binary", "warning_eps"),
+    # From RaiAnsar/my-deepal (S05); this S07 lists them with empty values.
+    ("sensor", "mileage_yesterday"),
+    ("sensor", "trip_mileage"),
+    ("binary", "key_battery_low"),
     ("sensor", "inside_pm25"),
     ("sensor", "inside_air_quality_level"),
     # charge_current is NOT here: this S07 never sends a plain chargeCurrent

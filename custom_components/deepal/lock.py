@@ -11,6 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
+from .capabilities import filter_offered
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 
@@ -21,7 +22,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         coordinator.mqtt_commands_supported and coordinator.client.commands_enabled
     ):
         return
-    async_add_entities([DeepalDoorLock(coordinator)])
+    async_add_entities(filter_offered(hass, coordinator, "lock", [(DeepalDoorLock(coordinator), "lock")]))
 
 
 class DeepalDoorLock(DeepalEntity, LockEntity):

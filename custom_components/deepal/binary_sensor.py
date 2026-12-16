@@ -171,6 +171,7 @@ BINARY_SENSOR_NAMES = {
     "defrost_status": "Defrost status",
     "connect_status": "Vehicle connected",
     "engine_sts": "Engine on",
+    "key_battery_low": "Key fob battery",
     "high_beam": "High beam",
     "low_beam": "Low beam",
     "position_lamp": "Position lamp",
@@ -356,6 +357,13 @@ BINARY_SENSORS: tuple[DeepalBinarySensorDescription, ...] = (
         key="engine_sts",
         translation_key="engine_sts",
         value_fn=lambda data: _path_value(data, ("vehicleStatus", "engineSts")) != 0 if _path_value(data, ("vehicleStatus", "engineSts")) is not None else None,
+    ),
+    DeepalBinarySensorDescription(
+        key="key_battery_low",
+        translation_key="key_battery_low",
+        device_class=BinarySensorDeviceClass.BATTERY,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: _path_value(data, ("vehicleStatus", "keyLowPower")) != 0 if _path_value(data, ("vehicleStatus", "keyLowPower")) is not None else None,
     ),
     DeepalBinarySensorDescription(
         key="high_beam",

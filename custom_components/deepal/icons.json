@@ -72,6 +72,12 @@
       },
       "battery_power": {
         "default": "mdi:car-battery"
+      },
+      "mileage_yesterday": {
+        "default": "mdi:calendar-arrow-left"
+      },
+      "trip_mileage": {
+        "default": "mdi:map-marker-distance"
       }
     },
     "binary_sensor": {
@@ -176,6 +182,12 @@
         "state": {
           "on": "mdi:window-open-variant",
           "off": "mdi:window-closed-variant"
+        }
+      },
+      "key_battery_low": {
+        "default": "mdi:key-wireless",
+        "state": {
+          "on": "mdi:key-alert"
         }
       }
     },

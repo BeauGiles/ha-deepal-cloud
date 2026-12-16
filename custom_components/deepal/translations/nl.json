@@ -5,7 +5,8 @@
         "title": "Inlogmethode",
         "description": "Kies dezelfde inlogmethode als in de officiële Deepal-app. Inloggen met een e-mailcode wordt aanbevolen als inloggen via telefoon/sms het account niet vindt.",
         "data": {
-          "login_method": "Inlogmethode"
+          "login_method": "Inlogmethode",
+          "app_id": "Officiële app"
         }
       },
       "email": {
@@ -176,6 +177,12 @@
         "email": "Code per e-mail",
         "phone": "Code per telefoon/sms",
         "password": "Wachtwoord (experimenteel)"
+      }
+    },
+    "app_id": {
+      "options": {
+        "ca": "Deepal-app",
+        "changan": "Changan Connect-app (ASEAN, experimenteel)"
       }
     }
   }

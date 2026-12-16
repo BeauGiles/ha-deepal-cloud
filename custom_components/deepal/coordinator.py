@@ -25,6 +25,7 @@ from .api import (
     _as_int,
     add_seat_roles,
     merge_condition,
+    settle_charge_status,
 )
 from .const import (
     COMMAND_INQUIRY_WAIT,
@@ -109,6 +110,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             name=f"{DOMAIN}_{entry.entry_id}",
             update_interval=timedelta(seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)),
         )
+        # The car's app feature list (confList), read once at setup; None when
+        # unknown. capabilities.py turns it into which controls to create.
+        self.feature_codes: list[Any] | None = None
         self.entry = entry
         self.client = client
         self.vehicle_id = vehicle_id
@@ -253,8 +257,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._live_overlay_at_ms = int(time.time() * 1000)
             self._track_live_fan(condition)
             condition = self._apply_live_climate(self._apply_live_overlay(current.get("condition") or {}))
-        condition = self._hold_tyre_pressures(condition)
+        condition = self._settle_charge_status(self._hold_tyre_pressures(condition))
         self.async_set_updated_data({**current, "condition": self._without_location_if_off(condition)})
+
+    def _settle_charge_status(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """S05 only: a "charging" state with no current is not charging (see settle_charge_status)."""
+        if not self.mqtt_commands_supported:
+            return condition
+        return settle_charge_status(condition, (self.data or {}).get("condition"))
 
     def _hold_tyre_pressures(self, condition: dict[str, Any]) -> dict[str, Any]:
         """Treat all tyres at 0 kPa as no reading and keep the last real values.
@@ -565,7 +575,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         condition = add_seat_roles(
             condition, (vehicle or {}).get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle or {})
         )
-        condition = self._without_location_if_off(self._hold_tyre_pressures(condition))
+        condition = self._without_location_if_off(self._settle_charge_status(self._hold_tyre_pressures(condition)))
         return {
             "vehicles": vehicles,
             "vehicle": vehicle or {},

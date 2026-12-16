@@ -5,7 +5,8 @@
         "title": "Método de inicio de sesión",
         "description": "Elige el mismo método de inicio de sesión que usas en la app oficial de Deepal. Se recomienda el inicio de sesión con código por correo cuando el inicio de sesión por teléfono/SMS no encuentra la cuenta.",
         "data": {
-          "login_method": "Método de inicio de sesión"
+          "login_method": "Método de inicio de sesión",
+          "app_id": "Aplicación oficial"
         }
       },
       "email": {
@@ -176,6 +177,12 @@
         "email": "Código por correo",
         "phone": "Código por teléfono/SMS",
         "password": "Contraseña (experimental)"
+      }
+    },
+    "app_id": {
+      "options": {
+        "ca": "Aplicación Deepal",
+        "changan": "Aplicación Changan Connect (ASEAN, experimental)"
       }
     }
   }

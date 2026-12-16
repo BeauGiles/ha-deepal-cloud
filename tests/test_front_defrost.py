@@ -14,6 +14,7 @@ import pytest
 
 from custom_components.deepal import switch
 from custom_components.deepal.api import DeepalApiError, DeepalClient, DeepalCommandAuthError
+from custom_components.deepal.capabilities import async_load_feature_codes
 
 # --- api.py: control_defrost's payload shape ---------------------------------
 
@@ -129,13 +130,16 @@ def _setup_coordinator(*, uses_mqtt=False, features=None, error=None):
             raise error
         return {"confList": features}
 
-    return types.SimpleNamespace(
+    coordinator = types.SimpleNamespace(
         vehicle_id="123",
         vehicle_uses_mqtt=uses_mqtt,
         s05_charge_schedule_supported=False,
         mqtt_commands_supported=False,
         client=types.SimpleNamespace(commands_enabled=False, probe_function_config=probe_function_config),
     )
+    # The feature list is read once at setup (__init__), as the integration does.
+    coordinator.feature_codes = asyncio.run(async_load_feature_codes(coordinator))
+    return coordinator
 
 
 def _has_defrost(coordinator):
