@@ -1,4 +1,4 @@
-"""Reported charging current falls back to the AC/DC breakdown.
+"""Charging current falls back to the AC/DC breakdown.
 
 Some cars never send the plain chargeCurrent field at all - confirmed absent
 from a real S07's diagnostics download, while acChargeCurrent and
@@ -43,6 +43,23 @@ class TestDerivedChargeCurrent:
     def test_both_zero_still_reports_zero_not_none(self):
         condition = {"charge": {"acChargeCurrent": 0.0, "dcChargeCurrent": 0.0}}
         assert _entity(condition).native_value == 0.0
+
+
+class TestChargeCurrentIdleGate:
+    def test_zero_when_not_charging_even_if_field_is_nonzero(self):
+        # On the S07 chargeCurrent tracks the pack current and sits non-zero
+        # while parked; gate it to 0 whenever the car says it isn't charging.
+        condition = {"charge": {"chargeStatus": 1, "chargeCurrent": 3.0}}
+        assert _entity(condition).native_value == 0
+
+    def test_reports_the_field_while_charging(self):
+        condition = {"charge": {"chargeStatus": 6, "chargeCurrent": 15.5}}
+        assert _entity(condition).native_value == 15.5
+
+    def test_unknown_status_leaves_the_reading_through(self):
+        # No chargeStatus at all: fall back to the reported/derived value.
+        condition = {"charge": {"chargeCurrent": 7.0}}
+        assert _entity(condition).native_value == 7.0
 
 
 class TestChargeCurrentSupported:

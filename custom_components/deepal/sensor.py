@@ -152,7 +152,7 @@ SENSOR_NAMES = {
     "inside_pm25": "Cabin PM2.5",
     "inside_air_quality_level": "Cabin air quality index",
     "charge_status": "Charging status",
-    "charge_current": "Reported charging current",
+    "charge_current": "Charging current",
     "ac_charge_current": "AC charging current",
     "dc_charge_current": "Battery current",
     "remain_charge_time": "Remaining charge time",
@@ -278,6 +278,11 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         options=["none", "ac", "dc"],
         path=("charge", "chargeConStatus"),
     ),
+    # Three current readings, each a distinct point in the circuit so they
+    # diverge during real charging:
+    #   charge_current     - the headline "charging current" (0 when idle)
+    #   ac_charge_current  - current drawn from the AC supply into the OBC
+    #   dc_charge_current  - HV battery pack current (signed; -ve = charging)
     DeepalSensorDescription(
         key="charge_current",
         translation_key="charge_current",
@@ -598,6 +603,14 @@ class DeepalSensor(DeepalEntity, SensorEntity):
         if self.entity_description.key == "charging_type":
             return _charging_type(self.condition)
         if self.entity_description.key == "charge_current":
+            # 0 rather than a stale/idle reading whenever the car says it
+            # isn't charging: on the S07 the raw chargeCurrent field tracks
+            # the pack current and sits non-zero even when parked, which read
+            # as a duplicate of Battery current. This makes it a clean "how
+            # many amps is it charging at", correct in both AC and DC modes.
+            status = _path_value(self.condition, ("charge", "chargeStatus"))
+            if status is not None and status != 6:
+                return 0
             value = _path_value(self.condition, self.entity_description.path)
             if value is not None:
                 return value
