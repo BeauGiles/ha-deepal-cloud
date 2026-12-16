@@ -13,7 +13,7 @@ Entities are only created once your car reports the data they need, so you will 
 | Time | Charging schedule start/end (S07 only) |
 | Button | Refresh vehicle data, Flash lights, Honk horn, Lower/Raise windows, Open/Close boot |
 | Image | Vehicle image (falls back to the Deepal logo when the picture is unavailable) |
-| Device tracker | Location (S05 and S07, with **Vehicle location** on - see [Location](../README.md#location)) |
+| Device tracker | Location (S05 and S07, with **Vehicle location** on - see [Location](location.md)) |
 | Update | Firmware update (S07 only, read-only): installed and latest version, release notes, dates and upgrade progress |
 
 VIN is used as the device serial number. The car's firmware version shows as the device's Firmware/software version (REST/S07 only). On the S07, a **Firmware update** entity (the Home Assistant `update` domain, built on the 2.0 vota OTA backend) shows the installed and latest firmware versions, release notes, install and issue dates, estimated install time and live upgrade progress. It is read-only and never starts an install. An OTA status sensor is created where the car provides one, and stays as the fallback where vota does not answer. Remaining charge time is available both as minutes and as an `H:MM` sensor for dashboards. Entity names follow Home Assistant's sentence-case convention.
