@@ -66,6 +66,7 @@ TO_REDACT = {
     "plateNumber",
     "imgUrl",
     "authId",
+    "account",
 }
 
 # Large raw blobs are reported separately, not duplicated in the mapped view.
