@@ -2,7 +2,7 @@
 
 Every field the 2.0 `getCarConditionByCarId` probe (`condition_v2` in Download diagnostics) returned on an Australian S07, beta32 download (2026-12-14). 451 fields across 9 service blocks, 103 populated in that one snapshot.
 
-This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.md): no live values, because they are one car's telemetry at one moment. The decode work needs the values from a real download read against a known car state. The encodings match the **live MQTT** signals, not the REST poll (all 65 shared populated fields were identical in the beta32 snapshot), and a populated field is not always real: `environmentalTemp` sits at a constant `155` sentinel, not a usable outside temperature. See the `condition_v2` note in [diagnostics.md](diagnostics.md).
+This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.md): no live values, because they are one car's telemetry at one moment. The decode work needs the values from a real download read against a known car state. The encodings match the **live MQTT** signals, not the REST poll (all 65 shared populated fields were identical in the beta32 snapshot), and a populated field is not always real: `environmentalTemp` sits at a constant `155` sentinel, not a usable outside temperature. See the `condition_v2` note in [diagnostics.md](diagnostics.md), and [Behaviour over time](#behaviour-over-time) for the fields with footnotes.
 
 - **●** populated in the beta32 snapshot (had a value); blank means it came back empty then.
 - **R** the same name already arrives in the live MQTT / raw signals the integration reads, so it is not new.
@@ -20,13 +20,13 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `driverDoor` | 左前门状态 | ● | R |
 | `driverDoorLock` | 左前门锁状态 | ● | R |
 | `leftRearDoor` | 左后门状态 | ● | R |
-| `leftRearDoorLock` | 左后门锁状态 | ● | R |
+| `leftRearDoorLock`[^sentinel] | 左后门锁状态 | ● | R |
 | `parkingNumberData` | 车位号信息 |  |  |
 | `parkingNumberTag` | 停车位号信息标志 |  |  |
 | `passengerDoor` | 右前门状态 | ● | R |
 | `passengerDoorLock` | 右前门锁状态 | ● | R |
 | `rightRearDoor` | 右后门状态 | ● | R |
-| `rightRearDoorLock` | 右后门锁状态 | ● | R |
+| `rightRearDoorLock`[^sentinel] | 右后门锁状态 | ● | R |
 | `sentryModeActiveChangeTime2` | 哨兵模式激活状态改变时刻 |  |  |
 | `sentryModeActiveRemainTime` | 哨兵模式剩余工作时间 |  |  |
 | `sentryModeActiveSts` | 哨兵模式激活状态 |  |  |
@@ -49,16 +49,16 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `acReservationStatus` | 空调预约状态 |  |  |
 | `accPedal` | 加速踏板位置 |  |  |
 | `accel` | 加速度 |  |  |
-| `airConditioningHairDirection` | 空调吹风方向 | ● |  |
-| `airConditioningHairRatings` | 空调吹风等级 | ● |  |
+| `airConditioningHairDirection`[^sentinel] | 空调吹风方向 | ● |  |
+| `airConditioningHairRatings`[^varies] | 空调吹风等级 | ● |  |
 | `airConditioningSetTemperature` | 空调设置温度值 | ● |  |
 | `airConditioningSetTemperatures` | 空调设定温度 |  |  |
-| `airConditioningSetTime` | 空调设定时间 | ● |  |
+| `airConditioningSetTime`[^sentinel] | 空调设定时间 | ● |  |
 | `airFlowRate` | 空气流量 |  |  |
 | `airFuel` | 空燃比 |  |  |
 | `airPurifierStatus` | 空气净化器状态 |  |  |
 | `airRecycleStatus` | 空调内外循环状态 |  |  |
-| `airStatus` | 空调状态 | ● |  |
+| `airStatus`[^static] | 空调状态 | ● |  |
 | `alarmData` | 报警数据 |  |  |
 | `alti` | 位置海拔 | ● | R |
 | `atmosphericPressure` | 大气压力 |  |  |
@@ -66,7 +66,7 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `avgElePeriod` | 本期平均电耗 |  |  |
 | `avgElePeriodFloat` | 本期平均电耗带小数 |  |  |
 | `batteryChargeLightStatus` | 充电指示灯状态 |  |  |
-| `batteryChargeStatus` | 电池充电状态 | ● |  |
+| `batteryChargeStatus`[^static] | 电池充电状态 | ● |  |
 | `batteryHeatingStatus` | 电池加热状态 |  |  |
 | `batteryLowTemperatureHeater` | 电池低温加热器状态 |  |  |
 | `batteryVoltage` | 蓄电池电压值 |  |  |
@@ -77,7 +77,7 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `chargDeltMins` | 剩余充电时间 | ● |  |
 | `chargeReservationStatus` | 充电预约状态 |  |  |
 | `chargeSoc` | 充电百分比 | ● | R |
-| `chargeStatus` | 充电状态 | ● | R |
+| `chargeStatus`[^twoenc] | 充电状态 | ● | R |
 | `chargedElectronicLockStatus` | 充电电子锁状态 |  |  |
 | `chargingCaseStatus` | 充电口盖状态 |  |  |
 | `chargingGunConnectionState` | 充电枪连接状态 |  |  |
@@ -86,12 +86,12 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `clutchPedal` | 离合踏板状态 |  |  |
 | `conditionidle` | 怠速状态 |  |  |
 | `confTimeStamp` | 时间戳 |  |  |
-| `connectStatus` | 车辆在线状态 | ● | R |
-| `constantTempCabinStatus` | 恒温座舱状态 | ● | R |
+| `connectStatus`[^static] | 车辆在线状态 | ● | R |
+| `constantTempCabinStatus`[^static] | 恒温座舱状态 | ● | R |
 | `crashlfo` | 碰撞输出信号 |  |  |
 | `cruiseIndicate` | 巡航指示灯状态 |  |  |
 | `dcDhargeGunConnectionState` | 直流充电枪连接状态 | ● |  |
-| `dcStatus` | DCDC状态 | ● | R |
+| `dcStatus`[^static] | DCDC状态 | ● | R |
 | `departTempStatus` | 离车温度保持状态反馈 |  |  |
 | `diverWindow` | 左前窗状态 |  |  |
 | `dkcBLEKeyPowerLowFlag` | 钥匙电量状态 |  |  |
@@ -99,8 +99,8 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `driverBuckleSwitch` | 主驾安全带状态 |  |  |
 | `driverDoor` | 左前门状态 | ● | R |
 | `driverDoorLock` | 左前门锁状态 | ● | R |
-| `driverSeatAirStatus` | 主驾座椅通风状态 | ● | R |
-| `driverSeatHeatStatus` | 主驾座椅加热状态 | ● | R |
+| `driverSeatAirStatus`[^seat] | 主驾座椅通风状态 | ● | R |
+| `driverSeatHeatStatus`[^seat] | 主驾座椅加热状态 | ● | R |
 | `driverWarningLamp` | 主驾SRS警告灯状态（安全气囊） |  |  |
 | `driverWindowStatus` | 主驾车窗状态 |  |  |
 | `dtcClearMileage` | 自故障码清除后的行驶里程 |  |  |
@@ -113,14 +113,14 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `engineTrunkStatus` | 前舱盖状态 |  |  |
 | `engineType` | 发动机类型 |  |  |
 | `engineWaterTemp` | 发动机冷却液温度 |  |  |
-| `environmentalTemp` | 车外温度 | ● |  |
+| `environmentalTemp`[^sentinel] | 车外温度 | ● |  |
 | `environmentalTempFloat` | 车外温度带小数 |  |  |
 | `etcStatus` | ETC状态 |  |  |
 | `floatTemperature` | 带小数的空调温度-空调设定温度 |  |  |
 | `flushEvaporationControlInstruction` | 蒸发冲洗控制指令 |  |  |
 | `frWindowStatus` | 副驾车窗状态 |  |  |
-| `frontDefrostStatus` | 前除霜状态 | ● |  |
-| `frontDefrosterSwitch` | 前除霜信号 | ● |  |
+| `frontDefrostStatus`[^static] | 前除霜状态 | ● |  |
+| `frontDefrosterSwitch`[^static] | 前除霜信号 | ● |  |
 | `frontFoglamp` | 前雾灯工作状态 | ● | R |
 | `frontGlassHeadStaus` | 前挡风玻璃加热状态 |  |  |
 | `frontReqWindLevel` | 前排风量调节 | ● |  |
@@ -157,7 +157,7 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `leftBackSeatVentilateStatus` | 左后驾座椅通风状态 |  |  |
 | `leftFrontTireTemperature` | 左前胎温度 |  |  |
 | `leftRearDoor` | 左后门状态 | ● | R |
-| `leftRearDoorLock` | 左后门锁状态 | ● | R |
+| `leftRearDoorLock`[^sentinel] | 左后门锁状态 | ● | R |
 | `leftRearTireTemperature` | 右前胎温度 |  |  |
 | `leftRearWarningLamp` | 左侧SRS警告灯状态（安全气囊） |  |  |
 | `leftRearWindow` | 左后窗状态 |  |  |
@@ -193,8 +193,8 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `passengerBuckleSwitch` | 副驾安全带状态 |  |  |
 | `passengerDoor` | 右前门状态 | ● | R |
 | `passengerDoorLock` | 右前门锁状态 | ● | R |
-| `passengerSeatAirStatus` | 副驾座椅通风状态 | ● | R |
-| `passengerSeatHeatStatus` | 副驾座椅加热状态 | ● | R |
+| `passengerSeatAirStatus`[^seat] | 副驾座椅通风状态 | ● | R |
+| `passengerSeatHeatStatus`[^seat] | 副驾座椅加热状态 | ● | R |
 | `passengerWarningLamp` | 副驾SRS警告灯状态（安全气囊） |  |  |
 | `passengerWindow` | 右前窗状态 |  |  |
 | `pm25` | 车内PM2.5 |  |  |
@@ -222,7 +222,7 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `rightBackSeatVentilateStatus` | 右后驾座椅通风状态 |  |  |
 | `rightFrontTireTemperature` | 左后胎温度 |  |  |
 | `rightRearDoor` | 右后门状态 | ● | R |
-| `rightRearDoorLock` | 右后门锁状态 | ● | R |
+| `rightRearDoorLock`[^sentinel] | 右后门锁状态 | ● | R |
 | `rightRearTireTemperature` | 右后胎温度 |  |  |
 | `rightRearWarningLamp` | 右侧SRS警告灯状态（安全气囊） |  |  |
 | `rightRearWindow` | 右后窗状态 |  |  |
@@ -262,7 +262,7 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `trackFuelConsumption100km` | 单次行程的平均油耗 |  |  |
 | `trackStatus` | 行程状态标志 |  |  |
 | `tripConsumptionPower ` | 行程小计电量 |  |  |
-| `trunk` | 行李箱门状态 | ● | R |
+| `trunk`[^twoenc] | 行李箱门状态 | ● | R |
 | `turnLndicatorLeft` | 左转向灯信号状态 | ● | R |
 | `turnLndicatorRight` | 右转向灯信号状态 | ● | R |
 | `unlockKeyDrivingStartTime` | 无钥匙驾驶开始时间 |  |  |
@@ -278,24 +278,24 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `driverDoor` | 左前门状态 | ● | R |
 | `driverDoorLock` | 左前门锁状态 | ● | R |
 | `leftRearDoor` | 左后门状态 | ● | R |
-| `leftRearDoorLock` | 左后门锁状态 | ● | R |
+| `leftRearDoorLock`[^sentinel] | 左后门锁状态 | ● | R |
 | `parkingNumberData` | 车位号信息 |  |  |
 | `parkingNumberTag` | 停车位号信息标志 |  |  |
 | `passengerDoor` | 右前门状态 | ● | R |
 | `passengerDoorLock` | 右前门锁状态 | ● | R |
 | `rightRearDoor` | 右后门状态 | ● | R |
-| `rightRearDoorLock` | 右后门锁状态 | ● | R |
+| `rightRearDoorLock`[^sentinel] | 右后门锁状态 | ● | R |
 | `sentryModeActiveChangeTime2` | 哨兵模式激活状态改变时刻 |  |  |
 | `sentryModeActiveRemainTime` | 哨兵模式剩余工作时间 |  |  |
 | `sentryModeActiveSts` | 哨兵模式激活状态 |  |  |
 | `sentryModeOnLength` | 哨兵模式开启时长 |  |  |
-| `driverSeatAirStatus` | 主驾座椅通风状态 | ● | R |
-| `driverSeatHeatStatus` | 主驾座椅加热状态 | ● | R |
+| `driverSeatAirStatus`[^seat] | 主驾座椅通风状态 | ● | R |
+| `driverSeatHeatStatus`[^seat] | 主驾座椅加热状态 | ● | R |
 | `hoodStatus` | 发动机舱盖状态 |  |  |
 | `leftBackSeatHeatStatus` | 左后驾座椅加热状态 |  |  |
 | `leftBackSeatVentilateStatus` | 左后驾座椅通风状态 |  |  |
-| `passengerSeatAirStatus` | 副驾座椅通风状态 | ● | R |
-| `passengerSeatHeatStatus` | 副驾座椅加热状态 | ● | R |
+| `passengerSeatAirStatus`[^seat] | 副驾座椅通风状态 | ● | R |
+| `passengerSeatHeatStatus`[^seat] | 副驾座椅加热状态 | ● | R |
 | `rightBackSeatHeatStatus` | 右后驾座椅加热状态 |  |  |
 | `rightBackSeatVentilateStatus` | 右后驾座椅通风状态 |  |  |
 | `sunroofStatus` | 天窗状态 |  |  |
@@ -307,8 +307,8 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `ChrgSts` | 电池充电状态 |  |  |
 | `SOCDsp` | 剩余表显电量 |  |  |
 | `acPowerExternalVal` | 外接充电功率 |  |  |
-| `battACChrgInCurr` | 电池充电电流（交流）-b | ● |  |
-| `battDCChrgInCurr` | 电池充电电流（直流）-b | ● |  |
+| `battACChrgInCurr`[^static] | 电池充电电流（交流）-b | ● |  |
+| `battDCChrgInCurr`[^packcurrent] | 电池充电电流（直流）-b | ● |  |
 | `bookingChrgStartReqTime` | 预计开始充电时间 |  |  |
 | `chargDeltMins` | 剩余充电时间 | ● |  |
 | `chargeCurrentVal` | 充电电流 |  |  |
@@ -387,13 +387,13 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 
 | Field | Name | Pop. | In raw |
 | --- | --- | :---: | :---: |
-| `driverSeatAirStatus` | 主驾座椅通风状态 | ● | R |
-| `driverSeatHeatStatus` | 主驾座椅加热状态 | ● | R |
+| `driverSeatAirStatus`[^seat] | 主驾座椅通风状态 | ● | R |
+| `driverSeatHeatStatus`[^seat] | 主驾座椅加热状态 | ● | R |
 | `hoodStatus` | 发动机舱盖状态 |  |  |
 | `leftBackSeatHeatStatus` | 左后驾座椅加热状态 |  |  |
 | `leftBackSeatVentilateStatus` | 左后驾座椅通风状态 |  |  |
-| `passengerSeatAirStatus` | 副驾座椅通风状态 | ● | R |
-| `passengerSeatHeatStatus` | 副驾座椅加热状态 | ● | R |
+| `passengerSeatAirStatus`[^seat] | 副驾座椅通风状态 | ● | R |
+| `passengerSeatHeatStatus`[^seat] | 副驾座椅加热状态 | ● | R |
 | `rightBackSeatHeatStatus` | 右后驾座椅加热状态 |  |  |
 | `rightBackSeatVentilateStatus` | 右后驾座椅通风状态 |  |  |
 | `sunroofStatus` | 天窗状态 |  |  |
@@ -419,8 +419,8 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `ChrgSts` | 电池充电状态 |  |  |
 | `SOCDsp` | 剩余表显电量 |  |  |
 | `acPowerExternalVal` | 外接充电功率 |  |  |
-| `battACChrgInCurr` | 电池充电电流（交流）-b | ● |  |
-| `battDCChrgInCurr` | 电池充电电流（直流）-b | ● |  |
+| `battACChrgInCurr`[^static] | 电池充电电流（交流）-b | ● |  |
+| `battDCChrgInCurr`[^packcurrent] | 电池充电电流（直流）-b | ● |  |
 | `bookingChrgStartReqTime` | 预计开始充电时间 |  |  |
 | `chargDeltMins` | 剩余充电时间 | ● |  |
 | `chargeCurrentVal` | 充电电流 |  |  |
@@ -521,3 +521,18 @@ This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.
 | `transmissionSystemStatus` | 变速器系统故障 |  |  |
 | `vehicleStabilityControlSystemStatus` | 车身稳定控制系统故障 |  |  |
 
+## Behaviour over time
+
+The footnoted fields above were watched across one hour of live MQTT pushes (every 30 seconds) plus the REST polls in a 0.5.1-beta6 download from the same AU S07 (2026-12-16, 06:03 to 07:06 UTC). The car was driven for about the first 10 minutes, then parked. It was not AC charging and the A/C and defrost were not used, so a field that held one value may still move when those are on. A capture with the climate running is the next step for those.
+
+[^sentinel]: Held one value for the whole hour, and the value is the maximum for its bit width or an out-of-range number: `environmentalTemp` 155, `airConditioningHairDirection` 15 (4-bit max), `airConditioningSetTime` 31 (5-bit max), `leftRearDoorLock` and `rightRearDoorLock` 3 (2-bit max). Treat these as "not available" sentinels. They are not worth mapping to entities.
+
+[^static]: Held one value for the whole hour (`airStatus` 1, `frontDefrostStatus` 1, `frontDefrosterSwitch` 0, `dcStatus` 1, `connectStatus` 1, `batteryChargeStatus` 0, `constantTempCabinStatus` 0, `battACChrgInCurr` 0.0). The value is in range, so the field may be real but idle in this capture (no A/C, defrost or AC charging). Unconfirmed until a capture with the feature in use shows it change.
+
+[^packcurrent]: Changed constantly: -74.1 to +85.9 A while driving, settling at 2.2 to 2.4 A once parked, with `chargeStatus` alternating 2 and 3 in step with the sign. That is battery pack current (draw and regen), not DC charging current as the Chinese name suggests. Map it as battery current if at all.
+
+[^twoenc]: Two encodings for the same state. MQTT sent `trunk` 3 and `chargeStatus` 2 or 3, while the REST condition endpoint sent `trunk` 0 and `chargeStatus` 1 at the same moments. Decode the MQTT copy separately from the REST one.
+
+[^seat]: Read 6 in MQTT and 0 from other sources at the same moments (for example a 6, 0, 6 flip within a second at 06:59:44). Seats were not used, so 6 and 0 both look like "off" in different encodings rather than a real change.
+
+[^varies]: Changed (0, 2 and 7), so it does track the fan level. Values seen only; the scale is not decoded.
