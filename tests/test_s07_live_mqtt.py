@@ -413,15 +413,19 @@ class TestBeta4Fixes:
         assert attrs["gpsTime"] == "[redacted]"
         assert attrs["satNum"] == 10
 
-    def test_lamp_value_3_is_unknown_but_the_entity_is_still_created(self):
+    def test_lamp_entity_created_only_once_a_real_reading_arrives(self):
         from custom_components.deepal import binary_sensor as bs
 
         high = next(d for d in bs.BINARY_SENSORS if d.key == "high_beam")
         assert high.value_fn({"lamp": {"highBeam": 3}}) is None
         assert high.value_fn({"lamp": {"highBeam": 0}}) is False
         assert high.value_fn({"lamp": {"highBeam": 1}}) is True
-        assert bs._binary_supported(high)({"condition": {"lamp": {"highBeam": 3}}})
+        # The 3 ("no reading") placeholder, sent for every lamp while parked, is
+        # not enough to create the entity; a real 0/1 reading is.
+        assert not bs._binary_supported(high)({"condition": {"lamp": {"highBeam": 3}}})
         assert not bs._binary_supported(high)({"condition": {"lamp": {}}})
+        assert bs._binary_supported(high)({"condition": {"lamp": {"highBeam": 0}}})
+        assert bs._binary_supported(high)({"condition": {"lamp": {"highBeam": 1}}})
 
     def test_noisy_diagnostic_sensors_stay_out_of_history(self):
         from homeassistant.const import MATCH_ALL

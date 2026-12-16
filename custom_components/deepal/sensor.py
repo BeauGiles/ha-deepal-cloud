@@ -211,6 +211,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="km/h",
         device_class=SensorDeviceClass.SPEED,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("vehicleStatus", "speed"),
     ),
     DeepalSensorDescription(
@@ -335,6 +336,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="kPa",
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("tire", "leftFront", "pressure"),
     ),
     DeepalSensorDescription(
@@ -343,6 +345,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="kPa",
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("tire", "rightFront", "pressure"),
     ),
     DeepalSensorDescription(
@@ -351,6 +354,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="kPa",
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("tire", "leftBack", "pressure"),
     ),
     DeepalSensorDescription(
@@ -359,6 +363,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="kPa",
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("tire", "rightBack", "pressure"),
     ),
     # The lowest of the four, so a dashboard or automation doesn't need four
@@ -371,6 +376,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="kPa",
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=(),
     ),
     # S05 PHEV only (Sunek0/ha-deepal-alternative, MIT, for the raw field
@@ -798,6 +804,7 @@ class DeepalCabinFanSensor(DeepalEntity, SensorEntity):
     _attr_icon = "mdi:fan"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
         super().__init__(coordinator, "cabin_fan_level")
@@ -808,7 +815,18 @@ class DeepalCabinFanSensor(DeepalEntity, SensorEntity):
 
     @property
     def native_value(self) -> float | None:
-        return _number(self._raw().get("frontReqWindLevel"))
+        live = _number(self._raw().get("frontReqWindLevel"))
+        if live is not None:
+            return live
+        # No live push: a parked, powered-off car has its fan off, so report 0
+        # rather than going unavailable and leaving gaps in the history. Matches
+        # the battery-power and charging-power sensors. Any other state (awake
+        # but momentarily quiet) stays unknown rather than guess a value.
+        status = self.condition.get("vehicleStatus")
+        status = status if isinstance(status, dict) else {}
+        if status.get("status") == 2 and status.get("powerStatus") == 0:
+            return 0.0
+        return None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

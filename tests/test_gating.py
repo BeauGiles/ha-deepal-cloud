@@ -26,6 +26,12 @@ S07_NEVER_REPORTED = {
     ("binary", "rear_fog_lamp"),
     ("binary", "hood"),
     ("binary", "front_trunk"),
+    # Lamps the car reports only as 3 ("no reading") while parked: not created
+    # until a real on/off arrives. positionLamp reads 0 here, so it IS created.
+    ("binary", "high_beam"),
+    ("binary", "low_beam"),
+    ("binary", "left_turn"),
+    ("binary", "right_turn"),
     # S05 dashboard warning lights (beta8); the S07 sends none.
     ("binary", "warning_12v_battery"),
     ("binary", "warning_tpms"),

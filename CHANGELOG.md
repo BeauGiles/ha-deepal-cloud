@@ -2,6 +2,15 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.5.1-beta4] - 2026-12-16
+
+### Changed
+
+- **Lamp sensors are only created once the car reports a real reading.** High beam, low beam, the fog lamps and the turn signals are sent as `3` ("no reading") for every lamp while the car is parked, which over cloud polling meant a shelf of permanently-Unknown entities. They now stay hidden until the car first reports a genuine on/off, at which point the existing gating adds them automatically and keeps them. Position lamp reports a real value and is unaffected. Entities already created on an existing install are not removed; delete them once to let the new rule govern.
+- **Cabin fan level reports 0 when the car is parked and off** instead of going unavailable between live-MQTT pushes, matching the battery-power and charging-power sensors. This removes the gaps in its history while still showing the real fan activity when the climate runs. It stays unknown only when the car is awake but momentarily quiet.
+- **Tidier display precision.** Cabin fan level (`0.0` to `0`), the four tyre pressures and lowest tyre pressure (`255.00 kPa` to `255 kPa`), and Speed (`0.00 km/h` to `0 km/h`) now show as whole numbers.
+- **"Reported charging current" renamed to "Charging current" and reports 0 when the car isn't charging.** On the S07 its raw field tracks the battery pack current and sat non-zero while parked, so it looked like a stale duplicate of Battery current. It is now a clean headline charging-current reading, correct in both AC and DC modes, and sits at 0 whenever the charge status isn't "Charging". AC charging current (current drawn from the AC supply) and Battery current (HV pack current, negative while charging) are unchanged.
+
 ## [0.5.1-beta3] - 2026-12-16
 
 ### Changed
