@@ -4,17 +4,6 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [0.5.1-beta7] - 2026-12-16
 
-### Removed
-
-- **Diagnostics: the `energy_stats` probe.** A 0.5.1-beta5 download from an AU S07 showed all six energy-screen endpoints returning 404 under both `/app-apigw` and `/appgw`, so Deepal's gateway doesn't serve them.
-- **Diagnostics: the dead reads in the `cma_app_reads` probe.** Heating plans, vital signs, latest message, the four shares lists and `getProtocolTypeByCarId` returned 404 or an error on the same download. The vehicle model, vehicle manual and message tag reads answered and are kept.
-
-### Docs
-
-- **Shorter README.** Location, the engineering menu code, troubleshooting and known limitations moved to their own pages under `docs/`, the danperks switch-over steps joined the migration page, and the project history moved to `NOTICE.md`.
-
-## [0.5.1-beta6] - 2026-12-16
-
 ### Added
 
 - **Diagnostics show the car's feature list and what it offers.** A new `feature_list` section has the raw codes, when they were read, and which controls they offer (`offered`), so a missing control can be traced to the car's list. `offered` is empty when the list couldn't be read, in which case every control is created.
@@ -28,6 +17,17 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 ### Fixed
 
 - **The odometer no longer steps back between live and polled readings.** Live reports carry a fraction of a kilometre, and the cloud poll rounds down to whole kilometres, so the Odometer could drop from 18498.4 to 18498 and Home Assistant would record that as a reset. A lower reading within the same kilometre now keeps the last value. Idea from RaiAnsar/my-deepal (MIT).
+
+## [0.5.1-beta6] - 2026-12-16
+
+### Removed
+
+- **Diagnostics: the `energy_stats` probe.** A 0.5.1-beta5 download from an AU S07 showed all six energy-screen endpoints returning 404 under both `/app-apigw` and `/appgw`, so Deepal's gateway doesn't serve them.
+- **Diagnostics: the dead reads in the `cma_app_reads` probe.** Heating plans, vital signs, latest message, the four shares lists and `getProtocolTypeByCarId` returned 404 or an error on the same download. The vehicle model, vehicle manual and message tag reads answered and are kept.
+
+### Docs
+
+- **Shorter README.** Location, the engineering menu code, troubleshooting and known limitations moved to their own pages under `docs/`, the danperks switch-over steps joined the migration page, and the project history moved to `NOTICE.md`.
 
 ## [0.5.1-beta5] - 2026-12-16
 
