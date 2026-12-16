@@ -2,12 +2,16 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
-## [Unreleased]
+## [0.5.1-beta6] - 2026-12-16
 
 ### Removed
 
 - **Diagnostics: the `energy_stats` probe.** A 0.5.1-beta5 download from an AU S07 showed all six energy-screen endpoints returning 404 under both `/app-apigw` and `/appgw`, so Deepal's gateway doesn't serve them.
 - **Diagnostics: the dead reads in the `cma_app_reads` probe.** Heating plans, vital signs, latest message, the four shares lists and `getProtocolTypeByCarId` returned 404 or an error on the same download. The vehicle model, vehicle manual and message tag reads answered and are kept.
+
+### Docs
+
+- **Shorter README.** Location, the engineering menu code, troubleshooting and known limitations moved to their own pages under `docs/`, the danperks switch-over steps joined the migration page, and the project history moved to `NOTICE.md`.
 
 ## [0.5.1-beta5] - 2026-12-16
 
