@@ -158,54 +158,18 @@ def test_mqtt_request_test_without_a_reply_says_so():
     assert run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))["result"] == "pushes only"
 
 
-def test_cma_app_reads_are_list_reads_and_hide_people_and_messages():
+def test_cma_app_reads_are_reads_only_and_trimmed():
     def answer(path):
-        if "vital-signs" in path:
+        if "get-my-tag" in path:
             raise DeepalApiError("404")
-        if "shares" in path or "latest-msg" in path:
-            return {"rows": [{"name": "Jane Secret", "title": "Parked at 1 Secret St"}]}
         return {"rows": [{"n": i} for i in range(10)]}
 
     client = make_client(answer)
     out = run(client.probe_cma_app_reads("CAR1"))
     paths = [path for path, _, _ in client.calls]
-    for word in ("add", "update", "remove", "delete", "modify", "validity", "availability", "fota"):
+    for word in ("add", "update", "remove", "delete", "modify", "validity", "availability", "fota", "shares", "vital"):
         assert not any(word in path for path in paths), word
-    assert "/intl-app-gw/intl-app-car-control/api/heating-plans/query/list" in paths
-    assert out["vital_signs"]["error"].startswith("DeepalApiError")
-    assert len(out["heating_plans"]["rows"]) < 10  # lists trimmed
-    assert "Secret" not in json.dumps(out)
-    assert set(out["shares_list"]) == {"shape"}
-    path, payload, kwargs = client.calls[-1]
-    assert path.endswith("/getProtocolTypeByCarId")
-    assert kwargs["base_url"] == "https://sda.example"
-    assert payload == {"vehicleId": "CAR1", "carId": "CAR1"}
+    assert set(out) == {"vehicle_model", "vehicle_manual", "message_tags"}
+    assert out["message_tags"]["error"].startswith("DeepalApiError")
+    assert len(out["vehicle_model"]["rows"]) < 10  # lists trimmed
 
-
-def test_energy_stats_probe_tries_both_gateway_prefixes_and_hides_ranking_values():
-    def answer(path):
-        if path.endswith("one-year-energy-info"):
-            return DeepalApiError("COMMON_1_1_01_001")
-        if path.endswith("energy-rank"):
-            return {"rank": 12, "nickName": "SomeoneElse"}
-        return {"totalKwh": 42.5, "list": list(range(9))}
-
-    client = make_client(answer)
-    out = run(client.probe_energy_stats("CAR1", "VIN1"))
-    paths = [path for path, _, _ in client.calls]
-    assert len(paths) == 12  # six leaves, two prefixes each
-    # ASEAN path on the SDA host...
-    sda_calls = [(p, kw) for p, _, kw in client.calls if p.startswith("/app-apigw/data-api/api/")]
-    assert len(sda_calls) == 6
-    assert all(kw["base_url"] == "https://sda.example" for _, kw in sda_calls)
-    # ...and the region gateway path on the regular host (no base_url override).
-    appgw_calls = [(p, kw) for p, _, kw in client.calls if p.startswith("/intl-app-gw/data-api/api/")]
-    assert len(appgw_calls) == 6
-    assert all("base_url" not in kw for _, kw in appgw_calls)
-    _, body, _ = client.calls[0]
-    assert body["vehicleId"] == "CAR1" and body["carId"] == "CAR1" and body["vin"] == "VIN1"
-    for variant in ("app_apigw", "appgw"):
-        assert out["energy_stat"][variant]["totalKwh"] == 42.5
-        assert len(out["energy_stat"][variant]["list"]) == 6  # five kept plus a "more" note
-        assert "error" in out["one_year"][variant]
-    assert "SomeoneElse" not in json.dumps(out["energy_rank"])
