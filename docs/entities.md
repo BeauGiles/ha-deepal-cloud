@@ -13,6 +13,34 @@ Entities are only created once your car reports the data they need, so you will 
 | Time | Charging schedule start/end (S07 only) |
 | Button | Refresh vehicle data, Flash lights, Honk horn, Lower/Raise windows, Open/Close boot |
 | Image | Vehicle image (falls back to the Deepal logo when the picture is unavailable) |
+
+## Which controls you get
+
+Controls follow the car's feature list, the same list (`function-config`, `confList`) the official app reads to decide which buttons to show. So you only get the controls your car offers.
+
+- **Two spellings.** Codes come as names like `DriverSeatHeaterSW` on some gateways and as `#driverSeatHeat` style codes on others, with or without the `#`. Both are matched, ignoring case and punctuation.
+- **An unreadable list holds nothing back.** If the list can't be read, every control is created, as before the list was used.
+- **Nothing you use is removed.** A control the list doesn't offer is still kept if it's already in Home Assistant, so an update never takes away an entity in use.
+- **Re-read daily.** The list is read when the integration loads, then every 24 hours, or an hour after a failed read. The last good list is kept if a read fails. New or removed controls take effect at the next reload.
+- **Check it in diagnostics.** The `feature_list` section of [the diagnostics download](diagnostics.md) has the raw codes and which controls they turn on (`offered`).
+
+| Control | Turned on by any of |
+| --- | --- |
+| Climate | `ACSW`, `#acOpen` |
+| Door lock | `DoorLock`, `#lockControl` |
+| Windows | `WindowSW`, `#windowControl` |
+| Boot | `TrunkUnlock`, `TrunkAutoSW`, `#trunkControl` |
+| Flash lights, Honk horn | `FlashHonk`, `#findCar` |
+| Driver seat heater | a code starting `DriverSeatHeater` or `#driverSeatHeat` |
+| Passenger seat heater | a code starting `FronSeatHeater` or `#passengerSeatHeat` |
+| Driver seat ventilation | a code starting `DriverSeatVentilator` or `#driverSeatVent` |
+| Passenger seat ventilation | a code starting `FronSeatVentilation` or `#passengerSeatVent` |
+| Steering wheel heater | any code containing "steer" |
+| Charging schedule | `BatteryChargingPlan`, `#chargingScheduleStartTime` |
+| Charge limit | `BatteryMaxSoc`, `#chargeSet` |
+| Front defrost | any code containing "defrost" |
+
+An Australian S07 (2026-12-16) lists every control here except defrost.
 | Device tracker | Location (S05 and S07, with **Vehicle location** on - see [Location](location.md)) |
 | Update | Firmware update (S07 only, read-only): installed and latest version, release notes, dates and upgrade progress |
 
