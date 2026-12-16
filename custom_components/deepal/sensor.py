@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -538,6 +539,27 @@ def _tire_pressures(condition: dict[str, Any]) -> list[float]:
     return [value for value in values if isinstance(value, int | float)]
 
 
+def _humidity_attributes(condition: dict[str, Any]) -> dict[str, Any] | None:
+    """S05 only: the raw humidity value and cabin temperature, for checking units.
+
+    If the raw value is absolute humidity (g/m3, as RaiAnsar/my-deepal reads it)
+    rather than a percentage, the relative humidity follows from the cabin
+    temperature (Magnus formula), shown alongside for comparison.
+    """
+    hvac = condition.get("hvac") or {}
+    raw = hvac.get("insideHumidityRaw")
+    if not isinstance(raw, int | float):
+        return None
+    inside = hvac.get("insideTemp")
+    cabin_c = inside / 10 if isinstance(inside, int | float) else None
+    attributes: dict[str, Any] = {"raw_value": raw, "cabin_temperature": cabin_c}
+    if cabin_c is not None:
+        absolute = raw / 10 if raw > 100 else raw
+        saturation = 216.7 * (6.112 * math.exp(17.62 * cabin_c / (243.12 + cabin_c))) / (273.15 + cabin_c)
+        attributes["if_absolute_g_m3_percent"] = round(min(100.0, max(0.0, absolute / saturation * 100)))
+    return attributes
+
+
 def _sensor_supported(description: DeepalSensorDescription):
     """Return a predicate telling whether the vehicle reports this sensor's data."""
     key = description.key
@@ -682,6 +704,8 @@ class DeepalSensor(DeepalEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         if self.entity_description.key == "refresh_failure_count":
             return {"last_failure": self.coordinator.last_refresh_failure}
+        if self.entity_description.key == "inside_humidity":
+            return _humidity_attributes(self.condition)
         if self.entity_description.key == "img_url":
             vehicle = ((self.coordinator.data or {}).get("vehicle") or {})
             return {

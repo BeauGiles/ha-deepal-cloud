@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -124,6 +125,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The car's app feature list (confList), read once at setup; None when
         # unknown. capabilities.py turns it into which controls to create.
         self.feature_codes: list[Any] | None = None
+        self.feature_codes_read_at: float | None = None
         self.entry = entry
         self.client = client
         self.vehicle_id = vehicle_id
@@ -311,8 +313,27 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._live_overlay_at_ms = int(time.time() * 1000)
             self._track_live_fan(condition)
             condition = self._apply_live_climate(self._apply_live_overlay(current.get("condition") or {}))
-        condition = self._settle_charge_status(self._hold_tyre_pressures(condition))
+        condition = self._hold_odometer(self._settle_charge_status(self._hold_tyre_pressures(condition)))
         self.async_set_updated_data({**current, "condition": self._without_location_if_off(condition)})
+
+    def _hold_odometer(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Keep the live odometer's decimals over REST's whole kilometres.
+
+        REST truncates the odometer, live reports carry a fraction. Without this
+        the reading steps back (18498.4 to 18498) whenever a poll follows a live
+        report, which a total-increasing sensor would record as a reset. A lower
+        reading within the same kilometre keeps the last value; anything else
+        passes through. Idea from RaiAnsar/my-deepal (MIT).
+        """
+        status = condition.get("vehicleStatus")
+        value = status.get("totalMileage") if isinstance(status, dict) else None
+        if not isinstance(value, int | float):
+            return condition
+        last = getattr(self, "_last_odometer", None)
+        if isinstance(last, int | float) and value < last and math.floor(last) == math.floor(value):
+            return {**condition, "vehicleStatus": {**status, "totalMileage": last}}
+        self._last_odometer = value
+        return condition
 
     def _settle_charge_status(self, condition: dict[str, Any]) -> dict[str, Any]:
         """S05 only: a "charging" state with no current is not charging (see settle_charge_status)."""
@@ -629,7 +650,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         condition = add_seat_roles(
             condition, (vehicle or {}).get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle or {})
         )
-        condition = self._without_location_if_off(self._settle_charge_status(self._hold_tyre_pressures(condition)))
+        condition = self._without_location_if_off(
+            self._hold_odometer(self._settle_charge_status(self._hold_tyre_pressures(condition)))
+        )
         return {
             "vehicles": vehicles,
             "vehicle": vehicle or {},

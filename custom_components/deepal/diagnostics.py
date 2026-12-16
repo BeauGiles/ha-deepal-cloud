@@ -28,6 +28,7 @@ from .api import (
     trim_lists,
     unmapped_signal_keys,
 )
+from .capabilities import capabilities_from
 from .const import (
     CONF_ACCESS_TOKEN,
     CONF_CA_USER_ID,
@@ -283,6 +284,13 @@ async def async_get_config_entry_diagnostics(
         "live_mqtt": {
             "enabled": bool(entry.options.get(CONF_ENABLE_LIVE_MQTT, entry.data.get(CONF_ENABLE_LIVE_MQTT, False))),
             **(getattr(coordinator, "live_mqtt_status", None) or {}),
+        },
+        # The car's app feature list and which controls it offers (capabilities.py).
+        # offered is None when the list is unknown: every control is then created.
+        "feature_list": {
+            "codes": getattr(coordinator, "feature_codes", None),
+            "read_at": getattr(coordinator, "feature_codes_read_at", None),
+            "offered": capabilities_from(getattr(coordinator, "feature_codes", None)),
         },
         # Last press of the S07 "Test MQTT condition request" button, if any.
         "mqtt_request_test": getattr(client, "last_mqtt_request_test", None),

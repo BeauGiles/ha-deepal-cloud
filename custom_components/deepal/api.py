@@ -1493,6 +1493,9 @@ def _mqtt_condition_from_params(params: dict[str, Any], drive_side: str | None =
             if _as_float(params.get("vehicleTemperature")) is not None
             else None,
             "insideHumidity": _humidity_percent(params.get("innerHumidity")),
+            # The raw value, unconverted, so S05 owners can check whether it is
+            # a percentage (as read here) or absolute humidity in g/m3.
+            "insideHumidityRaw": _as_float(params.get("innerHumidity")),
             "outsideTemp": _tenths(_first(params, "outsideTemperature", "externalTemperature")),
             "remoteTemp": _as_float(params.get("airConditioningSetTemperature")) * 10
             if _as_float(params.get("airConditioningSetTemperature")) is not None

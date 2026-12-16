@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
-from datetime import date
+import time as _time
+from datetime import date, timedelta
+from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -11,9 +13,10 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_interval
 
 from .api import DeepalApiError, DeepalClient
-from .capabilities import async_load_feature_codes
+from .capabilities import async_load_feature_codes, async_refresh_feature_codes
 from .const import (
     APP_ID_DEEPAL,
     CONF_ACCESS_TOKEN,
@@ -117,6 +120,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     coordinator.feature_codes = await async_load_feature_codes(coordinator)
+    coordinator.feature_codes_read_at = _time.time()
+
+    async def _async_refresh_features(_now: Any) -> None:
+        await async_refresh_feature_codes(coordinator, _time.time())
+
+    entry.async_on_unload(async_track_time_interval(hass, _async_refresh_features, timedelta(hours=1)))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Live MQTT session, opt-in: literal "MQTT" vehicles (S05) and "TLV" ones

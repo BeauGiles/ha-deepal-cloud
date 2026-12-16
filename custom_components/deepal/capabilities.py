@@ -74,6 +74,28 @@ async def async_load_feature_codes(coordinator: Any) -> list[Any] | None:
     return codes if isinstance(codes, list) and codes else None
 
 
+#: A known list is re-read daily; after a failed read, an hour later.
+REFRESH_AFTER_S = 24 * 60 * 60
+RETRY_AFTER_S = 60 * 60
+
+
+async def async_refresh_feature_codes(coordinator: Any, now: float) -> None:
+    """Re-read the feature list when due, keeping the last good list on failure.
+
+    Controls are still only created when the integration loads, so a list that
+    changes takes effect at the next reload; diagnostics and the defrost check
+    see it straight away.
+    """
+    known = getattr(coordinator, "feature_codes", None) is not None
+    last = getattr(coordinator, "feature_codes_read_at", None)
+    if last is not None and now - last < (REFRESH_AFTER_S if known else RETRY_AFTER_S):
+        return
+    codes = await async_load_feature_codes(coordinator)
+    coordinator.feature_codes_read_at = now
+    if codes is not None:
+        coordinator.feature_codes = codes
+
+
 def offers(coordinator: Any, capability: str) -> bool:
     """Whether the car's feature list offers this control (True when unknown)."""
     caps = capabilities_from(getattr(coordinator, "feature_codes", None))
