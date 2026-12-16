@@ -13,8 +13,11 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import DeepalApiError, DeepalClient
+from .capabilities import async_load_feature_codes
 from .const import (
+    APP_ID_DEEPAL,
     CONF_ACCESS_TOKEN,
+    CONF_APP_ID,
     CONF_APP_VERSION,
     CONF_CA_TOKEN_KIND,
     CONF_CA_USER_ID,
@@ -97,6 +100,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         country=data.get(CONF_COUNTRY, DEFAULT_COUNTRY),
         language=data.get(CONF_LANGUAGE, DEFAULT_LANGUAGE),
         app_version=data.get(CONF_APP_VERSION, DEFAULT_APP_VERSION),
+        app_id=data.get(CONF_APP_ID, APP_ID_DEEPAL),
         device_id=data[CONF_DEVICE_ID],
         private_key_pem=data.get(CONF_PRIVATE_KEY),
         enable_commands=data.get(CONF_ENABLE_COMMANDS, False),
@@ -112,6 +116,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     client.on_tokens_refreshed = coordinator.save_refreshed_tokens
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    coordinator.feature_codes = await async_load_feature_codes(coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Live MQTT session, opt-in: literal "MQTT" vehicles (S05) and "TLV" ones

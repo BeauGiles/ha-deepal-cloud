@@ -2,6 +2,23 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [0.5.1-beta5] - 2026-12-16
+
+### Added
+
+- **Controls follow the car's feature list.** The integration now reads the same feature list (`function-config`, `confList`) the official app uses to decide which buttons to show, and only creates the climate, lock, window, boot, flash/horn, seat heating and ventilation, steering wheel heating, charge limit and charge schedule controls the car offers. Both spellings of each code are recognised (for example `#driverSeatHeat` and `DriverSeatHeaterSW`). If the list can't be read, every control is created as before, and a control that already exists is never removed. An AU S07's list offers every one of these controls, so nothing changes on an S07. The code mapping comes from RaiAnsar/my-deepal (MIT).
+- **Option to log in with a Changan Connect account (experimental).** The login form now asks which official app the account belongs to. "Deepal app" is the default and behaves exactly as before; "Changan Connect app" sends the `changan` app ID that the ASEAN Changan Connect app uses instead of `ca`. Not yet confirmed with a real Changan Connect account. Reconfigure keeps the choice.
+- **Distance yesterday, Trip distance and Key fob battery (S05, unverified).** Three new entities from the S05 report fields `totalMeterYesterday`, `igniteCumulativeMileage` and `keyLowPower`, read the same way RaiAnsar/my-deepal reads them on an S05. Each is created only once the car sends a real value for it. An AU S07 lists all three fields but leaves them empty, so it gets none of them. **S05 owners:** if these appear, please check them against the car and share a diagnostics download; if your fob battery is fine and Key fob battery never appears, that's useful to know too.
+
+### Fixed
+
+- **S05: "Charging" no longer sticks after a charge finishes.** An S05 can keep reporting its charging state after the charge has ended (seen at 100 %, 0 A and 0 minutes left, and still reported after the car went to sleep). The charging state now follows the current. At 100 % with no current, the charge is done. Below 100 %, one reading with no current is treated as a blip while the previous reading showed current flowing, and as finished once a second reading agrees. Only applies to cars that report a charging current; the S07 is unaffected.
+- **Turning climate off always sends a valid temperature and run time.** The gateway checks both even when switching off, so an off command now sends a whole degree between 18 and 32 °C (22 °C if the car's reading is unusable) and a run time of 5 to 60 minutes, instead of copying a fractional or odd reading.
+
+### Needs testing
+
+- **S05 cabin humidity: percentage or absolute humidity?** RaiAnsar/my-deepal treats the S05's `innerHumidity` as absolute humidity (g/m³) and converts it to a percentage using the cabin temperature. This integration treats it as a percentage (or tenths of one). It is unchanged for now, because a captured value of `453` only makes sense as 45.3 %: as 45.3 g/m³ the cabin would have to be around 37 °C and saturated. **S05 owners:** please compare the Cabin humidity sensor with the car's own display (if it shows humidity) and share a diagnostics download, so we can settle which is right.
+
 ## [0.5.1-beta4] - 2026-12-16
 
 ### Changed

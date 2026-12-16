@@ -128,6 +128,13 @@ CONF_VEHICLE_ID = "vehicle_id"
 CONF_COUNTRY = "country"
 CONF_LANGUAGE = "language"
 CONF_APP_VERSION = "app_version"
+# Which official app the account belongs to, sent as the "appid" header. The
+# Deepal app sends "ca"; the Changan-branded "Changan Connect" app on the ASEAN
+# cluster sends "changan" (RaiAnsar/my-deepal, MIT; not confirmed here).
+CONF_APP_ID = "app_id"
+APP_ID_DEEPAL = "ca"
+APP_ID_CHANGAN_CONNECT = "changan"
+APP_ID_OPTIONS = (APP_ID_DEEPAL, APP_ID_CHANGAN_CONNECT)
 CONF_DEVICE_ID = "device_id"
 CONF_EMAIL = "email"
 CONF_PRIVATE_KEY = "private_key_pem"

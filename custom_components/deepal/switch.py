@@ -16,6 +16,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
+from .capabilities import capabilities_from, filter_offered
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 
@@ -27,8 +28,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     # only once the REST overlay has given it a plan list to read (see
     # coordinator.s05_charge_schedule_supported and _async_overlay_charge_plan).
     if not coordinator.vehicle_uses_mqtt or coordinator.s05_charge_schedule_supported:
-        entities.append(DeepalChargeScheduleSwitch(coordinator))
-        _async_register_set_charge_window()
+        schedule = filter_offered(hass, coordinator, "switch", [(DeepalChargeScheduleSwitch(coordinator), "charge_schedule")])
+        entities.extend(schedule)
+        if schedule:
+            _async_register_set_charge_window()
     # Steering wheel heating: S07 always; S05 (literal MQTT, not the E07's
     # SDA-MQTT) once commands are enabled, via a different (MQTT) command -
     # ported from danperks/ha-deepal, "limited live use" there, not
@@ -36,25 +39,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     if not coordinator.vehicle_uses_mqtt or (
         coordinator.mqtt_commands_supported and coordinator.client.commands_enabled
     ):
-        entities.append(DeepalSteeringWheelHeatSwitch(coordinator))
+        entities.extend(filter_offered(hass, coordinator, "switch", [(DeepalSteeringWheelHeatSwitch(coordinator), "steering_heat")]))
     # Front defrost: REST only (no known MQTT command), and only when the car's
     # feature list offers it. The S07's list has no defrost entry, its app has
     # no defrost control, and the cloud rejects the command (HW_1_1_01_001).
-    if not coordinator.vehicle_uses_mqtt and await _async_offers_defrost(coordinator):
+    if not coordinator.vehicle_uses_mqtt and _offers_defrost(coordinator):
         entities.append(DeepalFrontDefrostSwitch(coordinator))
     async_add_entities(entities)
 
 
-async def _async_offers_defrost(coordinator: DeepalDataUpdateCoordinator) -> bool:
-    """Return whether the car's app feature list includes a defrost control."""
-    try:
-        config = await coordinator.client.probe_function_config(coordinator.vehicle_id)
-    except (DeepalApiError, AttributeError):
-        return False
-    features = config.get("confList") if isinstance(config, dict) else None
-    if not isinstance(features, list):
-        return False
-    return any("defrost" in str(feature).lower() for feature in features)
+def _offers_defrost(coordinator: DeepalDataUpdateCoordinator) -> bool:
+    """Return whether the car's app feature list includes a defrost control.
+
+    Unlike the other controls, an unknown list means no defrost switch.
+    """
+    caps = capabilities_from(getattr(coordinator, "feature_codes", None))
+    return bool(caps and caps["defrost"])
 
 
 def _async_register_set_charge_window() -> None:

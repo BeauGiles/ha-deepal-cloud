@@ -35,6 +35,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from .const import (
     AC_MAX_TEMP_C,
     AC_MIN_TEMP_C,
+    APP_ID_DEEPAL,
     CA_BASE_URL,
     DEFAULT_GATEWAY,
     MQTT_CONFIG_TTL,
@@ -1284,6 +1285,39 @@ def _mqtt_charge_status(state: int | None) -> int | None:
     return 6 if state in _CHARGING_STATES else 1
 
 
+#: Below this the car is not taking charge, whatever its charging state says.
+MIN_CHARGE_CURRENT_A = 0.5
+
+
+def settle_charge_status(condition: dict[str, Any], previous: dict[str, Any] | None) -> dict[str, Any]:
+    """Correct an S05 "charging" state that stays on after the charge has ended.
+
+    Ported from RaiAnsar/my-deepal (MIT). Their PK S05 reported charging state 3
+    at 100 %, 0 A and 0 minutes left on 2026-12-13, and kept reporting it after
+    it went to sleep. So the current decides: at 100 % with no current the
+    charge is done. Below 100 % one read without current can be a blip, so a
+    car that was charging with current stays "Charging" until the next read
+    agrees. Only acts when the report carries a charging current.
+    """
+    charge = condition.get("charge")
+    if not isinstance(charge, dict) or charge.get("chargeStatus") != 6:
+        return condition
+    current = charge.get("chargeCurrent")
+    if not isinstance(current, int | float) or current >= MIN_CHARGE_CURRENT_A:
+        return condition
+    soc = (condition.get("vehicleStatus") or {}).get("soc")
+    if not (isinstance(soc, int | float) and soc >= 100):
+        before = (previous or {}).get("charge") or {}
+        before_current = before.get("chargeCurrent")
+        if (
+            before.get("chargeStatus") == 6
+            and isinstance(before_current, int | float)
+            and before_current >= MIN_CHARGE_CURRENT_A
+        ):
+            return condition
+    return {**condition, "charge": {**charge, "chargeStatus": 1, "remainChargeTime": 0}}
+
+
 def _gun_code_connected(value: Any) -> bool | None:
     """A raw gun field: 0 not connected, 2+ connected, 1 ambiguous (returns None).
 
@@ -1423,6 +1457,12 @@ def _mqtt_condition_from_params(params: dict[str, Any], drive_side: str | None =
             "soc": _percent_or_none(_as_int(_first(params, "soc", "socDsp", "remainPower"))),
             "drvMileage": _as_int(_first(params, "remainedPowerMile", "totalResidualMileage")),
             "totalMileage": _as_float(params.get("totalOdometer")),
+            # Unverified: field names from RaiAnsar/my-deepal (MIT), read there on
+            # a PK S05. An AU S07 lists all three but sends "" (2026-12-16), so
+            # they parse to None and gating never creates the sensors.
+            "mileageYesterday": _as_float(params.get("totalMeterYesterday")),
+            "tripMileage": _as_float(params.get("igniteCumulativeMileage")),
+            "keyLowPower": _as_int(params.get("keyLowPower")),
             "engineSts": _as_int(params.get("engineStatus")),
             "connectStatus": 1,
             "powerStatus": _as_int(params.get("powerStatusFeedBack")),
@@ -1949,8 +1989,10 @@ class DeepalClient:
         cac_token: str | None = None,
         ca_token_kind: str | None = None,
         user_id: str | None = None,
+        app_id: str = APP_ID_DEEPAL,
     ) -> None:
         self._session = session
+        self.app_id = app_id or APP_ID_DEEPAL
         self.tokens = DeepalTokens(access_token, refresh_token)
         self.country = country
         # Route requests to the cluster that homes this account. Non-default
@@ -2058,7 +2100,7 @@ class DeepalClient:
     def _headers(self, *, include_auth: bool = True) -> dict[str, str]:
         headers = {
             "authorization": "",
-            "appid": "ca",
+            "appid": self.app_id,
             "language": self.language,
             "appversion": self.app_version,
             "apptype": "Android",
@@ -4336,6 +4378,13 @@ class DeepalClient:
         other raw command strings found in the official app's code (e.g. rapid
         cooling/warming, pre-defrost) - unconfirmed, and never used automatically.
         """
+        # The gateway validates the temperature and run time even when turning
+        # off (RaiAnsar/my-deepal, MIT), so an off never copies a fractional or
+        # sentinel reading: a whole degree in range, else 22.
+        if not enabled:
+            target = _as_float(target_temp_c)
+            target_temp_c = round(clamp_ac_temperature(target)) if target is not None else 22
+            run_time = run_time if isinstance(run_time, int) and 5 <= run_time <= 60 else 30
         return await self._signed_command(
             path="/intl-app-gw/intl-app-car-control/api/control/air-conditioner",
             vehicle_id=vehicle_id,

@@ -3,9 +3,10 @@
     "step": {
       "user": {
         "title": "Login method",
-        "description": "Choose the same login method you use in the official Deepal app. Email-code login is recommended where phone/SMS login does not find the account.",
+        "description": "Choose the same login method you use in the official Deepal app. Email-code login is recommended where phone/SMS login does not find the account. Pick Changan Connect only if your account is in that app rather than the Deepal app.",
         "data": {
-          "login_method": "Login method"
+          "login_method": "Login method",
+          "app_id": "Official app"
         }
       },
       "email": {
@@ -146,6 +147,12 @@
       },
       "total_mileage": {
         "name": "Odometer"
+      },
+      "mileage_yesterday": {
+        "name": "Distance yesterday"
+      },
+      "trip_mileage": {
+        "name": "Trip distance"
       },
       "speed": {
         "name": "Speed"
@@ -340,6 +347,9 @@
       },
       "engine_sts": {
         "name": "Engine on"
+      },
+      "key_battery_low": {
+        "name": "Key fob battery"
       },
       "high_beam": {
         "name": "High beam"
@@ -560,6 +570,12 @@
         "email": "Email code",
         "phone": "Phone/SMS code",
         "password": "Password (experimental)"
+      }
+    },
+    "app_id": {
+      "options": {
+        "ca": "Deepal app",
+        "changan": "Changan Connect app (ASEAN, experimental)"
       }
     }
   }

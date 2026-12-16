@@ -16,8 +16,11 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import DeepalApiError, DeepalClient, DeepalRateLimitError, _as_int
 from .const import (
+    APP_ID_DEEPAL,
+    APP_ID_OPTIONS,
     CONF_ACCESS_TOKEN,
     CONF_ACTIVE_REFRESH_INTERVAL,
+    CONF_APP_ID,
     CONF_APP_VERSION,
     CONF_CA_USER_ID,
     CONF_CAC_TOKEN,
@@ -81,10 +84,12 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     _login_result: dict[str, Any]
     _reauth_entry: config_entries.ConfigEntry | None = None
     _reconfiguring: bool = False
+    _app_id: str = APP_ID_DEEPAL
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         """Choose the app-compatible login flow."""
         if user_input is not None:
+            self._app_id = user_input.get(CONF_APP_ID, APP_ID_DEEPAL)
             if user_input[CONF_LOGIN_METHOD] == LOGIN_METHOD_EMAIL:
                 return await self.async_step_email()
             if user_input[CONF_LOGIN_METHOD] == LOGIN_METHOD_PASSWORD:
@@ -97,6 +102,13 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     selector.SelectSelectorConfig(
                         options=list(LOGIN_METHOD_OPTIONS),
                         translation_key="login_method",
+                        mode=selector.SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Required(CONF_APP_ID, default=self._default_app_id()): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=list(APP_ID_OPTIONS),
+                        translation_key="app_id",
                         mode=selector.SelectSelectorMode.LIST,
                     )
                 ),
@@ -115,6 +127,14 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if hasattr(self, name):
                 delattr(self, name)
         return await self.async_step_user()
+
+    def _default_app_id(self) -> str:
+        """Pre-select the entry's own app when logging in again, else the Deepal app."""
+        if self._reauth_entry is not None:
+            app_id = self._reauth_entry.data.get(CONF_APP_ID)
+            if app_id in APP_ID_OPTIONS:
+                return app_id
+        return APP_ID_DEEPAL
 
     def _default_country(self) -> str:
         """Pre-select the entry's own country when logging in again, else Australia."""
@@ -148,6 +168,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 country=selected_country,
                 language=DEFAULT_LANGUAGE,
                 app_version=DEFAULT_APP_VERSION,
+                app_id=self._app_id,
                 device_id=device_id,
                 private_key_pem=private_key_pem,
             )
@@ -274,6 +295,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 country=selected_country,
                 language=DEFAULT_LANGUAGE,
                 app_version=DEFAULT_APP_VERSION,
+                app_id=self._app_id,
                 device_id=device_id,
                 private_key_pem=private_key_pem,
             )
@@ -324,6 +346,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             country=info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
             language=info.get(CONF_LANGUAGE, DEFAULT_LANGUAGE),
             app_version=info.get(CONF_APP_VERSION, DEFAULT_APP_VERSION),
+            app_id=self._app_id,
             device_id=info[CONF_DEVICE_ID],
             private_key_pem=info[CONF_PRIVATE_KEY],
         )
@@ -408,6 +431,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     country=info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
                     language=info.get(CONF_LANGUAGE, DEFAULT_LANGUAGE),
                     app_version=info.get(CONF_APP_VERSION, DEFAULT_APP_VERSION),
+                    app_id=self._app_id,
                     device_id=info[CONF_DEVICE_ID],
                     private_key_pem=info[CONF_PRIVATE_KEY],
                 )
@@ -472,6 +496,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     country=info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
                     language=info.get(CONF_LANGUAGE, DEFAULT_LANGUAGE),
                     app_version=info.get(CONF_APP_VERSION, DEFAULT_APP_VERSION),
+                    app_id=self._app_id,
                     device_id=info[CONF_DEVICE_ID],
                     private_key_pem=info[CONF_PRIVATE_KEY],
                 )
@@ -570,6 +595,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             CONF_COUNTRY: info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
             CONF_LANGUAGE: info.get(CONF_LANGUAGE, DEFAULT_LANGUAGE),
             CONF_APP_VERSION: info.get(CONF_APP_VERSION, DEFAULT_APP_VERSION),
+            CONF_APP_ID: self._app_id,
             CONF_DEVICE_ID: info[CONF_DEVICE_ID],
             CONF_PRIVATE_KEY: info[CONF_PRIVATE_KEY],
             CONF_ENABLE_COMMANDS: enable_commands and commands_ok,
@@ -613,6 +639,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_COUNTRY: info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
                 CONF_LANGUAGE: info.get(CONF_LANGUAGE, DEFAULT_LANGUAGE),
                 CONF_APP_VERSION: info.get(CONF_APP_VERSION, DEFAULT_APP_VERSION),
+                CONF_APP_ID: self._app_id,
                 CONF_DEVICE_ID: info[CONF_DEVICE_ID],
                 CONF_PRIVATE_KEY: info[CONF_PRIVATE_KEY],
             }

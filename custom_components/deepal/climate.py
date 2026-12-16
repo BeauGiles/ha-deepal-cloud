@@ -19,6 +19,7 @@ from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
+from .capabilities import filter_offered
 from .const import AC_MAX_TEMP_C, AC_MIN_TEMP_C
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
@@ -30,7 +31,7 @@ def _tenths_c(value: Any) -> float | None:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
-    async_add_entities([DeepalClimate(coordinator)])
+    async_add_entities(filter_offered(hass, coordinator, "climate", [(DeepalClimate(coordinator), "climate")]))
     _async_register_send_test_ac_command()
 
 
