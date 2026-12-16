@@ -152,7 +152,7 @@ SENSOR_NAMES = {
     "inside_pm25": "Cabin PM2.5",
     "inside_air_quality_level": "Cabin air quality index",
     "charge_status": "Charging status",
-    "charge_current": "Reported charging current",
+    "charge_current": "Charging current",
     "ac_charge_current": "AC charging current",
     "dc_charge_current": "Battery current",
     "remain_charge_time": "Remaining charge time",
@@ -211,6 +211,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="km/h",
         device_class=SensorDeviceClass.SPEED,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("vehicleStatus", "speed"),
     ),
     DeepalSensorDescription(
@@ -277,6 +278,11 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         options=["none", "ac", "dc"],
         path=("charge", "chargeConStatus"),
     ),
+    # Three current readings, each a distinct point in the circuit so they
+    # diverge during real charging:
+    #   charge_current     - the headline "charging current" (0 when idle)
+    #   ac_charge_current  - current drawn from the AC supply into the OBC
+    #   dc_charge_current  - HV battery pack current (signed; -ve = charging)
     DeepalSensorDescription(
         key="charge_current",
         translation_key="charge_current",
@@ -335,6 +341,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="kPa",
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("tire", "leftFront", "pressure"),
     ),
     DeepalSensorDescription(
@@ -343,6 +350,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="kPa",
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("tire", "rightFront", "pressure"),
     ),
     DeepalSensorDescription(
@@ -351,6 +359,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="kPa",
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("tire", "leftBack", "pressure"),
     ),
     DeepalSensorDescription(
@@ -359,6 +368,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="kPa",
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=("tire", "rightBack", "pressure"),
     ),
     # The lowest of the four, so a dashboard or automation doesn't need four
@@ -371,6 +381,7 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         native_unit_of_measurement="kPa",
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
         path=(),
     ),
     # S05 PHEV only (Sunek0/ha-deepal-alternative, MIT, for the raw field
@@ -592,6 +603,14 @@ class DeepalSensor(DeepalEntity, SensorEntity):
         if self.entity_description.key == "charging_type":
             return _charging_type(self.condition)
         if self.entity_description.key == "charge_current":
+            # 0 rather than a stale/idle reading whenever the car says it
+            # isn't charging: on the S07 the raw chargeCurrent field tracks
+            # the pack current and sits non-zero even when parked, which read
+            # as a duplicate of Battery current. This makes it a clean "how
+            # many amps is it charging at", correct in both AC and DC modes.
+            status = _path_value(self.condition, ("charge", "chargeStatus"))
+            if status is not None and status != 6:
+                return 0
             value = _path_value(self.condition, self.entity_description.path)
             if value is not None:
                 return value
@@ -798,6 +817,7 @@ class DeepalCabinFanSensor(DeepalEntity, SensorEntity):
     _attr_icon = "mdi:fan"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
         super().__init__(coordinator, "cabin_fan_level")
@@ -808,7 +828,18 @@ class DeepalCabinFanSensor(DeepalEntity, SensorEntity):
 
     @property
     def native_value(self) -> float | None:
-        return _number(self._raw().get("frontReqWindLevel"))
+        live = _number(self._raw().get("frontReqWindLevel"))
+        if live is not None:
+            return live
+        # No live push: a parked, powered-off car has its fan off, so report 0
+        # rather than going unavailable and leaving gaps in the history. Matches
+        # the battery-power and charging-power sensors. Any other state (awake
+        # but momentarily quiet) stays unknown rather than guess a value.
+        status = self.condition.get("vehicleStatus")
+        status = status if isinstance(status, dict) else {}
+        if status.get("status") == 2 and status.get("powerStatus") == 0:
+            return 0.0
+        return None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

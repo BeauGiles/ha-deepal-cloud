@@ -59,6 +59,25 @@ class TestCabinFanLevel:
     def test_no_signal_is_unknown(self):
         assert _fan_sensor({}).native_value is None
 
+    def test_no_live_fan_but_parked_and_off_reports_zero(self):
+        # No live push, but a parked powered-off car has its fan off: report 0
+        # so history has a flat baseline instead of a gap.
+        entity = sensor.DeepalCabinFanSensor.__new__(sensor.DeepalCabinFanSensor)
+        entity.coordinator = types.SimpleNamespace(
+            data={"condition": {"vehicleStatus": {"status": 2, "powerStatus": 0}}}
+        )
+        assert entity.native_value == 0
+
+    def test_no_live_fan_and_not_parked_stays_unknown(self):
+        entity = sensor.DeepalCabinFanSensor.__new__(sensor.DeepalCabinFanSensor)
+        entity.coordinator = types.SimpleNamespace(
+            data={"condition": {"vehicleStatus": {"status": 1, "powerStatus": 2}}}
+        )
+        assert entity.native_value is None
+
+    def test_fan_level_has_no_decimals(self):
+        assert sensor.DeepalCabinFanSensor._attr_suggested_display_precision == 0
+
     def test_fan_level_expires_with_the_other_live_only_values(self):
         coordinator, _ = make_coordinator()
         coordinator._live_overlay = {"rawMqtt": dict(END_OF_DRIVE)}

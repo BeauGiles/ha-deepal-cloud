@@ -213,7 +213,7 @@
         "name": "Charging status"
       },
       "charge_current": {
-        "name": "Reported charging current"
+        "name": "Charging current"
       },
       "ac_charge_current": {
         "name": "AC charging current"

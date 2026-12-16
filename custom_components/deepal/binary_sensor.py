@@ -571,8 +571,11 @@ def _binary_supported(description: DeepalBinarySensorDescription):
         return _light_supported
     lamp_key = _LAMP_KEYS.get(description.key)
     if lamp_key is not None:
-        # A lamp reporting 3 ("no reading") is still a lamp this car has.
-        return lambda data: _path_value(data.get("condition") or {}, ("lamp", lamp_key)) is not None
+        # Created only once the car reports a real reading. The 3 ("no reading")
+        # placeholder it sends for every lamp while parked does not count, so a
+        # cloud-polled parked car never gains a shelf of permanently-Unknown
+        # lamps; gating adds each one later, the first time it reports on/off.
+        return lambda data: _path_value(data.get("condition") or {}, ("lamp", lamp_key)) not in (None, _LAMP_NO_READING)
     return lambda data: description.value_fn(data.get("condition") or {}) is not None
 
 
