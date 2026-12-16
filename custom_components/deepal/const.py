@@ -198,6 +198,10 @@ AC_MAX_TEMP_C = 32.0
 MQTT_BACKOFF_BASE = 60  # seconds after the first failure; doubles each time
 MQTT_BACKOFF_MAX = 600  # seconds
 
+# Fired for each notice the car pushes on its MQTT event topic (S05/S07 live session).
+EVENT_CAR = "deepal_car_event"
+CAR_EVENT_REPEAT_WINDOW = 60  # seconds a repeat of the same event is ignored
+
 # Live MQTT session (S05, literal "MQTT" only - see vehicle_uses_mqtt/_uses_sda).
 # Each connection cycle is bounded rather than kept open indefinitely, so no
 # PINGREQ keepalive is needed: the connect/login/subscribe sequence is the

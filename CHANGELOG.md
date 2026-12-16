@@ -46,6 +46,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Added
 
+- **Car events on the S05, and a trial on the S07.** The live MQTT session now also subscribes to the car's own event topic (`server/event`), where the S05 sends notices such as charging status (`VehChrgDchaStsinfDisRep`) and a control unit that did not go to sleep (`AbnNotSleepEvent`). Each one fires a `deepal_car_event` in Home Assistant with `event_code`, `service_code`, `params`, `vehicle_id` and `device_id`, for use as an automation trigger. Identifiers and location are left out of `params`, and a repeat of the same event within 60 seconds fires once. On the S07 this is untested: if its broker sends nothing on that topic, nothing changes. Diagnostics count the events and list the last 10 under the live session status. Found in hrkvalvik/homey-deepal.
+- **S05 live reports from the `troubleDiagonotics` service are now read.** It carries the dashboard warning lights; until now those reports were dropped.
 - **Diagnostics: new read-only `cma_app_reads` probe** on the S05, S07 and E07. It tries list calls found in another app built on the same Changan backend: preconditioning (heating) plans, vital-signs alerts, the `vehicle/` model and manual reads, the shared-user lists, the latest message and message tags, and `getProtocolTypeByCarId` to compare against the vehicle list's `protocolType`. Shared users and messages are reported as structure only. No writes are sent: that app's `validity`, `plan-availability` and `fota-plan` calls are left out, since they switch plans or book an OTA install. A 404 means Deepal's gateway doesn't have that service.
 
 ## [0.5.1-beta1] - 2026-12-15
