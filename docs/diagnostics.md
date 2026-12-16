@@ -14,6 +14,7 @@
 | `mapped_telemetry` | The car's data as the entities read it, after the poll and live pushes are merged |
 | `raw_mqtt`, `raw_sda` | Every raw signal from the last MQTT push (S05, S07 with live MQTT) or SDA read (E07) |
 | `unmapped_signals` | Raw signals no entity reads yet |
+| `feature_list` | The car's feature codes (`codes`), when they were last read (`read_at`, Unix time), and which controls they turn on (`offered`). `offered` is empty when the list couldn't be read, and then every control is created. See [Which controls you get](entities.md#which-controls-you-get) |
 | `location_check` | S07 with live MQTT: how far the pushed position is from the polled one, in metres only (over 50 km shows as "over 50 km"), and the format of each |
 | `mqtt_topics` | The MQTT topics the account is given, with the car's ID redacted |
 | `ota`, `firmware_version` | S07: the OTA status and software version |
@@ -57,7 +58,7 @@ The S07 column was steady across downloads on an Australian S07 (2026-12-11 to 1
 | `cma_app_reads` (vehicle model, manual, message tags) | ✅ links to the 3D car model and the owner's manual, and an empty tag list; no telemetry | 🆕 |
 | `ota_upgrade_status`, `ota_current_version` | not run (S07 reads these directly) | 🆕 S05 only |
 
-`function-config` returns the feature codes under `confList`. The front defrost switch is only created when one of them contains "defrost". Code names differ between cars and regions (for example `FrontDefrostSW` or `#frontDefrost`), so the match ignores case and the exact name.
+`function-config` returns the feature codes under `confList`. The front defrost switch is only created when one of them contains "defrost". Code names differ between cars and regions (for example `FrontDefrostSW` or `#frontDefrost`), so the match ignores case and the exact name. The same list decides the other controls too: see [Which controls you get](entities.md#which-controls-you-get).
 
 `vot_strategy_list` needs a captured `strategy/req` payload from the app before the gateway will accept it. `car/setting` probably needs a car-sharing ID. `smart_trips` was dropped in beta32 after returning `500012` (no trips set) on every download. See [issue #74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74) for these and the write commands that used to be probed by mistake.
 
