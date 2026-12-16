@@ -14,7 +14,7 @@
 | `mapped_telemetry` | The car's data as the entities read it, after the poll and live pushes are merged |
 | `raw_mqtt`, `raw_sda` | Every raw signal from the last MQTT push (S05, S07 with live MQTT) or SDA read (E07) |
 | `unmapped_signals` | Raw signals no entity reads yet |
-| `feature_list` | The car's feature codes (`codes`), when they were last read (`read_at`, Unix time), and which controls they turn on (`offered`). `offered` is empty when the list couldn't be read, and then every control is created. See [Which controls you get](entities.md#which-controls-you-get) |
+| `feature_list` | The car's feature codes (`codes`), when they were last read (`read_at`, Unix time), and which controls they turn on (`offered`). `offered` is empty when the list couldn't be read, and then every control is created. `codes` is the `confList` the integration is using, read at `read_at`; the `function_config` probe below reads it again at download time, so if the two differ the car's list has changed since and the controls will follow at the next reload. See [Which controls you get](entities.md#which-controls-you-get) |
 | `location_check` | S07 with live MQTT: how far the pushed position is from the polled one, in metres only (over 50 km shows as "over 50 km"), and the format of each |
 | `mqtt_topics` | The MQTT topics the account is given, with the car's ID redacted |
 | `ota`, `firmware_version` | S07: the OTA status and software version |
