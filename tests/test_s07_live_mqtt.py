@@ -235,6 +235,7 @@ def make_coordinator(protocol="TLV", condition=None):
     coordinator._live_overlay = None
     coordinator._live_overlay_at_ms = 0
     captured = {}
+    coordinator._async_set_live_data = lambda data: captured.update(data)
     coordinator.async_set_updated_data = lambda data: captured.update(data)
     return coordinator, captured
 
@@ -436,3 +437,16 @@ class TestBeta4Fixes:
         assert s.DeepalLastUpdatedSensor._record_history is False
         assert s.DeepalLastUpdatedSensorRecorded._record_history is True
         assert s.DeepalRawConditionSensor._unrecorded_attributes == frozenset({MATCH_ALL})
+
+
+def test_a_live_push_does_not_move_the_next_poll():
+    # async_set_updated_data restarts the poll timer; a push every 30 s
+    # would then stop the 60 s REST poll for as long as the car is awake.
+    coordinator, _ = make_coordinator()
+    calls = []
+    coordinator._async_set_live_data = coordinator.__class__._async_set_live_data.__get__(coordinator)
+    coordinator.async_set_updated_data = lambda data: calls.append("reset")
+    coordinator.async_update_listeners = lambda: calls.append("listeners")
+    coordinator._async_set_live_data({"condition": {}})
+    assert calls == ["listeners"]
+    assert coordinator.data == {"condition": {}}
