@@ -1731,6 +1731,13 @@ def _live_plug_state(params: dict[str, Any]) -> dict[str, Any]:
         state["chargeConStatus"] = 3
     if dc == 1:
         state["dcChargeGunConnectStatus"] = 3
+    # batteryChargeStatus is the live charging flag. On an AU S07 (2026-12-17,
+    # 11 kW AC) it went 0 -> 1 with the 44 A current, while REST kept saying
+    # chargeStatus 1 (not charging) for another 15 minutes. Only used with a gun
+    # connected, so regenerative braking never reads as charging.
+    charging = _as_int(params.get("batteryChargeStatus"))
+    if state and charging in (0, 1):
+        state["chargeStatus"] = 6 if charging == 1 else 1
     return state
 
 
@@ -1963,6 +1970,21 @@ def _exception_for_http_error(status: int, headers: Any, path: str) -> DeepalApi
         retry_after = parse_retry_after(headers.get("Retry-After") if headers is not None else None)
         return DeepalRateLimitError(f"Deepal rate limit: HTTP 429 for {path}", retry_after=retry_after)
     return DeepalApiError(f"Deepal HTTP error {status} for {path}")
+
+
+def is_transient_error(err: Exception) -> bool:
+    """Whether a failed request was a network, server or rate-limit hiccup.
+
+    Not a gateway answer about the request itself (a wrong PIN, a rejected
+    command, an expired session), which retrying would not change.
+    """
+    if isinstance(err, DeepalRateLimitError):
+        return True
+    if isinstance(err, DeepalAuthError | DeepalSessionInvalidated):
+        return False
+    if isinstance(err.__cause__, ClientError | TimeoutError):
+        return True
+    return str(err).startswith(("Deepal HTTP error", "Deepal request failed", "Unexpected Deepal response"))
 
 
 def _session_invalid_message(message: Any) -> bool:
@@ -3962,59 +3984,67 @@ class DeepalClient:
                         writer.write(bytes([0x40, 0x02]) + struct.pack("!H", packet_id))
                         await writer.drain()
 
-                    self.last_mqtt_model_code = _mqtt_model_code(payload) or self.last_mqtt_model_code
+                    try:
+                        self.last_mqtt_model_code = _mqtt_model_code(payload) or self.last_mqtt_model_code
 
-                    if on_event is not None and (tlv or secret_key):
-                        for _field, item in self._mqtt_service_items(payload, secret_key or ""):
-                            if item.get("event_code"):
-                                on_event(item)
+                        if on_event is not None and (tlv or secret_key):
+                            for _field, item in self._mqtt_service_items(payload, secret_key or ""):
+                                if item.get("event_code"):
+                                    on_event(item)
 
-                    if tlv:
-                        # Plain JSON reports; the car pushes them on its own
-                        # (about every 30 s while awake), so nothing is requested.
-                        params = self._mqtt_condition_params_from_payload(payload, secret_key or "")
-                        params.pop("secretKey", None)  # the login reply, not telemetry
-                        if not params:
-                            secret_key = secret_key or self._mqtt_secret_from_payload(payload)
+                        if tlv:
+                            # Plain JSON reports; the car pushes them on its own
+                            # (about every 30 s while awake), so nothing is requested.
+                            params = self._mqtt_condition_params_from_payload(payload, secret_key or "")
+                            params.pop("secretKey", None)  # the login reply, not telemetry
+                            if not params:
+                                secret_key = secret_key or self._mqtt_secret_from_payload(payload)
+                                continue
+                            self._capture("mqtt_push", protocol="tlv", topic=_redact_topic(topic), signals=params)
+                            if params.keys() <= _KEEPALIVE_KEYS:
+                                # No telemetry: passing it on would restamp the
+                                # last values as live, so they'd never expire.
+                                continue
+                            drop_stale_warning_lights(accumulated, params)
+                            accumulated.update(params)
+                            overlay = _tlv_condition_overlay(accumulated, self.drive_side)
+                            if overlay:
+                                on_condition(overlay)
                             continue
-                        self._capture("mqtt_push", protocol="tlv", topic=_redact_topic(topic), signals=params)
+
+                        if not secret_key:
+                            secret_key = self._mqtt_secret_from_payload(payload)
+                            if secret_key:
+                                condition_req_id = self._mqtt_req_id(device_did)
+                                writer.write(
+                                    _mqtt_publish_packet(
+                                        properties_get_topic,
+                                        self._mqtt_condition_request_payload(
+                                            device_did, login_did, secret_key, condition_req_id
+                                        ),
+                                    )
+                                )
+                                await writer.drain()
+                            continue
+
+                        params = self._mqtt_condition_params_from_payload(payload, secret_key)
+                        if not params:
+                            continue
+                        self._capture("mqtt_push", protocol="mqtt", topic=_redact_topic(topic), signals=params)
                         if params.keys() <= _KEEPALIVE_KEYS:
-                            # No telemetry: passing it on would restamp the
-                            # last values as live, so they'd never expire.
                             continue
                         drop_stale_warning_lights(accumulated, params)
                         accumulated.update(params)
-                        overlay = _tlv_condition_overlay(accumulated, self.drive_side)
-                        if overlay:
-                            on_condition(overlay)
-                        continue
-
-                    if not secret_key:
-                        secret_key = self._mqtt_secret_from_payload(payload)
-                        if secret_key:
-                            condition_req_id = self._mqtt_req_id(device_did)
-                            writer.write(
-                                _mqtt_publish_packet(
-                                    properties_get_topic,
-                                    self._mqtt_condition_request_payload(
-                                        device_did, login_did, secret_key, condition_req_id
-                                    ),
-                                )
-                            )
-                            await writer.drain()
-                        continue
-
-                    params = self._mqtt_condition_params_from_payload(payload, secret_key)
-                    if not params:
-                        continue
-                    self._capture("mqtt_push", protocol="mqtt", topic=_redact_topic(topic), signals=params)
-                    if params.keys() <= _KEEPALIVE_KEYS:
-                        continue
-                    drop_stale_warning_lights(accumulated, params)
-                    accumulated.update(params)
-                    condition = _mqtt_condition_from_params(accumulated, self.drive_side)
-                    if condition:
-                        on_condition(condition)
+                        condition = _mqtt_condition_from_params(accumulated, self.drive_side)
+                        if condition:
+                            on_condition(condition)
+                    except (ConnectionError, OSError, DeepalApiError):
+                        raise
+                    except Exception as err:  # noqa: BLE001 - one bad report must not end the session
+                        # A report that can't be decoded or mapped is skipped; the
+                        # next one (about every 30 s while awake) carries on.
+                        _LOGGER.debug("Deepal live MQTT: skipped a report that failed to process: %s", type(err).__name__)
+                        self._capture("mqtt_push_error", topic=_redact_topic(topic), error=type(err).__name__)
             finally:
                 writer.close()
                 try:

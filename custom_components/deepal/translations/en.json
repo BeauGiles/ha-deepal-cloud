@@ -95,6 +95,7 @@
       "wrong_account": "Login succeeded, but this account did not return the vehicle already configured in Home Assistant.",
       "pin_required": "Enter your control PIN, or leave remote commands disabled.",
       "pin_invalid": "Changan didn't accept this PIN. Check it matches the control PIN set in the Deepal app for this account.",
+      "pin_check_failed": "Couldn't reach Changan to check this PIN (network, server or rate limit). Nothing was saved; try again in a minute.",
       "password_login_failed": "Password login didn't work. The account details may be wrong, the account may have no password set, or this experimental login doesn't match what Deepal expects. Use email-code login instead."
     },
     "abort": {
@@ -134,7 +135,8 @@
     "error": {
       "qr_auth_failed": "Could not authorise that QR code. Open the location permission screen on the car again and paste the new URL.",
       "pin_required": "Enter your control PIN, or leave remote commands disabled.",
-      "pin_invalid": "Changan didn't accept this PIN. Check it matches the control PIN set in the Deepal app for this account."
+      "pin_invalid": "Changan didn't accept this PIN. Check it matches the control PIN set in the Deepal app for this account.",
+      "pin_check_failed": "Couldn't reach Changan to check this PIN (network, server or rate limit). Nothing was saved; try again in a minute."
     }
   },
   "entity": {
@@ -189,7 +191,7 @@
         "name": "Charging current"
       },
       "ac_charge_current": {
-        "name": "AC charging current"
+        "name": "AC charging current (all phases)"
       },
       "dc_charge_current": {
         "name": "Battery current"

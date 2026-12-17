@@ -12,7 +12,7 @@ from homeassistant.components.climate import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_platform
@@ -107,11 +107,17 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, ClimateEntity):
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
         super().__init__(coordinator, "cabin_climate")
+        # A target set while the climate is off: kept here and sent with the
+        # next turn-on, because the car only takes a temperature in an AC-on
+        # command (sending one switches the AC on).
+        self._pending_target_c: float | None = None
 
     def _current_temperature_c(self) -> float | None:
         return _tenths_c((self.condition.get("hvac") or {}).get("insideTemp"))
 
     def _target_temperature_c(self) -> float | None:
+        if self._pending_target_c is not None:
+            return self._pending_target_c
         return _tenths_c((self.condition.get("hvac") or {}).get("remoteTemp"))
 
     @property
@@ -157,10 +163,28 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, ClimateEntity):
             "target_temperature_requires_fan": True,
         }
 
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        # Climate switched on some other way (the app, a schedule): the car's
+        # own target applies again.
+        if self._pending_target_c is not None and self.hvac_mode == HVACMode.HEAT_COOL:
+            self._pending_target_c = None
+        super()._handle_coordinator_update()
+
     async def async_set_temperature(self, **kwargs: Any) -> None:
         self._raise_if_read_only()
         temperature = kwargs.get("temperature")
         if temperature is None:
+            return
+        hvac_mode = kwargs.get("hvac_mode")
+        if hvac_mode == HVACMode.OFF:
+            self._pending_target_c = float(temperature)
+            await self.async_turn_off()
+            return
+        if hvac_mode is None and self.hvac_mode == HVACMode.OFF:
+            # Don't start the AC just because the temperature changed.
+            self._pending_target_c = float(temperature)
+            self.async_write_ha_state()
             return
         await self._async_send(enabled=True, target_temperature=float(temperature))
 
@@ -192,6 +216,8 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, ClimateEntity):
             raise HomeAssistantError("Climate control is not supported for this vehicle/configuration")
 
     async def _async_send(self, *, enabled: bool, target_temperature: float) -> None:
+        if enabled:
+            self._pending_target_c = None
         try:
             if self.coordinator.vehicle_uses_mqtt:
                 await self.async_execute_command(

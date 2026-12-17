@@ -14,7 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import DeepalApiError, DeepalClient, DeepalRateLimitError, _as_int
+from .api import DeepalApiError, DeepalClient, DeepalRateLimitError, _as_int, is_transient_error
 from .const import (
     APP_ID_DEEPAL,
     APP_ID_OPTIONS,
@@ -681,7 +681,7 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
         data = self.config_entry.data | self.config_entry.options
         return str(data.get(CONF_CONTROL_PIN) or "").strip()
 
-    async def _async_pin_accepted(self, pin: str) -> bool:
+    async def _async_pin_error(self, pin: str) -> str | None:
         """Check a changed PIN against the account before saving it.
 
         Only called when the PIN changed: every wrong try counts against the
@@ -692,13 +692,18 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
         coordinator = getattr(self.config_entry, "runtime_data", None)
         client = getattr(coordinator, "client", None)
         if client is None:
-            return True
+            return None
         try:
             await client.check_control_code(pin)
         except DeepalApiError as err:
+            if is_transient_error(err):
+                # The network or the server failed, not the PIN: say so
+                # instead of calling a good PIN wrong.
+                _LOGGER.warning("Deepal: couldn't check the new control PIN: %s", err)
+                return "pin_check_failed"
             _LOGGER.warning("Deepal: the new control PIN was not accepted: %s", err)
-            return False
-        return True
+            return "pin_invalid"
+        return None
 
     def _location_sharing_on(self) -> bool:
         """Return whether the car currently reports location sharing as on."""
@@ -711,12 +716,19 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             qr_auth_url = str(user_input.pop(CONF_QR_AUTH_URL, "") or "").strip()
+            if CONF_ENABLE_COMMANDS in user_input and CONF_CONTROL_PIN not in user_input:
+                # The PIN field was shown and emptied: Home Assistant leaves an
+                # empty optional field out, which would bring the old PIN back.
+                user_input[CONF_CONTROL_PIN] = ""
             options = {**self.config_entry.options, **user_input}
             pin = str(options.get(CONF_CONTROL_PIN) or "").strip()
+            pin_error = None
+            if pin and pin != self._stored_pin():
+                pin_error = await self._async_pin_error(pin)
             if options.get(CONF_ENABLE_COMMANDS) and not pin:
                 errors[CONF_CONTROL_PIN] = "pin_required"
-            elif pin and pin != self._stored_pin() and not await self._async_pin_accepted(pin):
-                errors[CONF_CONTROL_PIN] = "pin_invalid"
+            elif pin_error:
+                errors[CONF_CONTROL_PIN] = pin_error
             elif qr_auth_url:
                 coordinator = getattr(self.config_entry, "runtime_data", None)
                 try:

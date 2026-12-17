@@ -26,6 +26,7 @@ from .api import (
     DeepalSessionInvalidated,
     _as_int,
     add_seat_roles,
+    is_transient_error,
     merge_condition,
     settle_charge_status,
 )
@@ -153,6 +154,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_live_fan: float | None = None
         self._live_fan_stopped = False
         self._rest_charge_at_unplug: tuple[Any, ...] | None = None
+        self._rest_charge_at_live_status: tuple[Any, ...] | None = None
         self._live_status: dict[str, Any] | None = None
 
     def start_live_mqtt_session(self) -> None:
@@ -526,9 +528,27 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             kept = {key: live[key] for key in _UNPLUGGED_FIELDS if key in live}
         else:
             self._rest_charge_at_unplug = None
-            if not self._live_pushes_are_fresh():
-                return condition
-            kept = {key: live[key] for key in ("chargeConStatus", "dcChargeGunConnectStatus") if live.get(key) == 3}
+            fresh = self._live_pushes_are_fresh()
+            plugged = 3 in (live.get("chargeConStatus"), live.get("dcChargeGunConnectStatus"))
+            # The live charging flag holds the same way a live unplug does:
+            # REST's charge status lags by up to a quarter of an hour (seen at
+            # the start of an AU S07 charge), so once the car stops and sleeps
+            # a stale REST "Charging" must not come back. It holds until REST's
+            # charge data changes from what it said at the last fresh push.
+            hold = None
+            if plugged and live.get("chargeStatus") in (1, 6):
+                at_status = getattr(self, "_rest_charge_at_live_status", None)
+                if fresh or at_status is None:
+                    self._rest_charge_at_live_status = at_status = rest_charge
+                if rest_charge == at_status:
+                    hold = live["chargeStatus"]
+            else:
+                self._rest_charge_at_live_status = None
+            kept = {}
+            if fresh:
+                kept = {key: live[key] for key in ("chargeConStatus", "dcChargeGunConnectStatus") if live.get(key) == 3}
+            if hold is not None:
+                kept["chargeStatus"] = hold
         if not kept:
             return condition
         return {**condition, "charge": {**(condition.get("charge") or {}), **kept}}
@@ -716,9 +736,17 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if cached is not None and now - cached[0] < VEHICLE_LIST_REFRESH_INTERVAL:
             return cached[1]
         vehicles = await self.client.vehicles()
-        if vehicles:
+        if self._vehicle_from_list(vehicles or []) is not None:
             self._vehicles_cache = (now, vehicles)
-        return vehicles
+            return vehicles
+        # The server sometimes answers with no cars (or without this one) for
+        # a moment. Keep the last good list; with none yet (startup), fail this
+        # refresh so Home Assistant retries rather than setting the car up as
+        # an unknown model with the wrong entities.
+        if cached is not None:
+            _LOGGER.debug("Deepal: vehicle list came back without this car; keeping the last one")
+            return cached[1]
+        raise DeepalApiError("Deepal vehicle list did not include this car; retrying")
 
     def _live_pushes_are_fresh(self) -> bool:
         """Return whether an S07 live push arrived in the last LIVE_PUSH_FRESH_SECONDS."""
@@ -1095,8 +1123,27 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         success_at: float | None = None
 
         while True:
-            result = await self.client.control_result(vehicle_id=self.vehicle_id, command_id=command_id)
-            condition = await self.client.condition(self.vehicle_id)
+            try:
+                result = await self.client.control_result(vehicle_id=self.vehicle_id, command_id=command_id)
+                condition = await self.client.condition(self.vehicle_id)
+            except DeepalApiError as err:
+                # The car already took the command (it has an id); a network
+                # or server hiccup while checking on it is not a failure.
+                # Keep checking until the deadline, then let the next poll
+                # show the result.
+                if not is_transient_error(err):
+                    raise
+                if loop.time() >= deadline:
+                    _LOGGER.warning(
+                        "Deepal command %s was sent, but its result couldn't be read (%s); "
+                        "the next update will show it",
+                        command_id,
+                        err,
+                    )
+                    return
+                _LOGGER.debug("Deepal command %s: result check failed (%s); retrying", command_id, err)
+                await asyncio.sleep(interval)
+                continue
             self._async_set_condition(condition)
 
             last_updated = self._condition_last_updated(condition)

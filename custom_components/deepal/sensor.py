@@ -156,7 +156,7 @@ SENSOR_NAMES = {
     "inside_air_quality_level": "Cabin air quality index",
     "charge_status": "Charging status",
     "charge_current": "Charging current",
-    "ac_charge_current": "AC charging current",
+    "ac_charge_current": "AC charging current (all phases)",
     "dc_charge_current": "Battery current",
     "remain_charge_time": "Remaining charge time",
     "remain_charge_time_hhmm": "Remaining charge time (H:MM)",
@@ -181,6 +181,20 @@ SENSOR_NAMES = {
     "refresh_failure_count": "Refresh failure count",
     "ota_status": "OTA status",
 }
+
+
+def _remaining_charge_minutes(condition: dict[str, Any]) -> int | float | None:
+    """Minutes to full (8191 = no estimate); 0 whenever the car isn't charging.
+
+    With no charge running there is nothing left to charge. A known "not
+    charging" also wins over a leftover estimate: when an S07 charge ends the
+    live report sends 8191 ("no estimate"), which is dropped, so the last
+    figure (say 3 minutes) would otherwise stay on screen.
+    """
+    status = _path_value(condition, ("charge", "chargeStatus"))
+    if status is not None and status != 6:
+        return 0
+    return _path_value(condition, ("charge", "remainChargeTime"))
 
 
 SENSORS: tuple[DeepalSensorDescription, ...] = (
@@ -300,7 +314,10 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
     # Three current readings, each a distinct point in the circuit so they
     # diverge during real charging:
     #   charge_current     - the headline "charging current" (0 when idle)
-    #   ac_charge_current  - current drawn from the AC supply into the OBC
+    #   ac_charge_current  - current drawn from the AC supply into the OBC,
+    #                        summed over all phases: 43.5 A on an AU S07 on a
+    #                        3-phase 11 kW charger (about 14.5 A a phase), with
+    #                        the pack taking 365.5 V x 27.2 A = 9.9 kW
     #   dc_charge_current  - HV battery pack current (signed; -ve = charging)
     DeepalSensorDescription(
         key="charge_current",
@@ -352,6 +369,9 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         key="remain_charge_time_hhmm",
         translation_key="remain_charge_time_hhmm",
         icon="mdi:timer-outline",
+        # A text copy of Remaining charge time: with no unit, Home Assistant
+        # logs every minute of the countdown in the logbook. Off unless wanted.
+        entity_registry_enabled_default=False,
         path=("charge", "remainChargeTime"),
     ),
     DeepalSensorDescription(
@@ -659,16 +679,18 @@ class DeepalSensor(DeepalEntity, SensorEntity):
             # breakdown - fall back to whichever of those is actually
             # reporting a charge (the other is 0 while not in use).
             return _derived_charge_current(self.condition)
-        if self.entity_description.key == "remain_charge_time":
-            minutes = _path_value(self.condition, self.entity_description.path)
-            if minutes != 8191:
-                return minutes
-            # 8191 is "no estimate". With no charge running that just means
-            # nothing left to charge, so show 0 rather than unknown.
+        if self.entity_description.key == "ac_charge_current":
+            # No current flows from the supply unless the car is charging; a
+            # stale REST reading (about 44 A after an S07 charge) must not stay.
             status = _path_value(self.condition, ("charge", "chargeStatus"))
-            return 0 if status is not None and status != 6 else None
-        if self.entity_description.key == "remain_charge_time_hhmm":
-            return _format_hours_minutes(_path_value(self.condition, self.entity_description.path))
+            if status is not None and status != 6:
+                return 0
+            return _path_value(self.condition, self.entity_description.path)
+        if self.entity_description.key in ("remain_charge_time", "remain_charge_time_hhmm"):
+            minutes = _remaining_charge_minutes(self.condition)
+            if self.entity_description.key == "remain_charge_time_hhmm":
+                return _format_hours_minutes(minutes)
+            return None if minutes == 8191 else minutes  # 8191: "no estimate"
         if self.entity_description.key == "steering_wheel_heater":
             return _steering_wheel_heater_state(self.condition)
         if self.entity_description.key == "tire_lowest_pressure":
