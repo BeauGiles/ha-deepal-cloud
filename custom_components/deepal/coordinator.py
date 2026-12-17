@@ -875,7 +875,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         rest = await self._async_usable_rest_condition()
         if rest is not None:
             self.mqtt_fallback_active = True
-            return rest
+            return _s05_rest_waiting_for_schedule(rest)
         raise self._mqtt_last_error or DeepalApiError("MQTT telemetry is unavailable")
 
     async def _async_read_mqtt(self) -> dict[str, Any]:
@@ -1250,6 +1250,19 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
 #: The REST charge fields a live "nothing plugged in" replaces.
 _UNPLUGGED_FIELDS = ("chargeConStatus", "dcChargeGunConnectStatus", "chargeStatus", "remainChargeTime")
+
+
+def _s05_rest_waiting_for_schedule(condition: dict[str, Any]) -> dict[str, Any]:
+    """Show an S05 waiting for its charge schedule as plugged in, not charging.
+
+    The S05's REST data reports state 8 (AC cable in, waiting for the schedule)
+    as its charge status, with a plug field that can't be trusted on the S05
+    (Sunek0/ha-deepal-alternative v1.9.2-b8).
+    """
+    charge = condition.get("charge")
+    if not isinstance(charge, dict) or _as_int(charge.get("chargeStatus")) != 8:
+        return condition
+    return {**condition, "charge": {**charge, "chargeStatus": 1, "chargeConStatus": 3, "dcChargeGunConnectStatus": 0}}
 
 
 def _charge_fingerprint(charge: Any) -> tuple[Any, ...]:

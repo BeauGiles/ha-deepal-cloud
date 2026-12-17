@@ -253,3 +253,59 @@ def test_ac_charging_current_is_0_once_not_charging():
 
     assert value({"chargeStatus": 1, "acChargeCurrent": 43.6}) == 0
     assert value({"chargeStatus": 6, "acChargeCurrent": 43.6}) == 43.6
+
+
+# --- S05 charge schedule (Sunek0 b7/b8) ---------------------------------------
+
+
+def _s05_schedule_switch(plan, *, after=None):
+    from custom_components.deepal import switch
+    from tests.test_set_charge_window import _entity, _FakeCoordinator
+
+    coordinator = _FakeCoordinator(plan=plan)
+    coordinator.vehicle_uses_mqtt = True
+    entity = _entity(coordinator)
+
+    async def execute(send_command, **_):
+        await send_command()
+        if after is not None:  # what the refresh after the command shows
+            coordinator.data["condition"]["charge"]["chargePlanList"] = [after]
+
+    entity.async_execute_command = execute
+    return switch, coordinator, entity
+
+
+def test_s05_window_under_30_minutes_is_refused_before_sending():
+    from datetime import time as dt_time
+
+    switch, coordinator, entity = _s05_schedule_switch({"planId": "7", "startSwitch": 1, "endSwitch": 1})
+    with pytest.raises(switch.HomeAssistantError):
+        asyncio.run(entity.async_set_charge_window(dt_time(23, 50), dt_time(0, 10)))
+    assert coordinator.client.calls == []
+    asyncio.run(entity.async_set_charge_window(dt_time(23, 50), dt_time(0, 20)))
+    assert len(coordinator.client.calls) == 1
+
+
+def test_s05_switch_off_not_shown_by_the_car_is_reported():
+    plan = {"planId": "7", "startSwitch": 1, "endSwitch": 1, "startTime": "0100", "endTime": "0600"}
+    switch, _, entity = _s05_schedule_switch(plan, after=plan)
+    with pytest.raises(switch.HomeAssistantError, match="isn't switched off"):
+        asyncio.run(entity.async_turn_off())
+
+
+def test_s05_switch_off_confirmed_by_the_car_succeeds():
+    plan = {"planId": "7", "startSwitch": 1, "endSwitch": 1, "startTime": "0100", "endTime": "0600"}
+    _, _, entity = _s05_schedule_switch(plan, after={**plan, "startSwitch": 0, "endSwitch": 0})
+    asyncio.run(entity.async_turn_off())
+
+
+def test_s05_waiting_for_schedule_is_plugged_in_not_charging():
+    from custom_components.deepal.api import _charge_state, _mqtt_charge_status, _mqtt_gun_flags
+    from custom_components.deepal.coordinator import _s05_rest_waiting_for_schedule
+
+    assert _charge_state(8) == 8
+    assert _mqtt_charge_status(8) == 1
+    assert _mqtt_gun_flags(8, 0, 0) == (True, False)
+    rest = _s05_rest_waiting_for_schedule({"charge": {"chargeStatus": 8, "chargeConStatus": 0}})
+    assert rest["charge"]["chargeStatus"] == 1
+    assert rest["charge"]["chargeConStatus"] == 3

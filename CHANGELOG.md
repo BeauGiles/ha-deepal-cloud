@@ -2,6 +2,14 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
+## [Unreleased]
+
+### Fixed
+
+- **S05: a charging schedule shorter than 30 minutes is refused before anything is sent.** The official S05 app refuses one, but the cloud accepted it. Applies to the Charging schedule switch, its start and end times, and `deepal.set_charge_window`. Found by Sunek0/ha-deepal-alternative.
+- **S05: switching the charging schedule on or off is only reported as done once the car shows it.** The S05's reply only means the command reached the car's broker; if the refresh after it still shows the old state, Home Assistant now says so instead of reporting success. Found by Sunek0/ha-deepal-alternative.
+- **S05: a car waiting for its charging schedule shows as plugged in, not charging.** The S05 reports state 8 (AC cable in, waiting for the schedule), which was read as unknown, in both the live data and the REST fallback. Found by Sunek0/ha-deepal-alternative.
+
 ## [0.5.1-beta8] - 2026-12-17
 
 ### Changed

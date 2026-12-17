@@ -16,6 +16,7 @@ from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
 from .capabilities import filter_offered
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
+from .switch import check_charge_window
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
@@ -94,6 +95,8 @@ class DeepalChargeScheduleTime(DeepalEntity, TimeEntity):
             start_time = _format_hhmm(value)
         else:
             end_time = _format_hhmm(value)
+        if plan.get("startSwitch") == 1 and plan.get("endSwitch") == 1:
+            check_charge_window(self.coordinator, start_time, end_time)
 
         try:
             await self.async_execute_command(

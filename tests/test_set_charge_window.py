@@ -92,6 +92,7 @@ class _FakeClient:
 
 class _FakeCoordinator:
     vehicle_id = "123"
+    vehicle_uses_mqtt = False
 
     def __init__(self, *, plan=None):
         self.client = _FakeClient()

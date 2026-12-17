@@ -1277,9 +1277,11 @@ def unmapped_signal_keys(raw: dict[str, Any], *, sda: bool, tlv: bool = False) -
 # value is unknown and must not be translated into one. State 5 was seen with the
 # wallbox disabled and the cable still connected: zero current, no estimate, so
 # the charge stopped and the car is not charging.
-_CHARGE_STATES = (0, 1, 2, 3, 4, 5)  # 0 not charging, 1 AC plugged, 2 DC plugged, 3 AC charging, 4 DC charging, 5 charge stopped
+# State 8 is the AC cable connected and waiting for the charge schedule
+# (Sunek0/ha-deepal-alternative v1.9.2-b8): plugged in, not charging.
+_CHARGE_STATES = (0, 1, 2, 3, 4, 5, 8)  # 0 not charging, 1 AC plugged, 2 DC plugged, 3 AC charging, 4 DC charging, 5 charge stopped, 8 AC waiting for schedule
 _CHARGING_STATES = frozenset({3, 4})
-_AC_GUN_STATES = frozenset({1, 3})
+_AC_GUN_STATES = frozenset({1, 3, 8})
 _DC_GUN_STATES = frozenset({2, 4})
 # The S05 reported 2538 A in BattDCChrgInCurr while parked after a DC session;
 # nothing can approach this, so a reading outside 0..this is a glitch (DC peak ~480 A).
@@ -1287,7 +1289,7 @@ _MAX_CHARGE_CURRENT_A = 600.0
 
 
 def _charge_state(value: Any) -> int | None:
-    """Return the S05 charging state (0-5), or None when it is not one."""
+    """Return the S05 charging state (0-5 or 8), or None when it is not one."""
     parsed = _as_int(value)
     return parsed if parsed in _CHARGE_STATES else None
 
