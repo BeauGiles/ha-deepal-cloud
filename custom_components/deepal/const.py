@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.const import Platform
@@ -86,6 +87,19 @@ def vehicle_supports_mqtt_commands(vehicle: dict[str, Any]) -> bool:
 def vehicle_supports_live_mqtt(vehicle: dict[str, Any]) -> bool:
     """Return whether the opt-in live MQTT session works for this vehicle (S05 or S07)."""
     return vehicle_supports_mqtt_commands(vehicle) or vehicle_uses_tlv(vehicle)
+
+
+def live_mqtt_enabled(settings: Mapping[str, Any], vehicle: dict[str, Any] | None) -> bool:
+    """Whether the live MQTT session is on: the user's choice, else the default.
+
+    On by default for the S07 (TLV) only. Entries set up before 0.5.1-beta10
+    had it saved as off by the config entry migration, so updating changes
+    nothing for them. The S05 stays opt-in until its live session is
+    confirmed on a real car.
+    """
+    if CONF_ENABLE_LIVE_MQTT in settings:
+        return bool(settings[CONF_ENABLE_LIVE_MQTT])
+    return bool(vehicle) and vehicle_uses_tlv(vehicle)
 
 
 def vehicle_reports_location(vehicle: dict[str, Any]) -> bool:

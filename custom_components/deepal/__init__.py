@@ -47,6 +47,7 @@ from .const import (
     SERVICE_GET_ENGINEERING_CODE,
     SERVICE_SEND_TEST_COMMAND,
     SERVICE_SEND_TEST_MQTT_COMMAND,
+    live_mqtt_enabled,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
     vehicle_uses_tlv,
@@ -92,6 +93,20 @@ _SEND_TEST_MQTT_COMMAND_SCHEMA = vol.Schema(
 )
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate an older config entry."""
+    if entry.version > 1:
+        return False  # a downgrade from a newer, unknown version
+    if entry.minor_version < 2:
+        # Live MQTT is now on by default for the S07. Keep it off on entries
+        # that never chose, so updating doesn't change what they do.
+        options = dict(entry.options)
+        if CONF_ENABLE_LIVE_MQTT not in options and CONF_ENABLE_LIVE_MQTT not in entry.data:
+            options[CONF_ENABLE_LIVE_MQTT] = False
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Deepal from a config entry."""
     _async_clear_legacy_token_invalid_issue(hass)
@@ -129,13 +144,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(async_track_time_interval(hass, _async_refresh_features, timedelta(hours=1)))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Live MQTT session, opt-in: literal "MQTT" vehicles (S05) and "TLV" ones
+    # Live MQTT session (on by default for the S07, opt-in otherwise): literal "MQTT" vehicles (S05) and "TLV" ones
     # (S07, which overlay the pushed fields onto their REST data). The E07
     # also satisfies vehicle_uses_mqtt (its protocolType is "SDA-MQTT"), so
     # vehicle_uses_sda is checked too, to keep this off it until it's known
     # to work there.
     vehicle = (coordinator.data or {}).get("vehicle") or {}
-    if data.get(CONF_ENABLE_LIVE_MQTT, False) and (
+    if live_mqtt_enabled(data, vehicle) and (
         (vehicle_uses_mqtt(vehicle) and not vehicle_uses_sda(vehicle)) or vehicle_uses_tlv(vehicle)
     ):
         coordinator.start_live_mqtt_session()
