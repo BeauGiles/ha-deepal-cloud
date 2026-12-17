@@ -4,8 +4,14 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **Fuel readings over REST for a PHEV or range extender (EREV).** The REST request now asks for the car's fuel data, as Sunek0/ha-deepal-alternative does. Fuel level, Fuel volume and Fuel range now also come from REST, which is the S07's main source and the S05's fallback, and a new **Fuel tank capacity** diagnostic sensor reads the tank size. Range prefers the WLTP figure. Every car is asked: a BEV sends no fuel back (or only zeros), and no fuel entities are created without a real reading, so an S07 or S05 BEV sees no change. Not yet checked on a PHEV or EREV: a diagnostics download from one would confirm it.
+
 ### Fixed
 
+- **S05 PHEV: a 400 A charging-current glitch is dropped.** The S05 PHEV has published 400 A while charging at about 17 A; its real peak is about 200 A. PHEV readings above 250 A are now unknown. The S05 BEV keeps its 600 A limit. Found by Sunek0/ha-deepal-alternative.
+- **S05: "not charging" (`ChrgSts 0`) now always means unplugged.** The raw cable field can stay at a stale "connected" after unplugging (for 25+ minutes of driving on a BEV and hours on a PHEV), which left Charging cable unknown or plugged in. Found by Sunek0/ha-deepal-alternative.
 - **S05: a charging schedule shorter than 30 minutes is refused before anything is sent.** The official S05 app refuses one, but the cloud accepted it. Applies to the Charging schedule switch, its start and end times, and `deepal.set_charge_window`. Found by Sunek0/ha-deepal-alternative.
 - **S05: switching the charging schedule on or off is only reported as done once the car shows it.** The S05's reply only means the command reached the car's broker; if the refresh after it still shows the old state, Home Assistant now says so instead of reporting success. Found by Sunek0/ha-deepal-alternative.
 - **S05: a car waiting for its charging schedule shows as plugged in, not charging.** The S05 reports state 8 (AC cable in, waiting for the schedule), which was read as unknown, in both the live data and the REST fallback. Found by Sunek0/ha-deepal-alternative.

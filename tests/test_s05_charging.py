@@ -44,16 +44,15 @@ class TestGunFlags:
         # Authoritative even when the raw fields disagree.
         assert _mqtt_gun_flags(state, 0, 0) == (ac, dc)
 
-    def test_state_0_defers_to_the_raw_fields(self):
-        assert _mqtt_gun_flags(0, 0, 0) == (False, False)
-        assert _mqtt_gun_flags(0, 3, 0) == (True, False)
-        assert _mqtt_gun_flags(0, 0, 3) == (False, True)
-        assert _mqtt_gun_flags(0, None, None) == (None, None)
+    def test_state_0_means_no_cable_whatever_the_raw_fields_say(self):
+        # The raw gun fields stay stale after unplugging (Sunek0: the BEV for
+        # 25+ minutes of driving, the PHEV for hours).
+        for raw in ((0, 0), (3, 0), (0, 3), (1, 1), (None, None)):
+            assert _mqtt_gun_flags(0, *raw) == (False, False)
 
     def test_a_raw_one_is_ambiguous_not_a_guess(self):
         # Forks disagree whether 1 is plugged (a live S05) or unplugged (a stale PHEV
         # value), so when the state does not identify the gun it reads unknown.
-        assert _mqtt_gun_flags(0, 1, 0) == (None, False)
         assert _mqtt_gun_flags(None, 1, 1) == (None, None)
 
     def test_charge_stopped_means_a_cable_is_in(self):
@@ -153,10 +152,10 @@ class TestWholeReport:
         assert charge["chargeConStatus"] == 3
         assert charge["chargeCurrent"] == 0.0
 
-    def test_idle_with_an_ambiguous_raw_one_is_unknown(self):
+    def test_idle_with_a_stale_raw_one_is_unplugged(self):
         charge = mqtt({"ChrgSts": 0, "acChargeGunConnectionState": 1})["charge"]
         assert charge["chargeStatus"] == 1
-        assert charge["chargeConStatus"] is None
+        assert charge["chargeConStatus"] == 0
 
     def test_charge_stopped_has_no_current(self):
         charge = mqtt({"ChrgSts": 5, "BattACChrgInCurr": 0, "BattDCChrgInCurr": 0})["charge"]

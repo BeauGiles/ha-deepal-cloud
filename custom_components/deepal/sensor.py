@@ -168,6 +168,7 @@ SENSOR_NAMES = {
     "fuel_level": "Fuel level",
     "fuel_volume": "Fuel volume",
     "fuel_range": "Fuel range",
+    "fuel_tank_capacity": "Fuel tank capacity",
     "driver_seat_heater_level": "Driver seat heater level",
     "front_passenger_seat_heater_level": "Front passenger seat heater level",
     "rear_left_seat_heater_level": "Rear left seat heater level",
@@ -423,9 +424,10 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         suggested_display_precision=0,
         path=(),
     ),
-    # S05 PHEV only (Sunek0/ha-deepal-alternative, MIT, for the raw field
-    # names, hardware-validated against a real S05 PHEV). Absent on a BEV, so
-    # hidden there, on S07 and on E07.
+    # PHEV and range extender (EREV) only: from the S05 PHEV's live reports
+    # and the REST fuel block (Sunek0/ha-deepal-alternative, MIT, for the raw
+    # field names, hardware-validated against a real S05 PHEV). Absent on a
+    # BEV, so hidden there.
     DeepalSensorDescription(
         key="fuel_level",
         translation_key="fuel_level",
@@ -448,6 +450,14 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         device_class=SensorDeviceClass.DISTANCE,
         state_class=SensorStateClass.MEASUREMENT,
         path=("fuel", "remainingRangeKm"),
+    ),
+    DeepalSensorDescription(
+        key="fuel_tank_capacity",
+        translation_key="fuel_tank_capacity",
+        native_unit_of_measurement=UnitOfVolume.LITERS,
+        device_class=SensorDeviceClass.VOLUME_STORAGE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        path=("fuel", "tankCapacityL"),
     ),
     DeepalSensorDescription(
         key="driver_seat_heater_level",

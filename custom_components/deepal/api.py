@@ -721,6 +721,39 @@ def _as_float(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+#: REST fuel range fields, in order of preference (WLTP first).
+_REST_FUEL_RANGE_KEYS = (
+    "fuelWltcRemainingMileage",
+    "fuelNedcRemainingMileage",
+    "fuelCltcRemainingMileage",
+    "fuelSumRemainingMileage",
+    "remainedOilMile",
+)
+
+
+def _rest_fuel(raw: Any) -> dict[str, Any]:
+    """Map the REST fuel block onto the S05 live fuel fields, or {} if none.
+
+    Field names from Sunek0/ha-deepal-alternative and danperks/ha-deepal (both
+    read a real S05 PHEV): ``leftPercent``, ``leftVolume``, ``tankVolume`` and
+    the per-standard range fields. A block with no reading above zero is
+    treated as no fuel at all, so a BEV that answers with an empty or zeroed
+    block never gets fuel entities.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    range_km = next((_as_int(raw.get(key)) for key in _REST_FUEL_RANGE_KEYS if _as_int(raw.get(key))), None)
+    fuel = {
+        "levelPercent": _percent_or_none(_as_int(_first(raw, "leftPercent", "levelPercent"))),
+        "volumeL": _as_float(_first(raw, "leftVolume", "volumeL")),
+        "remainingRangeKm": range_km,
+        "tankCapacityL": _as_float(raw.get("tankVolume")),
+    }
+    if not any(isinstance(value, int | float) and value > 0 for value in fuel.values()):
+        return {}
+    return {key: value for key, value in fuel.items() if value is not None}
+
+
 def _percent_or_none(value: int | None) -> int | None:
     """Return a percentage only if it is 0-100; markers such as 255 mean "invalid"."""
     return value if value is not None and 0 <= value <= 100 else None
@@ -1286,6 +1319,15 @@ _DC_GUN_STATES = frozenset({2, 4})
 # The S05 reported 2538 A in BattDCChrgInCurr while parked after a DC session;
 # nothing can approach this, so a reading outside 0..this is a glitch (DC peak ~480 A).
 _MAX_CHARGE_CURRENT_A = 600.0
+# The S05 PHEV published 400 A while charging at about 17-18 A (2026-11-13);
+# its real peak is about 200 A (Sunek0/ha-deepal-alternative v1.9.2-b4).
+_MAX_PHEV_CHARGE_CURRENT_A = 250.0
+
+
+def is_phev_model_code(model_code: str | None) -> bool:
+    """Whether an S05 model code is the PHEV: a HEV code that isn't a BEV one."""
+    code = (model_code or "").upper()
+    return "HEV" in code and "BEV" not in code
 
 
 def _charge_state(value: Any) -> int | None:
@@ -1353,11 +1395,17 @@ def _mqtt_gun_flags(state: int | None, ac_raw: Any, dc_raw: Any) -> tuple[bool |
 
     States 1-4 identify the gun and are authoritative. State 5 (charge stopped)
     means a cable is connected: DC if the raw DC field says so, otherwise AC. State
-    0 (not charging) and an unknown state do not say which gun, so the raw fields
+    0 means no cable. An unknown state doesn't say which gun, so the raw fields
     decide (see _gun_code_connected for the ambiguous 1).
     """
     if state in _AC_GUN_STATES | _DC_GUN_STATES:
         return state in _AC_GUN_STATES, state in _DC_GUN_STATES
+    if state == 0:
+        # Not charging and no cable, whatever the raw gun fields say: the S05
+        # keeps acChargeGunConnectionState at a stale 1 after unplugging (the
+        # BEV for 25+ minutes of driving, the PHEV for hours) until the next
+        # plug/unplug (Sunek0/ha-deepal-alternative).
+        return False, False
     if state == 5:
         dc = _gun_code_connected(dc_raw)
         return (False, True) if dc else (True, False)
@@ -1369,20 +1417,20 @@ def _gun_value(connected: bool | None) -> int | None:
     return None if connected is None else (3 if connected else 0)
 
 
-def _clean_charge_current(value: Any) -> float | None:
+def _clean_charge_current(value: Any, max_amps: float = _MAX_CHARGE_CURRENT_A) -> float | None:
     """Return a believable current as a positive magnitude in amps, or None for a glitch.
 
     The car uses the battery sign convention, so charging can read negative
     (e.g. -60.5 A on DC). The 2538 glitch is dropped whichever sign it has.
     """
     current = _as_float(value)
-    if current is None or abs(current) > _MAX_CHARGE_CURRENT_A:
+    if current is None or abs(current) > max_amps:
         return None
     return abs(current)
 
 
 def _mqtt_charge_currents(
-    ac_raw: Any, dc_raw: Any, state: int | None
+    ac_raw: Any, dc_raw: Any, state: int | None, max_amps: float = _MAX_CHARGE_CURRENT_A
 ) -> tuple[float | None, float | None, float | None]:
     """Return (AC, DC, active) charging current for one S05 report.
 
@@ -1394,8 +1442,8 @@ def _mqtt_charge_currents(
     """
     ac_reported = _as_float(ac_raw) is not None
     dc_reported = _as_float(dc_raw) is not None
-    ac = _clean_charge_current(ac_raw)
-    dc = _clean_charge_current(dc_raw)
+    ac = _clean_charge_current(ac_raw, max_amps)
+    dc = _clean_charge_current(dc_raw, max_amps)
     if state == 4:
         return (0.0 if ac_reported else None), dc, dc
     if state == 3:
@@ -1428,7 +1476,9 @@ def clamp_ac_temperature(target_c: float) -> float:
     return min(AC_MAX_TEMP_C, max(AC_MIN_TEMP_C, float(target_c)))
 
 
-def _mqtt_condition_from_params(params: dict[str, Any], drive_side: str | None = None) -> dict[str, Any]:
+def _mqtt_condition_from_params(
+    params: dict[str, Any], drive_side: str | None = None, model_code: str | None = None
+) -> dict[str, Any]:
     charge_state = _charge_state(params.get("ChrgSts"))
     ac_gun, dc_gun = _mqtt_gun_flags(
         charge_state,
@@ -1439,6 +1489,7 @@ def _mqtt_condition_from_params(params: dict[str, Any], drive_side: str | None =
         _first(params, "BattACChrgInCurr", "battACChrgInCurr"),
         _first(params, "BattDCChrgInCurr", "battDCChrgInCurr"),
         charge_state,
+        _MAX_PHEV_CHARGE_CURRENT_A if is_phev_model_code(model_code) else _MAX_CHARGE_CURRENT_A,
     )
     door_left, door_right = _front_pair(
         _as_int(params.get("driverDoor")),
@@ -2557,11 +2608,20 @@ class DeepalClient:
                 "window": "1",
                 "tire": "1",
                 "vehicleStatus": "1",
+                # Fuel for a PHEV or range extender (EREV). Asked of every car,
+                # as Sunek0/ha-deepal-alternative does: a BEV sends none back,
+                # and the fuel entities only appear once real readings arrive.
+                "fuel": "1",
             },
             "vehicleId": vehicle_id,
         }
         data = await self._post("/intl-app-gw/intl-app-car-condition/api/vehicle/condition", payload)
         data = data if isinstance(data, dict) else {}
+        fuel = _rest_fuel(data.get("fuel"))
+        if fuel:
+            data["fuel"] = fuel
+        else:
+            data.pop("fuel", None)
         hvac = data.get("hvac")
         if isinstance(hvac, dict) and "insideHumidity" in hvac:
             # The car sends a percentage or tenths of a percent (453 means 45.3%).
@@ -3842,12 +3902,12 @@ class DeepalClient:
                     if not params:
                         continue
                     if topic.endswith("/properties/get/res") and len(params) > 10:
-                        return _mqtt_condition_from_params(params, self.drive_side)
+                        return _mqtt_condition_from_params(params, self.drive_side, self.last_mqtt_model_code)
                     partial_params.update(params)
                     if requested_condition and len(partial_params) > 30:
-                        return _mqtt_condition_from_params(partial_params, self.drive_side)
+                        return _mqtt_condition_from_params(partial_params, self.drive_side, self.last_mqtt_model_code)
 
-                return _mqtt_condition_from_params(partial_params, self.drive_side) if partial_params else {}
+                return _mqtt_condition_from_params(partial_params, self.drive_side, self.last_mqtt_model_code) if partial_params else {}
             finally:
                 writer.close()
                 try:
@@ -4037,7 +4097,7 @@ class DeepalClient:
                             continue
                         drop_stale_warning_lights(accumulated, params)
                         accumulated.update(params)
-                        condition = _mqtt_condition_from_params(accumulated, self.drive_side)
+                        condition = _mqtt_condition_from_params(accumulated, self.drive_side, self.last_mqtt_model_code)
                         if condition:
                             on_condition(condition)
                     except (ConnectionError, OSError, DeepalApiError):
