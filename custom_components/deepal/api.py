@@ -91,7 +91,8 @@ _MQTT_EVENT_TOPIC = "$vdp/{did}/{did}/server/event"
 _REDACTED = "[redacted]"
 #: How many redacted API/MQTT exchanges the client keeps for Download
 #: diagnostics while API logging is on (oldest dropped first).
-API_CAPTURE_MAX = 300
+# About 1 MB of redacted JSON: roughly 2 hours of charging or driving, longer parked.
+API_CAPTURE_MAX = 1000
 _MAX_LOG_STRING_LENGTH = 500
 _SAFE_LOG_HEADER_KEYS = ("selectcountry", "appversion", "language")
 _SENSITIVE_EXACT_KEYS = {

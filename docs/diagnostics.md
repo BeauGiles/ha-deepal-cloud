@@ -19,7 +19,7 @@
 | `mqtt_topics` | The MQTT topics the account is given, with the car's ID redacted |
 | `ota`, `firmware_version` | S07: the OTA status and software version |
 | `endpoint_probes` | The read-only probes below |
-| `api_capture` | With **Enable redacted API logging** on: the last 300 REST and MQTT exchanges, redacted |
+| `api_capture` | With **Enable redacted API logging** on: the last 1000 REST and MQTT exchanges, redacted |
 
 ## Endpoint probes
 
