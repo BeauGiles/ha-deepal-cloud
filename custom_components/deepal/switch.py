@@ -77,6 +77,30 @@ def _async_register_set_charge_window() -> None:
         return
 
 
+#: The official S05 app's shortest charge window.
+MIN_CHARGE_WINDOW_MINUTES = 30
+
+
+def check_charge_window(coordinator: DeepalDataUpdateCoordinator, start: str, end: str) -> None:
+    """Refuse an S05 window under 30 minutes before anything is sent.
+
+    The official S05 app refuses one ("The interval between the start time
+    and the end time should be at least 30 minutes") but the cloud accepts
+    it (Sunek0/ha-deepal-alternative v1.9.2-b7). Times are "HHMM".
+    """
+    if not coordinator.vehicle_uses_mqtt:
+        return
+    try:
+        minutes = (int(end[:2]) * 60 + int(end[2:4]) - int(start[:2]) * 60 - int(start[2:4])) % 1440
+    except (TypeError, ValueError):
+        return
+    if minutes < MIN_CHARGE_WINDOW_MINUTES:
+        raise HomeAssistantError(
+            f"The charging schedule must end at least {MIN_CHARGE_WINDOW_MINUTES} minutes after it starts "
+            f"(start {start[:2]}:{start[2:4]}, end {end[:2]}:{end[2:4]})."
+        )
+
+
 def _charge_plan(condition: dict[str, Any]) -> dict[str, Any]:
     plans = ((condition.get("charge") or {}).get("chargePlanList") or [])
     return plans[0] if plans and isinstance(plans[0], dict) else {}
@@ -129,6 +153,8 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
         plan = _charge_plan(self.condition)
         if not plan:
             raise HomeAssistantError("Deepal charge schedule plan is not available")
+        if enabled:
+            check_charge_window(self.coordinator, str(plan.get("startTime") or ""), str(plan.get("endTime") or ""))
         try:
             await self.async_execute_command(
                 lambda: self.coordinator.client.control_charge_schedule(
@@ -148,12 +174,30 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
             self.raise_command_reauth_required(err)
         except (DeepalApiError, DeepalCommandNotReady) as err:
             raise HomeAssistantError(f"Deepal charge schedule command failed: {err}") from err
+        self._raise_if_not_confirmed(enabled)
+
+    def _raise_if_not_confirmed(self, enabled: bool) -> None:
+        """On the S05, report a schedule change only once the car shows it.
+
+        The S05's reply only says the broker took the command; the refresh
+        after it shows whether the car applied it (Sunek0/ha-deepal-alternative
+        v1.9.2-b8). The S07's REST data can lag, so it isn't checked there.
+        """
+        if not self.coordinator.vehicle_uses_mqtt:
+            return
+        if self.is_on is not None and self.is_on is not enabled:
+            action = "switched on" if enabled else "switched off"
+            raise HomeAssistantError(
+                f"The car took the command, but its charging schedule isn't {action} yet. "
+                "Check again in a minute; if it hasn't changed, set it in the Deepal app."
+            )
 
     async def async_set_charge_window(self, start_time: dt_time, end_time: dt_time) -> None:
         """Set the schedule start and end in one command, keeping each switch's state."""
         plan = _charge_plan(self.condition)
         if not plan:
             raise HomeAssistantError("Deepal charge schedule plan is not available")
+        check_charge_window(self.coordinator, f"{start_time.hour:02d}{start_time.minute:02d}", f"{end_time.hour:02d}{end_time.minute:02d}")
         try:
             await self.async_execute_command(
                 lambda: self.coordinator.client.control_charge_schedule(
