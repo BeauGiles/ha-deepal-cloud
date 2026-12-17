@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta9] - 2026-12-17
+
 ### Added
 
 - **Fuel readings over REST for a PHEV or range extender (EREV).** The REST request now asks for the car's fuel data, as Sunek0/ha-deepal-alternative does. Fuel level, Fuel volume and Fuel range now also come from REST, which is the S07's main source and the S05's fallback, and a new **Fuel tank capacity** diagnostic sensor reads the tank size. Range prefers the WLTP figure. Every car is asked: a BEV sends no fuel back (or only zeros), and no fuel entities are created without a real reading, so an S07 or S05 BEV sees no change. Not yet checked on a PHEV or EREV: a diagnostics download from one would confirm it.
