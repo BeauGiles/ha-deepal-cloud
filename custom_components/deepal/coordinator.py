@@ -12,7 +12,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
@@ -316,7 +316,20 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._track_live_fan(condition)
             condition = self._apply_live_climate(self._apply_live_overlay(current.get("condition") or {}))
         condition = self._hold_odometer(self._settle_charge_status(self._hold_tyre_pressures(condition)))
-        self.async_set_updated_data({**current, "condition": self._without_location_if_off(condition)})
+        self._async_set_live_data({**current, "condition": self._without_location_if_off(condition)})
+
+    @callback
+    def _async_set_live_data(self, data: dict[str, Any]) -> None:
+        """Publish a live push without moving the next poll.
+
+        Home Assistant's async_set_updated_data restarts the poll timer. The
+        S07 pushes every 30 s, so with it the 60 s REST poll never ran while
+        the car was awake (seen 2026-12-17: no condition poll for 10+ minutes
+        during a charge), and REST values only updated once the car slept.
+        """
+        self.data = data
+        self.last_update_success = True
+        self.async_update_listeners()
 
     def _hold_odometer(self, condition: dict[str, Any]) -> dict[str, Any]:
         """Keep the live odometer's decimals over REST's whole kilometres.

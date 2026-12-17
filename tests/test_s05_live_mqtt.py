@@ -318,6 +318,7 @@ class TestOnLiveCondition:
         coordinator = object.__new__(DeepalDataUpdateCoordinator)
         coordinator.data = {"vehicles": ["v"], "vehicle": {"carId": "1"}, "ota": None, "condition": {"old": True}}
         captured = {}
+        coordinator._async_set_live_data = lambda data: captured.update(data)
         coordinator.async_set_updated_data = lambda data: captured.update(data)
 
         coordinator._on_live_condition({"soc": 50})

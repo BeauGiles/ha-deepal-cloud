@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **S07: the 60-second REST poll now keeps running while live MQTT is on.** Each live push restarted Home Assistant's poll timer, and the car pushes every 30 seconds, so REST was never polled while the car was awake: no condition poll for 10 minutes or more during a charge. REST-only values (charge limit, schedule, tyre pressures, seat and climate states) only updated once the car went to sleep, and this caused most of the "REST lag" seen at the start of a charge. Live pushes now update the entities without moving the next poll.
+
 ## [0.5.1-beta10] - 2026-12-17
 
 ### Changed
