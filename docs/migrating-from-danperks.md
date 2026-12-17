@@ -102,7 +102,7 @@ These keep their entity ID if you swap the code in place.
 | sensor | `soc` | Battery | State of charge |
 | sensor | `total_mileage` | Total mileage | Odometer |
 | sensor | `charge_status` | Charge status | Charging status |
-| sensor | `ac_charge_current` | AC input current | AC charging current |
+| sensor | `ac_charge_current` | AC input current | AC charging current (all phases) |
 | sensor | `charge_current` | Reported charge current | Reported charging current |
 | sensor | `inside_air_quality_level` | Cabin air quality level | Cabin air quality index |
 | switch | `charge_schedule_control` | Charge schedule | Charging schedule |

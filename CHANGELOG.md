@@ -4,8 +4,22 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Remaining charge time (H:MM) is off by default for new installs.** It is a text copy of Remaining charge time, so Home Assistant logged every minute of the countdown in the logbook. Existing installs keep it; disable it under the entity's settings to stop the logbook entries.
+- **Changing the temperature no longer turns the air conditioning on.** While the climate is off, the new target is kept and sent with the next turn-on. Idea from Sunek0/ha-deepal-alternative.
+- **"AC charging current" is now "AC charging current (all phases)".** On a three-phase charger the car reports the current summed over all phases, not per phase. An AU S07 on an 11 kW wallbox read 43.5 A (about 14.5 A a phase) while the battery took 9.9 kW. The value is unchanged, and so is the entity id; only the name says what it measures. On a single-phase charger the total is the phase current.
+
 ### Fixed
 
+- **S07: charging shows as soon as it starts.** The S07's REST data can lag a charge by a quarter of an hour: on an 11 kW AC charge it still said "not charging" 15 minutes after the live data showed 44 A flowing, so Charging, Charging status, Charging current and Charging power all read idle until then. The live connection's charging flag (`batteryChargeStatus`) now sets the charging status while a charging gun is connected, and holds over REST while live reports are fresh. Needs Live MQTT on.
+- **S07: a charge that stops with the cable still in shows as stopped, and stays that way.** Whether the car reached its limit or the charger paused, the live "not charging" now holds after the car goes to sleep, until REST's own charge data changes. Before, REST's lagging "Charging" came back once live reports stopped, for up to a quarter of an hour, which could fire charging automations twice. Unplugging already worked this way.
+- **Remaining charge time reads 0 as soon as charging stops.** When an S07 charge ends, the live report sends "no estimate", so the last figure (a few minutes) stayed on screen. Both Remaining charge time sensors now show 0 whenever the car isn't charging, and so does AC charging current, which could keep REST's last reading (about 44 A) after the car went to sleep.
+- **The control PIN can be cleared in the options.** Emptying the field used to bring the old PIN back.
+- **The PIN check says when it couldn't reach Changan,** instead of calling a good PIN wrong after a network, server or rate-limit failure.
+- **A short network error after the car accepted a command no longer reports it as failed.** Checking on the command's result now retries a network, server or rate-limit hiccup until the usual wait is up, then lets the next update show the result. A real error from the car still fails the command. Idea from Sunek0/ha-deepal-alternative.
+- **One bad live report no longer ends the live session.** A report that fails to decode is skipped and the next one carries on.
+- **A startup when the server briefly lists no cars is retried** instead of setting the car up as an unknown model. Later, a list without the car keeps the last good one.
 - **Diagnostics redact the account ID.** The `account` field (in the message-tags probe and the API log) was left in the download. It's now redacted like the other account IDs.
 
 ## [0.5.1-beta7] - 2026-12-16

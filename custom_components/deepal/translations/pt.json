@@ -95,6 +95,7 @@
       "wrong_account": "O início de sessão foi bem-sucedido, mas esta conta não devolveu o veículo já configurado no Home Assistant.",
       "pin_required": "Introduza o seu PIN de controlo ou deixe os comandos remotos desativados.",
       "pin_invalid": "A Changan não aceitou este PIN. Verifique se corresponde ao PIN de controlo definido na app Deepal para esta conta.",
+      "pin_check_failed": "Não foi possível contactar a Changan para verificar este PIN (rede, servidor ou limite de pedidos). Nada foi guardado; tente novamente dentro de um minuto.",
       "password_login_failed": "O início de sessão com palavra-passe não funcionou. Os dados podem estar errados, a conta pode não ter palavra-passe ou este início experimental não corresponde ao que a Deepal espera. Use o início de sessão com código por email."
     },
     "abort": {
@@ -134,7 +135,8 @@
     "error": {
       "qr_auth_failed": "Não foi possível autorizar esse código QR. Abra novamente o ecrã de permissão de localização no carro e cole o novo URL.",
       "pin_required": "Introduza o seu PIN de controlo ou deixe os comandos remotos desativados.",
-      "pin_invalid": "A Changan não aceitou este PIN. Verifique se corresponde ao PIN de controlo definido na app Deepal para esta conta."
+      "pin_invalid": "A Changan não aceitou este PIN. Verifique se corresponde ao PIN de controlo definido na app Deepal para esta conta.",
+      "pin_check_failed": "Não foi possível contactar a Changan para verificar este PIN (rede, servidor ou limite de pedidos). Nada foi guardado; tente novamente dentro de um minuto."
     }
   },
   "issues": {

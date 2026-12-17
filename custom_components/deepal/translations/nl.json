@@ -95,6 +95,7 @@
       "wrong_account": "Inloggen is gelukt, maar dit account heeft het voertuig dat al in Home Assistant is geconfigureerd niet teruggegeven.",
       "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld.",
       "pin_invalid": "Changan heeft deze pincode niet geaccepteerd. Controleer of deze overeenkomt met de bedieningspincode in de Deepal-app voor dit account.",
+      "pin_check_failed": "Kon Changan niet bereiken om deze pincode te controleren (netwerk, server of limiet). Er is niets opgeslagen; probeer het over een minuut opnieuw.",
       "password_login_failed": "Inloggen met wachtwoord is niet gelukt. De gegevens kunnen onjuist zijn, het account heeft misschien geen wachtwoord of deze experimentele login past niet bij wat Deepal verwacht. Log in met een e-mailcode."
     },
     "abort": {
@@ -134,7 +135,8 @@
     "error": {
       "qr_auth_failed": "Deze QR-code kon niet worden geautoriseerd. Open het scherm voor locatietoestemming op de auto opnieuw en plak de nieuwe URL.",
       "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld.",
-      "pin_invalid": "Changan heeft deze pincode niet geaccepteerd. Controleer of deze overeenkomt met de bedieningspincode in de Deepal-app voor dit account."
+      "pin_invalid": "Changan heeft deze pincode niet geaccepteerd. Controleer of deze overeenkomt met de bedieningspincode in de Deepal-app voor dit account.",
+      "pin_check_failed": "Kon Changan niet bereiken om deze pincode te controleren (netwerk, server of limiet). Er is niets opgeslagen; probeer het over een minuut opnieuw."
     }
   },
   "issues": {
