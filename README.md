@@ -22,12 +22,14 @@ This is version 2 of my original Deepal integration, rebuilt on [danperks/ha-dee
 
 ## Supported Vehicles
 
-| Vehicle | Telemetry | Remote controls | Tested |
-| --- | --- | --- | --- |
-| **Deepal S07** | REST cloud API, plus opt-in live MQTT updates | Lock, windows, boot, climate, charging, lights, horn, seat and steering-wheel heating | UK and AU S07 |
-| **Deepal S05** | MQTT | Lock, windows and boot only; off until you enable commands with the control PIN | Telemetry by upstream authors (Portugal, Israel). The MQTT commands, wake and changes in this fork have **not** been tested on an S05 |
-| **Deepal E07** | SDA REST endpoint (`protocolType: SDA-MQTT`) | **None** | Telemetry confirmed on an AU E07 |
-| **Other models** (SL03, L07 and others) | Depends on the `protocolType` the car reports | Depends on the `protocolType` | **Untested.** Reports welcome |
+| Vehicle | Protocol | Telemetry | Remote controls | Tested |
+| --- | --- | --- | --- | --- |
+| **Deepal S07** | `TLV` | REST cloud API, plus live MQTT updates (on by default) | Lock, windows, boot, climate, charging, lights, horn, seat and steering-wheel heating | UK and AU S07 |
+| **Deepal S05** | `MQTT` | MQTT, plus opt-in live updates | Lock, windows and boot only; off until you enable commands with the control PIN | Telemetry by upstream authors (Portugal, Israel). The MQTT commands, wake and changes in this fork have **not** been tested on an S05 |
+| **Deepal E07** | `SDA-MQTT` | SDA REST endpoint | **None** | Telemetry confirmed on an AU E07 |
+| **Other models** (SL03, L07 and others) | Whatever the car reports | Depends on the protocol | Depends on the protocol | **Untested.** Reports welcome |
+
+**Protocol** is the `protocolType` the car reports to Deepal's cloud, which decides how the integration talks to it. **Download diagnostics** shows it under `detection`.
 
 The integration chooses its behaviour from the `protocolType` the cloud reports for your car, not from its model name. A model that reports `TLV` should behave like the S07, `MQTT` like the S05 and `SDA-MQTT` like the E07, but none has been tried. If you have one, a **Download diagnostics** file (with **Enable redacted API logging** on) shows what it reports.
 
@@ -109,7 +111,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 
 ¹ Opt-in, and untested on a real S05.
 ² BEV only; not implemented for the S05 PHEV, whose charging-schedule plan behaves differently.
-³ With **Keep a live MQTT connection** on. On the S07 these come from the live pushes; REST doesn't have them.
+³ With **Keep a live MQTT connection** on. On the S07 these come from the live pushes; REST doesn't have them. On by default for the S07.
 ⁵ Only if the car sends the same signals as the S05. Not seen on an S07 yet.
 ⁶ With **Vehicle location** on in **Configure** (off for new setups). See [Location](docs/location.md).
 ⁷ Asked for over REST from every car and only created once real fuel readings arrive, so a BEV never shows them. Not yet seen on a PHEV or range extender other than the S05 PHEV.

@@ -50,6 +50,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     LOGIN_DEFAULT_COUNTRY,
+    live_mqtt_enabled,
     location_enabled,
     vehicle_needs_location_qr,
     vehicle_reports_location,
@@ -787,7 +788,7 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
             fields[vol.Optional(CONF_ENABLE_COMMANDS, default=data.get(CONF_ENABLE_COMMANDS, False))] = bool
         fields[vol.Optional(CONF_ENABLE_API_LOGGING, default=data.get(CONF_ENABLE_API_LOGGING, False))] = bool
         if live_mqtt:
-            fields[vol.Optional(CONF_ENABLE_LIVE_MQTT, default=data.get(CONF_ENABLE_LIVE_MQTT, False))] = bool
+            fields[vol.Optional(CONF_ENABLE_LIVE_MQTT, default=live_mqtt_enabled(data, vehicle))] = bool
         fields[
             vol.Optional(
                 CONF_LOW_TYRE_PRESSURE_KPA,

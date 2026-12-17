@@ -24,8 +24,8 @@ from homeassistant.helpers.recorder import get_instance as get_recorder_instance
 from .api import mqtt_unmapped_attributes, sda_unmapped_attributes, tlv_unmapped_attributes
 from .const import (
     CONF_ENABLE_API_LOGGING,
-    CONF_ENABLE_LIVE_MQTT,
     DOMAIN,
+    live_mqtt_enabled,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
     vehicle_uses_tlv,
@@ -632,8 +632,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         async_add_entities([sda_sensor(coordinator)])
     elif vehicle_uses_mqtt(vehicle):
         async_add_entities([mqtt_sensor(coordinator)])
-    elif vehicle_uses_tlv(vehicle) and settings.get(CONF_ENABLE_LIVE_MQTT, False):
-        # S07: only the opt-in live session produces raw MQTT signals.
+    elif vehicle_uses_tlv(vehicle) and live_mqtt_enabled(settings, vehicle):
+        # S07: only the live session produces raw MQTT signals.
         async_add_entities(
             [
                 mqtt_sensor(coordinator, tlv=True),

@@ -36,13 +36,13 @@ from .const import (
     CONF_CAC_USER_ID,
     CONF_CONTROL_PIN,
     CONF_DEVICE_ID,
-    CONF_ENABLE_LIVE_MQTT,
     CONF_PRIVATE_KEY,
     CONF_RC_TOKEN,
     CONF_REFRESH_TOKEN,
     CONF_USER_ID,
     CONF_VEHICLE_ID,
     DOMAIN,
+    live_mqtt_enabled,
     vehicle_supports_mqtt_commands,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
@@ -283,7 +283,7 @@ async def async_get_config_entry_diagnostics(
         # Replaces a separate probe: whether the opt-in live MQTT session
         # reached a broker, how many pushes arrived and the last error.
         "live_mqtt": {
-            "enabled": bool(entry.options.get(CONF_ENABLE_LIVE_MQTT, entry.data.get(CONF_ENABLE_LIVE_MQTT, False))),
+            "enabled": live_mqtt_enabled(entry.data | entry.options, (data or {}).get("vehicle")),
             **(getattr(coordinator, "live_mqtt_status", None) or {}),
         },
         # The car's app feature list and which controls it offers (capabilities.py).

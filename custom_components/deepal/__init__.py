@@ -31,7 +31,6 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_ENABLE_API_LOGGING,
     CONF_ENABLE_COMMANDS,
-    CONF_ENABLE_LIVE_MQTT,
     CONF_LANGUAGE,
     CONF_PRIVATE_KEY,
     CONF_RC_TOKEN,
@@ -47,6 +46,7 @@ from .const import (
     SERVICE_GET_ENGINEERING_CODE,
     SERVICE_SEND_TEST_COMMAND,
     SERVICE_SEND_TEST_MQTT_COMMAND,
+    live_mqtt_enabled,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
     vehicle_uses_tlv,
@@ -129,13 +129,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(async_track_time_interval(hass, _async_refresh_features, timedelta(hours=1)))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Live MQTT session, opt-in: literal "MQTT" vehicles (S05) and "TLV" ones
+    # Live MQTT session (on by default for the S07, opt-in otherwise): literal "MQTT" vehicles (S05) and "TLV" ones
     # (S07, which overlay the pushed fields onto their REST data). The E07
     # also satisfies vehicle_uses_mqtt (its protocolType is "SDA-MQTT"), so
     # vehicle_uses_sda is checked too, to keep this off it until it's known
     # to work there.
     vehicle = (coordinator.data or {}).get("vehicle") or {}
-    if data.get(CONF_ENABLE_LIVE_MQTT, False) and (
+    if live_mqtt_enabled(data, vehicle) and (
         (vehicle_uses_mqtt(vehicle) and not vehicle_uses_sda(vehicle)) or vehicle_uses_tlv(vehicle)
     ):
         coordinator.start_live_mqtt_session()
