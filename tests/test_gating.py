@@ -68,6 +68,7 @@ S07_NEVER_REPORTED = {
     ("sensor", "fuel_level"),
     ("sensor", "fuel_volume"),
     ("sensor", "fuel_range"),
+    ("sensor", "fuel_tank_capacity"),
 }
 
 

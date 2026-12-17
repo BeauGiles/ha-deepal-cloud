@@ -314,6 +314,9 @@
       "fuel_range": {
         "name": "Fuel range"
       },
+      "fuel_tank_capacity": {
+        "name": "Fuel tank capacity"
+      },
       "tire_lowest_pressure": {
         "name": "Lowest tyre pressure"
       },
