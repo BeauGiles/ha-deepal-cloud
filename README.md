@@ -66,7 +66,7 @@ Or go to **Settings -> Devices & services -> Add integration** and search for **
 - Email-code, phone/SMS-code and (experimental) password login through Home Assistant, with native reauthentication/repair when the cloud session is invalidated, and **Reconfigure** to log in again without losing entities or settings. Email password login is confirmed on an Australian account; mobile password login is untested.
 - Telemetry sensors and binary sensors with friendly names, including **Any door** and **Any window** (on if any door or window is open). Entities are only created for data your car actually reports, and added later if it first appears later.
 - Controls follow the car's own feature list (the one the official app uses), so you only get the buttons your car offers.
-- **Download diagnostics** on the device page: protocol detection, mapped and raw signals, and which signals no entity reads yet. VIN, plate, location and tokens are redacted.
+- **Download diagnostics** on the device page: protocol detection, mapped and raw signals, and which signals no entity reads yet. With *Enable redacted API logging* on, it also holds the last 2000 cloud and MQTT exchanges (about 4 hours of charging or driving). VIN, plate, location and tokens are redacted.
 - Manual *Refresh vehicle data* button. On MQTT vehicles it wakes a car whose last report is stale, at most once per 5 minutes; the periodic poll never wakes the car.
 
 Commands run one at a time in order (up to four queued). Open/closed buttons have no confirmation prompt at integration level; if you want one, set a confirmation on the dashboard card's tap action.
@@ -103,6 +103,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Seat heating / ventilation status | ✅ | ✅ | ◐ |
 | Steering wheel heater status | ✅ | ➖ | ➖ |
 | Odometer | ✅ | ✅ | ✅ |
+| Fuel level, volume, range, tank capacity (PHEV and range extender) | 🧪⁷ | ◐ | 🧪⁷ |
 | Vehicle image, VIN, OTA status | ✅ | ◐ | ◐ |
 | Firmware update entity (read-only) | ✅ | ➖ | ➖ |
 
@@ -111,6 +112,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 ³ With **Keep a live MQTT connection** on. On the S07 these come from the live pushes; REST doesn't have them.
 ⁵ Only if the car sends the same signals as the S05. Not seen on an S07 yet.
 ⁶ With **Vehicle location** on in **Configure** (off for new setups). See [Location](docs/location.md).
+⁷ Asked for over REST from every car and only created once real fuel readings arrive, so a BEV never shows them. Not yet seen on a PHEV or range extender other than the S05 PHEV.
 
 ### Control
 
