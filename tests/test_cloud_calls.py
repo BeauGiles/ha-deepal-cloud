@@ -26,6 +26,7 @@ from custom_components.deepal.coordinator import DeepalDataUpdateCoordinator
 
 HomeAssistantError = coordinator_module.HomeAssistantError
 UpdateFailed = coordinator_module.UpdateFailed
+ConfigEntryAuthFailed = coordinator_module.ConfigEntryAuthFailed
 
 CONFIG = {"mqttConnectionInfos": [{"clusterInfos": []}]}
 REJECTED = DeepalApiError("Deepal API error for /x: APIGW_-1_7_01_004 invalided token")
@@ -366,6 +367,37 @@ class TestRateLimitBackoff:
             asyncio.run(coordinator._async_update_data())
         assert coordinator._rate_limited_until == 5000.0 + 120
 
+    @pytest.mark.parametrize(
+        "error",
+        [
+            DeepalApiError("Deepal request failed: connection reset"),
+            DeepalApiError("Deepal HTTP error 503: Service Unavailable"),
+        ],
+    )
+    def test_a_network_or_server_failure_while_refreshing_never_starts_a_re_login(self, cclock, error):
+        class Client:
+            async def vehicles(self):
+                raise DeepalAuthError("token expired")
+
+            async def refresh_tokens(self):
+                raise error
+
+        coordinator = make_coordinator(Client())
+        with pytest.raises(UpdateFailed, match="renew"):  # not ConfigEntryAuthFailed
+            asyncio.run(coordinator._async_update_data())
+
+    def test_a_rejected_refresh_still_asks_to_sign_in_again(self, cclock):
+        class Client:
+            async def vehicles(self):
+                raise DeepalAuthError("token expired")
+
+            async def refresh_tokens(self):
+                raise DeepalAuthError("refresh token expired")
+
+        coordinator = make_coordinator(Client())
+        with pytest.raises(ConfigEntryAuthFailed):
+            asyncio.run(coordinator._async_update_data())
+
     def test_a_rate_limit_is_not_swallowed_by_the_mqtt_fallback(self, cclock):
         class Client:
             rest_calls = 0
@@ -440,3 +472,20 @@ class TestSessionRefreshOnInvalid:
         with pytest.raises(DeepalSessionInvalidated):  # the original error, not an auth failure
             asyncio.run(coordinator._async_mqtt_condition_with_fallback())
         assert coordinator._mqtt_failures == 1
+
+
+def test_removing_the_entry_deletes_the_saved_entity_lists(monkeypatch):
+    from custom_components.deepal import gating
+
+    removed = []
+
+    class FakeStore:
+        def __init__(self, hass, version, key):
+            self.key = key
+
+        async def async_remove(self):
+            removed.append(self.key)
+
+    monkeypatch.setattr(gating, "Store", FakeStore)
+    asyncio.run(gating.async_remove_seen(object(), "abc"))
+    assert removed == ["deepal_abc_binary_sensor_seen", "deepal_abc_sensor_seen"]

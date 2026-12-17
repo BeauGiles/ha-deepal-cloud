@@ -9,16 +9,12 @@ Findings from work already done live in the docs, not here:
 - The E07 SDA interface and its 2.0 HTTP control path: [docs/sda-app-findings.md](docs/sda-app-findings.md).
 - Which values come from the poll or live MQTT: [docs/polling-and-data-sources.md](docs/polling-and-data-sources.md).
 
-## Before 0.5.0
-
-- [ ] Bump the version to 0.5.0 and date the changelog entry.
-- [ ] Check the README feature table still matches TESTING.md.
-
 ## S07
 
 - [ ] Use the live boot, rear lock and seat heating values once their encodings are known (see TESTING.md). The S07's live-MQTT seat gears use a different encoding from REST, so they are not mapped; the REST seat values are, with a parked car's `-1` (no reading) now held at the last real value (beta31/32).
 - [ ] Find the CA hosts for the Latin American, Middle Eastern, Saudi and CIS clusters.
-- [ ] Try the MQTT `properties/get` request as the vehicle refresh: the car sent a full 54-signal report about 11 seconds after one, which could replace the REST `condition-inquiry` wake.
+- [ ] Try the MQTT `properties/get` request as the vehicle refresh: the car sent a full 54-signal report about 11 seconds after one, which could replace the REST `condition-inquiry` wake. Still open: whether it wakes a car that has been asleep for 30+ minutes. Press **Test MQTT condition request** on a sleeping car and check the diagnostics download for the reply time and fresh timestamps.
+- [ ] End-of-charge check (beta8 and later): a download a few minutes after a charge stops, and another 10 to 20 minutes later once the car sleeps, to confirm the live charging status is held until REST catches up (REST lagged about 15 minutes at the start of a charge) and what `batteryChargeStatus` does at the target.
 - [ ] Add an install action to the firmware update entity (the `upgrade` write), the modern replacement for the `control/fota-plan` appointment in [#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74). Needs the vota upgrade call confirmed and a safe guard before it is wired. (The read-only firmware update entity itself shipped for the S07.)
 - [ ] `vot_strategy_list` still fails `APIGW_1_1_01_008 illegal parameter userId`. Capture the app's real `strategy/req` payload before trying again; until then the probe is left as is.
 - [ ] Mine `condition_v2` (`getCarConditionByCarId`): it returns a large superset of the poll, and its encodings match the **live MQTT** signals, not REST (65 of 65 shared populated fields were identical in the beta32 download), so the live-MQTT decoders apply and it could back entities over REST even on an S07 without live MQTT on. Outside temperature is not a win here: `environmentalTemp` sits at a constant `155` sentinel (the same reason it was dropped in beta16). The real unmapped targets are **front/rear defrost** (`frontDefrostStatus`, `frontDefrosterSwitch`, `AC_RearDefrosterSwitch`) and **AC air direction and level**; some populated fields are placeholders (`chargDeltMins` `8191`, `airConditioningSetTime` `31`), so each needs a known-state capture (defrost on, then off) to tell a real value from a sentinel. The full field list is in [docs/s07-condition-v2-fields.md](docs/s07-condition-v2-fields.md); background in [docs/diagnostics.md](docs/diagnostics.md). This is the likely source for the defrost task below.
@@ -26,9 +22,14 @@ Findings from work already done live in the docs, not here:
 
 ## Backburner
 
-- [ ] Entity-name translations. `strings.json` and `translations/en.json` carry all 117 entity names, but the other locale files (`es`, `it`, `nl`, `pt`) translate only the config and options flow and have no `entity` block, so every sensor, binary sensor and control shows its English name in those languages. Fill in the `entity` section for each (sensor, binary_sensor, device_tracker, update, switch, button) to match `en.json`. Low risk, purely additive; a good first contribution task.
+- **Entity-name translations: not doing.** Home Assistant builds a new entity's ID from its translated name, so a translated `entity` block would give non-English installs different entity IDs from the README, docs and example cards. `tests/test_translations.py` enforces English-only entity names; the config and options flow stay translated.
 - [ ] Charge plan validity ([#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74)): the S07's charging plan always reads `isValid: 0`, and the Charging schedule switch never sends the signed `charge/validity` command. The beta29 download surfaces a real `planId` (`chargePlanList[0].planId`) to test a `charge/validity` service against, but it is still the always-invalid plan; the `charge/plans` list endpoint still fails (`COMMON_1_1_01_001`). Check in the app whether turning the schedule on changes `isValid` before building anything.
 - [ ] OTA install appointment ([#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74)): prefer the 2.0 **vota** backend over the old unsigned `control/fota-plan`. vota works on the AU S07, and `ota_check_latest_version` returns `existLatest` plus a `taskId` and `estimatedInstallTime`, so the firmware update entity is the place to add an install action. Still schedules a real firmware install, so leave the write until the entity is in and we understand the vota upgrade/appointment call.
+
+## PHEV and range extender (EREV)
+
+- [ ] Get a diagnostics download from an S05 PHEV, S07 PHEV or EREV owner. REST fuel (`"fuel": "1"`) is asked of every car since 0.5.1-beta9 and mapped to the fuel sensors; a download shows whether the block arrives and its field names, the model code, the feature codes, and the live fuel signals.
+- [ ] S05 PHEV charging schedule: still disabled; it needs the add-then-delete plan flow Sunek0/ha-deepal-alternative uses.
 
 ## S05
 

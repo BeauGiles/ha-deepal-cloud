@@ -10,6 +10,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Fixed
 
+- **A network or server failure while renewing the session no longer asks you to sign in again.** Only a rejected login does; anything else is retried at the next poll. Found by Sunek0/ha-deepal-alternative.
+- **README and TODO updated** for the fuel sensors, the larger diagnostics capture and what still needs checking on a real car.
+- **Download diagnostics keeps the last 2000 REST and MQTT exchanges, up from 300.** That's roughly 4 hours of charging or driving (300 covered about 40 minutes), so a download taken a while after something happened still includes it. The file is about 2 MB.
+- **Removing the integration now deletes its saved lists of reported entities** instead of leaving them in Home Assistant's storage.
 - **S05 PHEV: a 400 A charging-current glitch is dropped.** The S05 PHEV has published 400 A while charging at about 17 A; its real peak is about 200 A. PHEV readings above 250 A are now unknown. The S05 BEV keeps its 600 A limit. Found by Sunek0/ha-deepal-alternative.
 - **S05: "not charging" (`ChrgSts 0`) now always means unplugged.** The raw cable field can stay at a stale "connected" after unplugging (for 25+ minutes of driving on a BEV and hours on a PHEV), which left Charging cable unknown or plugged in. Found by Sunek0/ha-deepal-alternative.
 - **S05: a charging schedule shorter than 30 minutes is refused before anything is sent.** The official S05 app refuses one, but the cloud accepted it. Applies to the Charging schedule switch, its start and end times, and `deepal.set_charge_window`. Found by Sunek0/ha-deepal-alternative.

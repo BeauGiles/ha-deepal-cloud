@@ -53,6 +53,7 @@ from .const import (
 )
 from .coordinator import DeepalDataUpdateCoordinator
 from .engineering_code import engineering_codes
+from .gating import async_remove_seen
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -161,6 +162,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _async_register_send_test_command_service(hass)
     _async_register_send_test_mqtt_command_service(hass)
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete what the entry saved on disk when it is removed."""
+    await async_remove_seen(hass, entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

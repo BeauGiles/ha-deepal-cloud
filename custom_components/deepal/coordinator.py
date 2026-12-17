@@ -653,6 +653,12 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise UpdateFailed(str(limited)) from limited
             except (DeepalApiError, DeepalAuthError) as refresh_err:
                 self._record_refresh_failure(refresh_err)
+                if is_transient_error(refresh_err):
+                    # A network or server failure while renewing the session
+                    # is not a bad login: retry at the next poll instead of
+                    # asking the user to sign in again (Sunek0/ha-deepal-
+                    # alternative v1.9.2-b7).
+                    raise UpdateFailed(f"Couldn't renew the Deepal session: {refresh_err}") from refresh_err
                 raise ConfigEntryAuthFailed(f"Authentication failed: {refresh_err}") from refresh_err
         except DeepalApiError as err:
             if isinstance(err, DeepalRateLimitError):

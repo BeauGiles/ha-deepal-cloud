@@ -17,7 +17,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.storage import Store
@@ -66,7 +66,7 @@ async def async_add_supported(
         for item in er.async_entries_for_config_entry(registry, entry.entry_id)
         if item.domain == platform
     }
-    store: Store[list[str]] = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_{platform}_seen")
+    store: Store[list[str]] = _seen_store(hass, entry.entry_id, platform)
     seen: set[str] = set((await store.async_load()) or [])
 
     to_add, pending = partition(candidates, existing=existing, seen=seen, data=coordinator.data or {})
@@ -89,3 +89,17 @@ async def async_add_supported(
         store.async_delay_save(lambda: sorted(seen), 5)
 
     entry.async_on_unload(coordinator.async_add_listener(_check))
+
+
+#: Platforms that add entities once the car reports them (async_add_supported).
+GATED_PLATFORMS = ("binary_sensor", "sensor")
+
+
+def _seen_store(hass: HomeAssistant, entry_id: str, platform: str) -> Store[list[str]]:
+    return Store(hass, 1, f"{DOMAIN}_{entry_id}_{platform}_seen")
+
+
+async def async_remove_seen(hass: HomeAssistant, entry_id: str) -> None:
+    """Delete an entry's saved lists of reported entities, when it is removed."""
+    for platform in GATED_PLATFORMS:
+        await _seen_store(hass, entry_id, platform).async_remove()
