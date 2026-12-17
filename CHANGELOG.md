@@ -2,7 +2,7 @@
 
 All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
-## [Unreleased]
+## [0.5.1-beta8] - 2026-12-17
 
 ### Changed
 

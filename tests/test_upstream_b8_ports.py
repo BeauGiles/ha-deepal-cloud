@@ -1,4 +1,4 @@
-"""Fixes ported from Sunek0/ha-deepal-alternative v1.9.2-b8."""
+"""0.5.1-beta8: S07 live charging status, and fixes ported from Sunek0/ha-deepal-alternative v1.9.2-b8."""
 
 from __future__ import annotations
 
