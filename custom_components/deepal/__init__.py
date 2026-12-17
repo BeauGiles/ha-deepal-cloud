@@ -93,20 +93,6 @@ _SEND_TEST_MQTT_COMMAND_SCHEMA = vol.Schema(
 )
 
 
-async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Migrate an older config entry."""
-    if entry.version > 1:
-        return False  # a downgrade from a newer, unknown version
-    if entry.minor_version < 2:
-        # Live MQTT is now on by default for the S07. Keep it off on entries
-        # that never chose, so updating doesn't change what they do.
-        options = dict(entry.options)
-        if CONF_ENABLE_LIVE_MQTT not in options and CONF_ENABLE_LIVE_MQTT not in entry.data:
-            options[CONF_ENABLE_LIVE_MQTT] = False
-        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
-    return True
-
-
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Deepal from a config entry."""
     _async_clear_legacy_token_invalid_issue(hass)

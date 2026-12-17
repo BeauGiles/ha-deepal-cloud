@@ -80,8 +80,6 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Deepal."""
 
     VERSION = 1
-    # 1.2: entries from before live MQTT defaulted on for the S07 keep it off.
-    MINOR_VERSION = 2
     _email_login: dict[str, Any]
     _phone_login: dict[str, Any]
     _login_result: dict[str, Any]

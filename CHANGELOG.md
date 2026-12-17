@@ -6,7 +6,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Changed
 
-- **Live MQTT is on by default for a newly added S07.** Without it an S07 only has REST, which lagged about 15 minutes at the start of a charge, and has no charging power, battery power, speed or live warning lights. An S07 added before this version keeps it off, so updating changes nothing; tick **Keep a live MQTT connection** under **Configure** to turn it on (see the README). The S05 and E07 are unchanged: opt-in on the S05, not available on the E07.
+- **Live MQTT is now on by default for every S07,** including existing installs that never changed the setting. Without it an S07 only has REST, which lagged about 15 minutes at the start of a charge, and has no charging power, battery power, speed or live warning lights. If you unticked **Keep a live MQTT connection** before, it stays off. The S05 stays opt-in; the E07 doesn't support it.
+- **README:** the supported vehicles table now lists each car's protocol (`TLV`, `MQTT`, `SDA-MQTT`).
 
 ## [0.5.1-beta9] - 2026-12-17
 
