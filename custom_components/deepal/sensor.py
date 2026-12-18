@@ -20,6 +20,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.recorder import get_instance as get_recorder_instance
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from .api import LIVE_CHARGE_STATES, mqtt_unmapped_attributes, sda_unmapped_attributes, tlv_unmapped_attributes
 from .const import (
@@ -647,7 +648,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         entry,
         coordinator,
         async_add_entities,
-        [(DeepalSensor(coordinator, description), _sensor_supported(description)) for description in SENSORS],
+        [
+            (
+                (DeepalOdometerSensor if description.key == "total_mileage" else DeepalSensor)(coordinator, description),
+                _sensor_supported(description),
+            )
+            for description in SENSORS
+        ],
         "sensor",
     )
 
@@ -895,6 +902,42 @@ def _number(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     return float(value)
+
+
+class DeepalOdometerSensor(DeepalSensor, RestoreEntity):
+    """The odometer, which must never step back.
+
+    REST sends whole kilometres and live reports a decimal, and the coordinator
+    keeps the decimal within the same kilometre. That memory was lost on a
+    restart, so the first REST poll stepped back (18540.7 to 18540 on an AU S07,
+    2026-12-17), which a total-increasing sensor records as a reset. The last
+    state is restored and seeds the coordinator's hold.
+    """
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        try:
+            restored = float(last.state) if last is not None else None
+        except (TypeError, ValueError):
+            restored = None
+        if restored is None:
+            return
+        self.coordinator.seed_odometer(restored)
+        self._restored_odometer = restored
+
+    @property
+    def native_value(self) -> Any:
+        value = super().native_value
+        return held_odometer(value, getattr(self, "_restored_odometer", None))
+
+
+def held_odometer(value: Any, restored: float | None) -> Any:
+    """Keep a restored reading over a lower one within the same kilometre."""
+    if isinstance(value, int | float) and not isinstance(value, bool) and restored is not None:
+        if restored > value and math.floor(restored) == math.floor(value):
+            return restored
+    return value
 
 
 class DeepalCabinFanSensor(DeepalEntity, SensorEntity):

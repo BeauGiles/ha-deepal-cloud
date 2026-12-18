@@ -350,6 +350,12 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_odometer = value
         return condition
 
+    def seed_odometer(self, value: float) -> None:
+        """Start the odometer hold from the value saved before a restart."""
+        last = getattr(self, "_last_odometer", None)
+        if not isinstance(last, int | float) or value > last:
+            self._last_odometer = value
+
     def _settle_charge_status(self, condition: dict[str, Any]) -> dict[str, Any]:
         """S05 only: a "charging" state with no current is not charging (see settle_charge_status)."""
         if not self.mqtt_commands_supported:
