@@ -173,3 +173,31 @@ def test_cma_app_reads_are_reads_only_and_trimmed():
     assert out["message_tags"]["error"].startswith("DeepalApiError")
     assert len(out["vehicle_model"]["rows"]) < 10  # lists trimmed
 
+
+
+def test_mqtt_request_test_listen_ending_is_not_an_error():
+    # The S07 answers get/res with no signals and then nothing comes before the
+    # listen window ends: the read times out, which is the end of the test.
+    async def read(config, token, *, trace=None):
+        trace.update(connected=True, request_sent_after_s=0.65, get_res_after_s=1.01, get_res_signals=[])
+        raise TimeoutError
+
+    trace = run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))
+    assert trace["result"] == "empty reply, no report" and "error" not in trace
+
+
+def test_mqtt_request_test_no_reply_before_the_window_ends():
+    async def read(config, token, *, trace=None):
+        trace.update(connected=True, request_sent_after_s=0.65)
+        raise TimeoutError
+
+    trace = run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))
+    assert trace["result"] == "no reply" and "error" not in trace
+
+
+def test_mqtt_request_test_timeout_before_the_request_is_an_error():
+    async def read(config, token, *, trace=None):
+        raise TimeoutError
+
+    trace = run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))
+    assert trace["result"] == "error" and trace["error"].startswith("TimeoutError")

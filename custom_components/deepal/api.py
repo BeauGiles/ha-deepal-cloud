@@ -3325,6 +3325,19 @@ class DeepalClient:
                 trace["result"] = "reply"
             else:
                 trace["result"] = "pushes only" if condition else "no data"
+        except TimeoutError as err:
+            if "request_sent_after_s" in trace:
+                # The listen window ran out with nothing more to read: that is
+                # the end of the test, not a failure. Only a timeout before the
+                # request went out (connecting or logging in) is an error.
+                if "get_res_after_s" in trace:
+                    trace["result"] = "reply" if trace.get("get_res_signals") else "empty reply, no report"
+                else:
+                    trace["result"] = "no reply"
+            else:
+                self._invalidate_mqtt_caches()
+                trace["result"] = "error"
+                trace["error"] = f"{type(err).__name__}: {err}"
         except Exception as err:  # noqa: BLE001 - diagnostics must never fail
             self._invalidate_mqtt_caches()
             trace["result"] = "error"
