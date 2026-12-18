@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **S07: a charge that stops now shows as Not charging straight away.** At the moment a charge stops, the car's live charging flag reads 3 (then 0 a little later), which wasn't recognised, so Charging stayed on until the next REST poll, up to a minute later. Seen at every pause of a throttled AC charge and when unplugging.
+
 ## [0.5.1-beta11] - 2026-12-17
 
 ### Fixed

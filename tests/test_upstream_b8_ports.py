@@ -309,3 +309,12 @@ def test_s05_waiting_for_schedule_is_plugged_in_not_charging():
     rest = _s05_rest_waiting_for_schedule({"charge": {"chargeStatus": 8, "chargeConStatus": 0}})
     assert rest["charge"]["chargeStatus"] == 1
     assert rest["charge"]["chargeConStatus"] == 3
+
+
+def test_a_stopped_charge_flag_reads_not_charging():
+    # 2026-12-17: at each pause of a throttled AC charge, and at unplugging,
+    # batteryChargeStatus went 1 -> 3 -> 0, with the gun still connected.
+    from custom_components.deepal.api import _live_plug_state
+
+    stopped = {"acChargeGunConnectionState": 1, "dcDhargeGunConnectionState": 0, "batteryChargeStatus": 3}
+    assert _live_plug_state(stopped)["chargeStatus"] == 1
