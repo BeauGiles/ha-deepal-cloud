@@ -80,3 +80,9 @@ def test_a_signed_command_is_never_resent_after_a_network_error(monkeypatch, reu
 @pytest.mark.parametrize(("saved", "restored"), [(22.5, 22.5), (18, 18.0), (40, None), ("x", None), (None, None)])
 def test_restored_target(saved, restored):
     assert restored_target_c(saved) == restored
+
+
+@pytest.mark.parametrize(("chrg_sts", "label"), [(5, "Paused"), (8, "Waiting"), (1, "Not Charging")])
+def test_s05_charging_status_names(chrg_sts, label):
+    condition = {"charge": {"chargeStatus": 1, "chargeConStatus": 3}, "rawMqtt": {"ChrgSts": chrg_sts}}
+    assert _charge_status_state(condition) == label
