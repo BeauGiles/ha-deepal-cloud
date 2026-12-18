@@ -52,7 +52,7 @@ Tested on an Australian S07 and a UK S07.
 | Dashboard warning lights | Only if the car sends them | Not seen on an S07 yet |
 | Live MQTT token lifetime | Leave live MQTT on for several days | Recovers when the login expires; how long the token lasts is unknown |
 | Location jump source | Leave redacted API logging on for a day | Two jumps on 2026-12-11, each right after a vehicle refresh |
-| MQTT commands | With remote commands on, call `deepal.send_test_mqtt_command` with the S05 lock shape (`Cnr_RR_ObjDrv`, `Door_Lock`, `{"MotCtrl": 1}` to lock) while the car is locked, first encrypted, then with **Encrypted** off; watch the car and the log | Never tried. The broker config lists `commands/req` and `commands/res`, and the car answered an encrypted `properties/get/req` with no signals, then pushed a full report |
+| MQTT commands | With remote commands on, call `deepal.send_test_mqtt_command` with the S05 lock shape (`Cnr_RR_ObjDrv`, `Door_Lock`, `{"MotCtrl": 1}` to lock) while the car is locked, first encrypted, then with **Encrypted** off; watch the car and the log | Never tried. The broker config lists `commands/req` and `commands/res`, and the car answers an encrypted `properties/get/req` with an empty `get/res`; whether a report follows as a reply is still open (see TODO.md) |
 | Other regions | Any non-AU S07 with live MQTT on | The CA hosts for Latin America, Middle East, Saudi and CIS are unknown |
 
 ## Deepal S05 (`MQTT`)
