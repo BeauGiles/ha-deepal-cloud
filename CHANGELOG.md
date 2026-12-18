@@ -6,6 +6,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Fixed
 
+- **S07: Charging status now says why a plugged-in car isn't charging.** With live MQTT it reads **Paused**, **Waiting** or **Charge Complete** from the car's own charging flag, instead of the REST value, which read Charge Complete at every solar pause. The flag's values follow the Deepal-platform labels in Sunek0/ha-mazda-6e-cx6e (0 not charging, 1 charging, 2 completed, 3 paused, 4 waiting); 3 is confirmed on an AU S07, 2 and 4 not yet. All of them read as not charging. An automation that waits for Charge Complete no longer fires on a solar pause.
+- **S05: Charging status shows Paused and Waiting too.** `ChrgSts` 5 (charge stopped with the cable in, seen with the wallbox switched off) reads **Paused**, and 8 (waiting for the charge schedule) reads **Waiting**, instead of Not Charging. The E07 is unchanged: its charging field has only shown idle and charging so far.
+- **Remote commands are never sent twice by themselves.** A timeout or dropped connection used to resend a signed command (lock, windows, boot, climate, lights, horn), which could honk twice. Now the command is tried once and reported as "may or may not have run"; its result check shows what the car did. Found by Sunek0/ha-mazda-6e-cx6e.
+- **A cabin temperature chosen while the climate is off survives a restart.** It's still sent with the next turn-on.
 - **S07: a charge that stops now shows as Not charging straight away.** At the moment a charge stops, the car's live charging flag reads 3 (then 0 a little later), which wasn't recognised, so Charging stayed on until the next REST poll, up to a minute later. Seen at every pause of a throttled AC charge and when unplugging.
 
 ## [0.5.1-beta11] - 2026-12-17

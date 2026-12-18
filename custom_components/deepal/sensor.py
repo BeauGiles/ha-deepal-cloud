@@ -21,7 +21,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.recorder import get_instance as get_recorder_instance
 
-from .api import mqtt_unmapped_attributes, sda_unmapped_attributes, tlv_unmapped_attributes
+from .api import LIVE_CHARGE_STATES, mqtt_unmapped_attributes, sda_unmapped_attributes, tlv_unmapped_attributes
 from .const import (
     CONF_ENABLE_API_LOGGING,
     DOMAIN,
@@ -851,6 +851,15 @@ def _charging_type(condition: dict[str, Any]) -> str | None:
 
 
 _CHARGE_STATUS_NAMES = {0: "Charge Complete", 1: "Not Charging", 6: "Charging"}
+#: S05 ChrgSts values with a more specific name than Not Charging.
+S05_CHARGE_STATE_NAMES = {5: "Paused", 8: "Waiting"}
+
+
+def _as_live_state(value: Any) -> int | None:
+    """A known live charging flag (see LIVE_CHARGE_STATES), or None."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or int(value) != value:
+        return None
+    return int(value) if int(value) in LIVE_CHARGE_STATES else None
 
 
 def _charge_status_state(condition: dict[str, Any]) -> str | None:
@@ -863,6 +872,19 @@ def _charge_status_state(condition: dict[str, Any]) -> str | None:
     value = _path_value(condition, ("charge", "chargeStatus"))
     if value is None:
         return None
+    if value != 6 and _plugged_in(condition):
+        # The car's own reason for not charging. S07 live MQTT: its charging
+        # flag (a solar pause read as Charge Complete from REST's 0 before).
+        # S05: ChrgSts 5 (stopped with the cable in, seen with the wallbox
+        # switched off) and 8 (waiting for the charge schedule).
+        raw = condition.get("rawMqtt")
+        raw = raw if isinstance(raw, dict) else {}
+        live = _as_live_state(raw.get("batteryChargeStatus"))
+        if live is not None and live != 1:
+            return LIVE_CHARGE_STATES[live]
+        s05 = raw.get("ChrgSts")
+        if s05 in S05_CHARGE_STATE_NAMES and not isinstance(s05, bool):
+            return S05_CHARGE_STATE_NAMES[s05]
     if value == 0 and _plugged_in(condition) is False:
         return "Not Charging"
     return _CHARGE_STATUS_NAMES.get(value, f"Unknown ({value})")
