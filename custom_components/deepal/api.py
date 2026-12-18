@@ -1768,6 +1768,10 @@ def _live_car_status(value: Any) -> int | None:
     return status if status in (1, 2) else None
 
 
+#: The S07's live ``batteryChargeStatus`` values; only 1 is charging.
+LIVE_CHARGE_STATES = {0: "Not Charging", 1: "Charging", 2: "Charge Complete", 3: "Paused", 4: "Waiting"}
+
+
 def _live_plug_state(params: dict[str, Any]) -> dict[str, Any]:
     """Translate the S07's live gun states onto the REST charge fields.
 
@@ -1788,11 +1792,13 @@ def _live_plug_state(params: dict[str, Any]) -> dict[str, Any]:
     # batteryChargeStatus is the live charging flag. On an AU S07 (2026-12-17,
     # 11 kW AC) it went 0 -> 1 with the 44 A current, while REST kept saying
     # chargeStatus 1 (not charging) for another 15 minutes. Only used with a gun
-    # connected, so regenerative braking never reads as charging. 3 is sent
-    # the moment a charge stops (seen 2026-12-17 at each pause of a throttled
-    # AC charge and at unplugging), before it settles to 0: not charging too.
+    # connected, so regenerative braking never reads as charging. The values
+    # follow the Deepal-platform enum Sunek0/ha-mazda-6e-cx6e (MIT) labels:
+    # 0 not charging, 1 charging, 2 completed, 3 paused, 4 waiting. 3 was
+    # seen on an AU S07 (2026-12-17) at each solar pause of an AC charge and
+    # at unplugging, then 0 once the charger gave up; 2 and 4 not yet seen.
     charging = _as_int(params.get("batteryChargeStatus"))
-    if state and charging in (0, 1, 3):
+    if state and charging in LIVE_CHARGE_STATES:
         state["chargeStatus"] = 6 if charging == 1 else 1
     return state
 
@@ -4355,11 +4361,19 @@ class DeepalClient:
             "vehicleId": vehicle_id,
         }
         signed_payload["sign"] = self.sign_payload(signed_payload, omit_keys=sign_omit_keys)
+        # Never resent by itself: a timeout or a dropped connection can come
+        # after the car already got the command, and a second copy would honk
+        # twice or undo a toggle (Sunek0/ha-mazda-6e-cx6e v0.4.0 fixed the same).
+        # The command's result check says whether it ran.
         try:
-            data = await self._post(path, signed_payload)
+            data = await self._post(path, signed_payload, retry=False)
         except DeepalRateLimitError:
             raise
-        except DeepalApiError:
+        except DeepalApiError as err:
+            if is_transient_error(err):
+                raise DeepalApiError(
+                    f"No answer from Deepal for the command, so it may or may not have run: {err}"
+                ) from err
             # A cached rcToken is a session, and sessions expire (the official
             # app itself asks for the control PIN again roughly weekly). We
             # only find out it's gone stale when the server rejects a command
@@ -4373,7 +4387,7 @@ class DeepalClient:
             await self.check_control_code(self.control_pin)
             signed_payload["rcToken"] = self.rc_token or ""
             signed_payload["sign"] = self.sign_payload(signed_payload, omit_keys=sign_omit_keys)
-            data = await self._post(path, signed_payload)
+            data = await self._post(path, signed_payload, retry=False)
         if not isinstance(data, dict) or not data.get("commandId"):
             raise DeepalApiError("Control command did not return commandId")
         return str(data["commandId"])

@@ -17,6 +17,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
 from .capabilities import filter_offered
@@ -95,7 +96,7 @@ _TemperatureProperties = (
 )
 
 
-class DeepalClimate(_TemperatureProperties, DeepalEntity, ClimateEntity):
+class DeepalClimate(_TemperatureProperties, DeepalEntity, RestoreEntity, ClimateEntity):
     """Thermostat-style entity for the car-wide HVAC state."""
 
     _attr_translation_key = "cabin_climate"
@@ -111,6 +112,16 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, ClimateEntity):
         # next turn-on, because the car only takes a temperature in an AC-on
         # command (sending one switches the AC on).
         self._pending_target_c: float | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Bring back a target chosen while the climate was off, after a restart."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is None or last.state != HVACMode.OFF:
+            return
+        self._pending_target_c = restored_target_c(last.attributes.get("temperature"))
+        if self._pending_target_c is not None and self.hvac_mode == HVACMode.HEAT_COOL:
+            self._pending_target_c = None  # switched on meanwhile: the car's target applies
 
     def _current_temperature_c(self) -> float | None:
         return _tenths_c((self.condition.get("hvac") or {}).get("insideTemp"))
@@ -271,3 +282,10 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, ClimateEntity):
             self.raise_command_reauth_required(err)
         except (DeepalApiError, DeepalCommandNotReady) as err:
             raise HomeAssistantError(f"Deepal test AC command failed: {err}") from err
+
+
+def restored_target_c(value: Any) -> float | None:
+    """A saved target temperature, if it is a number the car accepts."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if AC_MIN_TEMP_C <= value <= AC_MAX_TEMP_C else None
