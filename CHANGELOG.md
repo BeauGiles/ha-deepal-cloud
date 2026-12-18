@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta12] - 2026-12-18
+
 ### Fixed
 
 - **The odometer no longer steps back after a restart.** The decimal from live MQTT was forgotten on a restart, so the first REST poll's whole kilometre (18540.7 to 18540) was recorded as a reset of a total-increasing sensor and logged a warning. The last reading is now restored and held within the same kilometre.
