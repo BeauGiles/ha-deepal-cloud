@@ -62,6 +62,18 @@ The S07 column was steady across downloads on an Australian S07 (2026-12-11 to 1
 
 `vot_strategy_list` needs a captured `strategy/req` payload from the app before the gateway will accept it. `car/setting` probably needs a car-sharing ID. `smart_trips` was dropped in beta32 after returning `500012` (no trips set) on every download. See [issue #74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74) for these and the write commands that used to be probed by mistake.
 
+**Tried and dropped (AU S07, 0.5.1-beta5, 2026-12-16).** These were probed and returned nothing usable, so they no longer run. Don't add them back without a new reason.
+
+| Endpoint | Result | Removed in |
+| --- | --- | --- |
+| `intl-app-car-control/api/heating-plans/query/list` (battery preheat plans, from the Mazda app on the same Changan backend) | ⚠️ 404: not served by Deepal's gateway, while other reads through the same gateway answered | [#147](https://github.com/BeauGiles/ha-deepal-cloud/pull/147) |
+| `intl-app-user/api/vital-signs/query-list` | ⚠️ 404 | [#147](https://github.com/BeauGiles/ha-deepal-cloud/pull/147) |
+| `shares/list` and the other shared-user lists | ⚠️ `HW_1_1_01_001` or other errors | [#147](https://github.com/BeauGiles/ha-deepal-cloud/pull/147) |
+| Latest message, `getProtocolTypeByCarId` | ⚠️ errors | [#147](https://github.com/BeauGiles/ha-deepal-cloud/pull/147) |
+| The six energy-screen endpoints (`energy_stats`) | ⚠️ 404 under both `/app-apigw` and `/appgw` | [#147](https://github.com/BeauGiles/ha-deepal-cloud/pull/147) |
+
+The heating-plans write calls (`add-plan`, `update-plan`, `plan-availability`) were never sent. Not tried yet: the condition read's `airConditionPlan` / `departurePlan` criteria (Mazda sends them as `"0"`), which might return a cabin pre-conditioning schedule. They're only worth trying once a schedule is set in the app, since `departure-plans/plan-list` is still empty.
+
 `condition_v2` (`getCarConditionByCarId`) is the most promising of these. On the AU S07 it returned a `serviceConditionList` of 342 `car_condition` attributes (about 88 populated) plus `THU_Service`, `BDC_Service` and `BMS_Service` blocks, a superset of the REST poll. It holds signals the integration doesn't map: `frontDefrostStatus` / `frontDefrosterSwitch`, `constantTempCabinStatus`, air direction and level, sentry-mode attributes and insulation resistance. Its encodings match the **live MQTT** signals rather than the REST poll: all 65 shared populated fields were identical in the beta32 download (`driverSeatHeatStatus` reads `6`, the live gear code, and locks read `3` for no reading). So the live-MQTT decoders apply, and it could back entities over REST even on an S07 without live MQTT on. The genuinely unmapped, still-live targets are front and rear defrost (`frontDefrostStatus`, `frontDefrosterSwitch`, `AC_RearDefrosterSwitch`) and AC air direction and level, each needing a known-state capture to decode. A populated field is not always real, though: `environmentalTemp` (车外温度) sits at a constant `155` sentinel, so it is not a usable outside temperature (the same reason it was dropped in beta16), and `chargDeltMins` `8191` and `airConditioningSetTime` `31` look like placeholders too. The full field list is in [s07-condition-v2-fields.md](s07-condition-v2-fields.md).
 
 The two `ota_*` probes at the bottom run only for the S05 (and MQTT-fallback) path: they are the REST reads behind the S07's OTA status sensor and software version, and whether an S05 answers them is the question an S05 download would settle (the S05 section of [TODO.md](../TODO.md)).
