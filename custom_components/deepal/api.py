@@ -1788,9 +1788,11 @@ def _live_plug_state(params: dict[str, Any]) -> dict[str, Any]:
     # batteryChargeStatus is the live charging flag. On an AU S07 (2026-12-17,
     # 11 kW AC) it went 0 -> 1 with the 44 A current, while REST kept saying
     # chargeStatus 1 (not charging) for another 15 minutes. Only used with a gun
-    # connected, so regenerative braking never reads as charging.
+    # connected, so regenerative braking never reads as charging. 3 is sent
+    # the moment a charge stops (seen 2026-12-17 at each pause of a throttled
+    # AC charge and at unplugging), before it settles to 0: not charging too.
     charging = _as_int(params.get("batteryChargeStatus"))
-    if state and charging in (0, 1):
+    if state and charging in (0, 1, 3):
         state["chargeStatus"] = 6 if charging == 1 else 1
     return state
 
