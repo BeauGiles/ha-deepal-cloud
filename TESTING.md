@@ -23,6 +23,7 @@ Tested on an Australian S07 and a UK S07.
 - **Locks over live MQTT:** 0 = locked, 1 = unlocked. Unlocked on entry, auto-locked once moving, unlocked and locked again on exit.
 - **Location tracker:** follows the car on a drive with live MQTT on. One-off jumps of about 74 km are held back, and a drive home switched Away to Home with no jumps.
 - **GPS outage, 2026-12-14 to 2026-12-22:** the tracker went unknown at 15:19 on 14 December (Sydney time), when the car began sending `0,0` with no satellites, and came back by itself at 08:46 on 22 December, on beta12, with 7 to 10 satellites. It then followed two trips with no extra Home / Away changes. The cause is not known.
+- **Location check in diagnostics (beta13, 2026-12-22):** `location_check` now compares the live position with the one REST sent. On a parked AU S07 they were 0 m and 0 s apart (closest `as_is`, 7 decimals each), so both use plain degrees. Not yet compared while driving.
 - **Vehicle status (poll):** 1 (In use) on every drive over a week, 2 (Parked) otherwise. With live MQTT on, the poll's value rarely changes, because the vehicle refresh is skipped while pushes arrive (see the live row below).
 - **Fewer cloud calls (beta11):** about 1 call a minute with the defaults.
 - **No outside temperature:** the live `environmentalTemp` read 155 in every download on 2026-12-11 while a weather station at the same place went from 16 to 35 °C, so it isn't mapped from beta16.
