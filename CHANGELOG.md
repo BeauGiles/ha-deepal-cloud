@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta13] - 2026-12-22
+
 ### Fixed
 
 - **Test MQTT condition request (S07): the end of the listen is no longer reported as an error.** When the car answered and then sent nothing more before the 18-second listen ended, the result read "error" with `TimeoutError`. It now reads **empty reply, no report** (the S07's usual answer), **reply** or **no reply**. A timeout while connecting or logging in, before the request is sent, is still an error.
