@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import (
@@ -107,6 +108,11 @@ _EVENT_PRIVATE_KEYS = frozenset(
 _EVENT_TIMESTAMP_KEYS = frozenset({"latestDate", "lastUpdatedTime", "dt", "ts"})
 
 
+def unplug_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    """Where the S07's unplugged state is kept across restarts."""
+    return Store(hass, 1, f"{DOMAIN}_{entry_id}_unplugged")
+
+
 class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Fetch vehicle list and condition data."""
 
@@ -115,6 +121,11 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     #: The last real seat heat/vent gears, shown while the car sends -1 (no reading).
     _last_seat_gears: dict[str, dict[str, int]] | None = None
+
+    #: S07: what REST's charge data said while the live gun states showed nothing
+    #: plugged in. Saved, so a restart doesn't bring a stale "Charging" back.
+    _saved_unplug: tuple[Any, ...] | None = None
+    _unplug_store: Store[dict[str, Any]] | None = None
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: DeepalClient, vehicle_id: str) -> None:
         super().__init__(
@@ -149,6 +160,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # re-applied over a REST poll that is older than it.
         self._live_overlay: dict[str, Any] | None = None
         self._live_overlay_at_ms = 0
+        # S07: the position from the last REST poll, before live values are
+        # merged over it. Only the diagnostics location check reads it.
+        self.rest_location: dict[str, Any] | None = None
         # The last live fan level, and whether it was seen going from running to
         # stopped (climate off) with nothing newer since.
         self._last_live_fan: float | None = None
@@ -156,6 +170,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._rest_charge_at_unplug: tuple[Any, ...] | None = None
         self._rest_charge_at_live_status: tuple[Any, ...] | None = None
         self._live_status: dict[str, Any] | None = None
+
+    async def async_load_saved_unplug(self) -> None:
+        """Restore the S07's unplugged state, before the first refresh."""
+        self._unplug_store = unplug_store(self.hass, self.entry.entry_id)
+        stored = await self._unplug_store.async_load()
+        saved = stored.get("rest_charge") if isinstance(stored, dict) else None
+        # JSON turned the tuple into a list, which would never compare equal.
+        self._saved_unplug = tuple(saved) if isinstance(saved, list) else None
 
     def start_live_mqtt_session(self) -> None:
         """Start the live MQTT session as a background task tied to this entry.
@@ -429,6 +451,40 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _merge_live_into_rest(self, condition: dict[str, Any]) -> dict[str, Any]:
         """Combine a fresh S07 REST condition with the latest live push."""
+        self.rest_location = condition.get("locationGeo") if self.location_enabled else None
+        rest_charge = _charge_fingerprint(condition.get("charge"))
+        return self._hold_saved_unplug(self._combine_live_and_rest(condition), rest_charge)
+
+    def _hold_saved_unplug(self, condition: dict[str, Any], rest_charge: tuple[Any, ...]) -> dict[str, Any]:
+        """Keep the S07 unplugged after a restart, until live data or a REST change says otherwise.
+
+        _keep_live_plug_state does this from the live overlay, which a restart
+        empties. A sleeping car pushes nothing, so REST's old "charging" could
+        otherwise stay up until the car next wakes. Idea from
+        Sunek0/ha-deepal-alternative v1.10.0.
+        """
+        live = (self._live_overlay or {}).get("charge") or {}
+        guns = (live.get("chargeConStatus"), live.get("dcChargeGunConnectStatus"))
+        if 3 not in guns and None in guns:  # no live word on the guns yet
+            if self._saved_unplug is None or rest_charge != self._saved_unplug:
+                self._save_unplug(None)
+                return condition
+            return {**condition, "charge": {**(condition.get("charge") or {}), **_UNPLUGGED_VALUES}}
+        charge = condition.get("charge") or {}
+        unplugged = guns == (0, 0) and all(charge.get(key) == 0 for key in _UNPLUGGED_FIELDS[:2])
+        self._save_unplug(rest_charge if unplugged else None)
+        return condition
+
+    def _save_unplug(self, rest_charge: tuple[Any, ...] | None) -> None:
+        if rest_charge == self._saved_unplug:
+            return
+        self._saved_unplug = rest_charge
+        if self._unplug_store is not None:
+            self._unplug_store.async_delay_save(
+                lambda: {"rest_charge": None if self._saved_unplug is None else list(self._saved_unplug)}, 5
+            )
+
+    def _combine_live_and_rest(self, condition: dict[str, Any]) -> dict[str, Any]:
         self._expire_volatile_live_values()
         if self._overlay_is_newer(condition):
             # A REST poll older than the last live push would otherwise roll
@@ -835,6 +891,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         vehicles = await self._async_vehicle_list()
         vehicle = self._vehicle_from_list(vehicles) or {}
         self.client.drive_side = vehicle.get("driveSeatPosition")
+        self.client.absolute_humidity = vehicle_uses_mqtt(vehicle) and not vehicle_uses_sda(vehicle)
         if vehicle_uses_sda(vehicle):
             condition = await self.client.sda_condition(self.vehicle_id)
         elif vehicle_uses_mqtt(vehicle):
@@ -1275,6 +1332,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
 #: The REST charge fields a live "nothing plugged in" replaces.
 _UNPLUGGED_FIELDS = ("chargeConStatus", "dcChargeGunConnectStatus", "chargeStatus", "remainChargeTime")
+#: What a live "both guns out" sets them to (see api._live_plug_state).
+_UNPLUGGED_VALUES = dict(zip(_UNPLUGGED_FIELDS, (0, 0, 1, 0), strict=True))
 
 
 def _s05_rest_waiting_for_schedule(condition: dict[str, Any]) -> dict[str, Any]:

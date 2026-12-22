@@ -48,6 +48,7 @@ from .const import (
     vehicle_uses_sda,
     vehicle_uses_tlv,
 )
+from .device_tracker import _gps_seconds
 
 TO_REDACT = {
     CONF_ACCESS_TOKEN,
@@ -121,16 +122,19 @@ def _capped(distance: float | None) -> float | str | None:
     return round(distance, 1) if distance <= _LOCATION_CHECK_CAP_M else f"over {_LOCATION_CHECK_CAP_M // 1000} km"
 
 
-def location_check(condition: dict[str, Any]) -> dict[str, Any] | None:
+def location_check(condition: dict[str, Any], rest: dict[str, Any] | None) -> dict[str, Any] | None:
     """Compare the S07's live MQTT position with its REST position, without revealing either.
 
     Reports only the distance between them (capped), the distance under a few
     common alternative encodings, the GPS time difference, and the format of
     each value (type and decimal places). If ``as_is`` is a few metres, the
     MQTT position uses the same format as REST and can be mapped as it is.
+
+    ``rest`` is the position as REST sent it. The condition's own
+    ``locationGeo`` won't do: live pushes are merged over it, so it would
+    compare the live position with itself.
     """
     raw = condition.get("rawMqtt")
-    rest = condition.get("locationGeo")
     if not isinstance(raw, dict) or not isinstance(rest, dict):
         return None
     mqtt_lat, mqtt_lng = raw.get("lat"), raw.get("lng")
@@ -161,8 +165,9 @@ def location_check(condition: dict[str, Any]) -> dict[str, Any] | None:
     report["distance_m"] = distances
     numeric = {name: d for name, d in distances.items() if isinstance(d, float)}
     report["closest"] = min(numeric, key=numeric.get) if numeric else None
-    mqtt_time, rest_time = _coordinate(raw.get("gpsTime")), _coordinate(rest.get("gpsTime"))
-    report["gps_time_difference"] = None if mqtt_time is None or rest_time is None else mqtt_time - rest_time
+    # The car sends GPS time as text ("2026-12-22 11:41:25"), or epoch s/ms.
+    mqtt_time, rest_time = _gps_seconds(raw.get("gpsTime")), _gps_seconds(rest.get("gpsTime"))
+    report["gps_time_difference_s"] = None if mqtt_time is None or rest_time is None else mqtt_time - rest_time
     report["location_switch"] = rest.get("locationSwitch")
     return report
 
@@ -321,7 +326,7 @@ async def async_get_config_entry_diagnostics(
         ),
         # S07 only: how far the live MQTT position is from the REST one,
         # without either position (see location_check).
-        "location_check": location_check(condition) if vehicle_uses_tlv(vehicle) else None,
+        "location_check": location_check(condition, coordinator.rest_location) if vehicle_uses_tlv(vehicle) else None,
         "mqtt_topics": client.last_mqtt_topics,
         # Recent REST/MQTT exchanges, already redacted when captured. Only
         # filled while "Enable redacted API logging" is on.

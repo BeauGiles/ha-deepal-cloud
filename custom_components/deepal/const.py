@@ -300,8 +300,9 @@ _EUROPE_REGION = {
 # no authentication and returns exactly the countries that cluster serves.
 # The host strings themselves are also present in the official app binary
 # (v1.12.0, 2026-11). None of them have a dedicated "ca-*" host in the
-# binary, so - same as APAC above - the CA/MQTT (S05) gateway is
-# deliberately left on the European default rather than guessed.
+# binary. LatAm serves the CA/MQTT gateway from its main host, per
+# Sunek0/ha-deepal-alternative v1.10.0 (not checked here); for the other
+# three it is deliberately left on the European default rather than guessed.
 #
 # NOTE: no country on any of these four clusters has been confirmed working
 # end-to-end (login, vehicle linking) through this integration - only that
@@ -312,7 +313,7 @@ _EUROPE_REGION = {
 _LATAM_REGION = {
     "base_url": "https://m.mx.changanauto.link",
     "sda_base_url": "https://sda-m.mx.changanauto.link",
-    "ca_base_url": CA_BASE_URL,
+    "ca_base_url": "https://m.mx.changanauto.link",
     "gateway": DEFAULT_GATEWAY,
 }
 

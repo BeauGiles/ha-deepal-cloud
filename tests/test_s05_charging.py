@@ -167,7 +167,8 @@ class TestWholeReport:
         assert charge["chargeCurrent"] == 60.5
 
     def test_humidity_in_a_report(self):
-        assert mqtt({"innerHumidity": 453})["hvac"]["insideHumidity"] == 45.3
+        # Absolute humidity in tenths of g/m3: 11.1 g/m3 at 25 C.
+        assert mqtt({"innerHumidity": 111, "vehicleTemperature": 25})["hvac"]["insideHumidity"] == pytest.approx(48.2, abs=0.3)
 
 
 class TestOutsideTemperature:

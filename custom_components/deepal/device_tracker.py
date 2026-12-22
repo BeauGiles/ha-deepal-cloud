@@ -4,8 +4,8 @@ Ported from danperks/ha-deepal. On the S05 (literal MQTT) ``locationGeo`` is
 mapped from MQTT telemetry in ``api.py``'s ``_mqtt_condition_from_params``.
 The S07 (TLV) REST condition carries its own top-level ``locationGeo`` block
 with the same keys (confirmed on an Australian S07 with location sharing on).
-Its live MQTT pushes carry ``lat``/``lng`` too, but those aren't mapped until
-their encoding is checked against REST. The E07
+Its live MQTT pushes carry the position in the same format, so with live MQTT
+on they move the tracker between polls. The E07
 (SDA-MQTT) condition has no location, so it gets no tracker.
 """
 

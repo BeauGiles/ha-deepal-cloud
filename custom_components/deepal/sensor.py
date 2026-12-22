@@ -22,7 +22,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.recorder import get_instance as get_recorder_instance
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .api import LIVE_CHARGE_STATES, mqtt_unmapped_attributes, sda_unmapped_attributes, tlv_unmapped_attributes
+from .api import (
+    LIVE_CHARGE_STATES,
+    absolute_humidity,
+    mqtt_unmapped_attributes,
+    sda_unmapped_attributes,
+    tlv_unmapped_attributes,
+)
 from .const import (
     CONF_ENABLE_API_LOGGING,
     DOMAIN,
@@ -571,24 +577,17 @@ def _tire_pressures(condition: dict[str, Any]) -> list[float]:
 
 
 def _humidity_attributes(condition: dict[str, Any]) -> dict[str, Any] | None:
-    """S05 only: the raw humidity value and cabin temperature, for checking units.
-
-    If the raw value is absolute humidity (g/m3, as RaiAnsar/my-deepal reads it)
-    rather than a percentage, the relative humidity follows from the cabin
-    temperature (Magnus formula), shown alongside for comparison.
-    """
+    """S05 only: the absolute humidity the car sends, which the percentage is worked out from."""
     hvac = condition.get("hvac") or {}
     raw = hvac.get("insideHumidityRaw")
     if not isinstance(raw, int | float):
         return None
     inside = hvac.get("insideTemp")
-    cabin_c = inside / 10 if isinstance(inside, int | float) else None
-    attributes: dict[str, Any] = {"raw_value": raw, "cabin_temperature": cabin_c}
-    if cabin_c is not None:
-        absolute = raw / 10 if raw > 100 else raw
-        saturation = 216.7 * (6.112 * math.exp(17.62 * cabin_c / (243.12 + cabin_c))) / (273.15 + cabin_c)
-        attributes["if_absolute_g_m3_percent"] = round(min(100.0, max(0.0, absolute / saturation * 100)))
-    return attributes
+    return {
+        "raw_value": raw,
+        "absolute_humidity_g_m3": absolute_humidity(raw),
+        "cabin_temperature": inside / 10 if isinstance(inside, int | float) else None,
+    }
 
 
 def _sensor_supported(description: DeepalSensorDescription):
@@ -1195,7 +1194,11 @@ def _steering_wheel_heater_state(data: dict[str, Any]) -> str | None:
     level = vehicle_status.get("steeringWheelHeaterLevel")
     if heater_on is None and level is None:
         return None
-    if not heater_on or not level:
+    if not heater_on:
+        return "Off"
+    if level is None:
+        return "On"  # the S05 and S07 only say on or off
+    if level == 0:
         return "Off"
     if level == 1:
         return "Low"

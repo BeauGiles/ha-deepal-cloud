@@ -1459,7 +1459,7 @@ def _mqtt_charge_currents(
 
 
 def _humidity_percent(value: Any) -> float | None:
-    """Cabin humidity in percent. The S05 sends a percentage or tenths of a percent.
+    """Cabin humidity in percent, for the S07 (the S05 sends absolute humidity).
 
     Zero is the car's "no reading" placeholder (Sunek0 saw it alternate with real
     values on a parked PHEV), and a cabin is never at 0%, so it is unknown.
@@ -1470,6 +1470,39 @@ def _humidity_percent(value: Any) -> float | None:
     if humidity > 100:
         humidity /= 10
     return humidity if 0 < humidity <= 100 else None
+
+
+def absolute_humidity(value: Any) -> float | None:
+    """S05 cabin humidity in g/m3. It is sent in tenths: 111 is 11.1 g/m3.
+
+    Not a percentage: readings of 34-157 on real S05s at 23-28.5 C only make
+    sense as g/m3 (Sunek0/ha-deepal-alternative and manuelem1984/dec_deepal).
+    Zero is the "no reading" placeholder of a sleeping module.
+    """
+    raw = _as_float(value)
+    return round(raw / 10, 1) if raw is not None and 0 < raw <= 1000 else None
+
+
+def _relative_humidity(raw: Any, cabin_c: float | None) -> float | None:
+    """Relative humidity (%) from the S05's raw reading and the cabin temperature (Magnus formula)."""
+    absolute = absolute_humidity(raw)
+    if absolute is None or cabin_c is None or not -45 <= cabin_c <= 85:
+        return None
+    saturation = 216.7 * 6.112 * math.exp(17.62 * cabin_c / (243.12 + cabin_c)) / (273.15 + cabin_c)
+    return round(min(100.0, 100 * absolute / saturation), 1)
+
+
+def _s05_seat_level(value: Any) -> int | None:
+    """S05 seat gear over MQTT: 0-3, with 6 also meaning off. Anything else is no reading."""
+    level = _as_int(value)
+    if level == 6:
+        return 0
+    return level if level in (0, 1, 2, 3) else None
+
+
+def _s05_steering_heat(value: Any) -> int | None:
+    """S05 steering wheel heater over MQTT as 0/1: 2 is on, 1 and 0 are off (not a level)."""
+    return {0: 0, 1: 0, 2: 1}.get(_as_int(value))
 
 
 def clamp_ac_temperature(target_c: float) -> float:
@@ -1506,14 +1539,14 @@ def _mqtt_condition_from_params(
     )
     seat_left, seat_right = _front_pair(
         {
-            "level": _as_int(params.get("driverSeatHeatStatus")),
-            "heatStatus": _as_int(params.get("driverSeatHeatStatus")),
-            "ventStatus": _as_int(params.get("driverSeatAirStatus")),
+            "level": _s05_seat_level(params.get("driverSeatHeatStatus")),
+            "heatStatus": _s05_seat_level(params.get("driverSeatHeatStatus")),
+            "ventStatus": _s05_seat_level(params.get("driverSeatAirStatus")),
         },
         {
-            "level": _as_int(params.get("passengerSeatHeatStatus")),
-            "heatStatus": _as_int(params.get("passengerSeatHeatStatus")),
-            "ventStatus": _as_int(params.get("passengerSeatAirStatus")),
+            "level": _s05_seat_level(params.get("passengerSeatHeatStatus")),
+            "heatStatus": _s05_seat_level(params.get("passengerSeatHeatStatus")),
+            "ventStatus": _s05_seat_level(params.get("passengerSeatAirStatus")),
         },
         drive_side,
         legacy_driver_left=False,
@@ -1535,8 +1568,7 @@ def _mqtt_condition_from_params(
             "connectStatus": 1,
             "powerStatus": _as_int(params.get("powerStatusFeedBack")),
             "epbSts": _as_int(params.get("electronichandbrakeStatus")),
-            "steeringWheelHeater": _as_int(params.get("steeringWheelHeating")),
-            "steeringWheelHeaterLevel": _as_int(params.get("steeringWheelHeating")),
+            "steeringWheelHeater": _s05_steering_heat(params.get("steeringWheelHeating")),
             # HV battery insulation resistance (diagnostic). The unit is a guess
             # (the raw value is in the thousands, consistent with kOhm); reported
             # read-only, nothing acts on it.
@@ -1546,9 +1578,10 @@ def _mqtt_condition_from_params(
             "insideTemp": _as_float(params.get("vehicleTemperature")) * 10
             if _as_float(params.get("vehicleTemperature")) is not None
             else None,
-            "insideHumidity": _humidity_percent(params.get("innerHumidity")),
-            # The raw value, unconverted, so S05 owners can check whether it is
-            # a percentage (as read here) or absolute humidity in g/m3.
+            "insideHumidity": _relative_humidity(
+                params.get("innerHumidity"), _as_float(params.get("vehicleTemperature"))
+            ),
+            # Tenths of g/m3, for the sensor's attributes.
             "insideHumidityRaw": _as_float(params.get("innerHumidity")),
             "outsideTemp": _tenths(_first(params, "outsideTemperature", "externalTemperature")),
             "remoteTemp": _as_float(params.get("airConditioningSetTemperature")) * 10
@@ -2071,6 +2104,10 @@ class DeepalTokens:
 
 class DeepalClient:
     """Minimal client for captured Deepal cloud endpoints."""
+
+    #: Whether the car's humidity is absolute (S05) rather than a percentage.
+    #: Set by the coordinator, like drive_side, once the car is known.
+    absolute_humidity: bool = False
 
     def __init__(
         self,
@@ -2633,8 +2670,12 @@ class DeepalClient:
             data.pop("fuel", None)
         hvac = data.get("hvac")
         if isinstance(hvac, dict) and "insideHumidity" in hvac:
-            # The car sends a percentage or tenths of a percent (453 means 45.3%).
-            hvac["insideHumidity"] = _humidity_percent(hvac["insideHumidity"])
+            if self.absolute_humidity:
+                raw, inside = _as_float(hvac["insideHumidity"]), _as_float(hvac.get("insideTemp"))
+                hvac["insideHumidityRaw"] = raw
+                hvac["insideHumidity"] = _relative_humidity(raw, inside / 10 if inside is not None else None)
+            else:
+                hvac["insideHumidity"] = _humidity_percent(hvac["insideHumidity"])
         return data
 
     async def probe_function_config(self, vehicle_id: str, *, v2: bool = False) -> Any:
