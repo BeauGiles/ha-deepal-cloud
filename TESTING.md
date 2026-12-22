@@ -22,6 +22,7 @@ Tested on an Australian S07 and a UK S07.
 - **Charge Complete only with a plug in (beta12):** the poll's "complete" with nothing plugged in now shows Not Charging.
 - **Locks over live MQTT:** 0 = locked, 1 = unlocked. Unlocked on entry, auto-locked once moving, unlocked and locked again on exit.
 - **Location tracker:** follows the car on a drive with live MQTT on. One-off jumps of about 74 km are held back, and a drive home switched Away to Home with no jumps.
+- **GPS outage, 2026-12-14 to 2026-12-22:** the tracker went unknown at 15:19 on 14 December (Sydney time), when the car began sending `0,0` with no satellites, and came back by itself at 08:46 on 22 December, on beta12, with 7 to 10 satellites. It then followed two trips with no extra Home / Away changes. The cause is not known.
 - **Vehicle status (poll):** 1 (In use) on every drive over a week, 2 (Parked) otherwise. With live MQTT on, the poll's value rarely changes, because the vehicle refresh is skipped while pushes arrive (see the live row below).
 - **Fewer cloud calls (beta11):** about 1 call a minute with the defaults.
 - **No outside temperature:** the live `environmentalTemp` read 155 in every download on 2026-12-11 while a weather station at the same place went from 16 to 35 °C, so it isn't mapped from beta16.
@@ -53,7 +54,7 @@ Tested on an Australian S07 and a UK S07.
 | Live MQTT token lifetime | Leave live MQTT on for several days | Recovers when the login expires; how long the token lasts is unknown |
 | Location jump source | Leave redacted API logging on for a day | Two jumps on 2026-12-11, each right after a vehicle refresh |
 | MQTT commands | With remote commands on, call `deepal.send_test_mqtt_command` with the S05 lock shape (`Cnr_RR_ObjDrv`, `Door_Lock`, `{"MotCtrl": 1}` to lock) while the car is locked, first encrypted, then with **Encrypted** off; watch the car and the log | Never tried. The broker config lists `commands/req` and `commands/res`, and the car answers an encrypted `properties/get/req` with an empty `get/res`; whether a report follows as a reply is still open (see TODO.md) |
-| Other regions | Any non-AU S07 with live MQTT on | The CA hosts for Latin America, Middle East, Saudi and CIS are unknown |
+| Other regions | Any non-AU S07 with live MQTT on | The CA host for Latin America comes from Sunek0/ha-deepal-alternative and is untested; those for the Middle East, Saudi and CIS are unknown |
 
 ## Deepal S05 (`MQTT`)
 
@@ -61,6 +62,7 @@ Telemetry was used by upstream owners (Portugal, Israel). **Nothing in this fork
 
 ### Needs checking
 
+- Cabin humidity, steering wheel heater and front seat levels after the 2026-12-22 changes: compare each with the car, on and off.
 - Every value in the S05 column of the README, with a diagnostics download.
 - Charging status, cable and DC gun (the MQTT charging-state mapping).
 - Wake and refresh.

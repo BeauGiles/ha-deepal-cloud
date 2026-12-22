@@ -7,6 +7,13 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 ### Fixed
 
 - **Test MQTT condition request (S07): the end of the listen is no longer reported as an error.** When the car answered and then sent nothing more before the 18-second listen ended, the result read "error" with `TimeoutError`. It now reads **empty reply, no report** (the S07's usual answer), **reply** or **no reply**. A timeout while connecting or logging in, before the request is sent, is still an error.
+- **S07: the location check in the diagnostics download compares the right positions again.** Since live pushes started moving the tracker, `location_check` compared the live position with itself, so it always read 0 m. It now uses the position REST sent. The GPS time difference also works with the text times the car sends (it was always empty), and is now `gps_time_difference_s`, in seconds.
+- **S07: an unplugged car stays unplugged after a restart.** REST can keep saying "charging" long after the cable is out. The live "nothing plugged in" already overruled that, but a Home Assistant restart forgot it, so the old charge could come back until the car next woke. It's now saved, and ends when the car reports a cable or REST's charge data changes. From Sunek0/ha-deepal-alternative v1.10.0.
+- **S05: Cabin humidity is worked out from absolute humidity.** The car sends tenths of g/m³, not a percentage, so readings jumped between values such as 97 % and 11.8 %. The percentage now comes from that and the cabin temperature, over MQTT and REST. Real S05 readings in Sunek0/ha-deepal-alternative and manuelem1984/dec_deepal settle the question left open in beta7. The `if_absolute_g_m3_percent` attribute is replaced by `absolute_humidity_g_m3`. The S07 sends a percentage and is unchanged.
+- **S05: the steering wheel heater no longer reads on while it's off.** Over MQTT 2 is on, and 1 and 0 are off.
+- **S05: a seat that is off no longer reads as level 6.** Over MQTT 6 means off.
+- **S07: the Steering wheel heater sensor shows On.** It read Off even with the heater on, because the S07 sends no heat level. The switch was right. On both cars the sensor now reads On or Off.
+- **Latin America: MQTT login uses the region's own host** (`m.mx.changanauto.link`) instead of the European one, as Sunek0/ha-deepal-alternative does. Not tested on a real account.
 
 ## [0.5.1-beta12] - 2026-12-18
 

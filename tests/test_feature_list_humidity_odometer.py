@@ -56,8 +56,9 @@ class TestHumidityAttributes:
         attributes = _humidity_attributes(condition)
         assert attributes["raw_value"] == 150
         assert attributes["cabin_temperature"] == 25
+        assert attributes["absolute_humidity_g_m3"] == 15.0
         # 15.0 g/m3 at 25 C is about 65 % relative humidity.
-        assert attributes["if_absolute_g_m3_percent"] == 65
+        assert round(condition["hvac"]["insideHumidity"]) == 65
 
     def test_no_raw_value_no_attributes(self):
         assert _humidity_attributes({"hvac": {"insideHumidity": 40}}) is None
