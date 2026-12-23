@@ -546,6 +546,9 @@
       "front_defrost_control": {
         "name": "Front defrost"
       },
+      "charge_until_full": {
+        "name": "Charging schedule until full"
+      },
       "long_live_connection": {
         "name": "Longer live connection"
       }

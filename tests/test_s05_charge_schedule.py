@@ -1,8 +1,6 @@
-"""S05 BEV charge-schedule: the REST overlay and the gated switch/time entities.
+"""S05 charge-schedule: the REST overlay and the gated switch/time entities.
 
-The PHEV is deliberately excluded for now - its plan behaves differently
-(Sunek0/ha-deepal-alternative's reverse engineering), which this does not
-implement.
+The plug-in hybrid's own plan flow is in test_s05_phev_schedule.py.
 """
 
 from __future__ import annotations
@@ -42,12 +40,14 @@ class TestS05ChargeScheduleSupported:
             monkeypatch, mqtt_supported=True, commands_enabled=True, model_code="SC6464AAKBEV"
         )
         assert coordinator.s05_charge_schedule_supported is True
+        assert coordinator.s05_phev is False
 
-    def test_false_for_a_phev_model_code(self, monkeypatch):
+    def test_true_for_a_phev_model_code(self, monkeypatch):
         coordinator = self._coordinator(
             monkeypatch, mqtt_supported=True, commands_enabled=True, model_code="SC6460AAAA7HEV"
         )
-        assert coordinator.s05_charge_schedule_supported is False
+        assert coordinator.s05_charge_schedule_supported is True
+        assert coordinator.s05_phev is True
 
     def test_true_when_the_model_code_is_not_known_yet(self, monkeypatch):
         coordinator = self._coordinator(monkeypatch, mqtt_supported=True, commands_enabled=True, model_code=None)
@@ -143,7 +143,7 @@ class TestSwitchSetup:
 
     def test_s05_bev_with_commands_gets_both_switches(self):
         # Steering wheel heat only needs commands enabled (any S05); charge
-        # schedule additionally needs s05_charge_schedule_supported (BEV only).
+        # schedule additionally needs s05_charge_schedule_supported.
         names = _added(
             switch,
             _SwitchFakeCoordinator(
@@ -152,7 +152,7 @@ class TestSwitchSetup:
         )
         assert {"Charging schedule", "Steering wheel heating"} <= names
 
-    def test_s05_phev_with_commands_gets_steering_but_not_charge_schedule(self):
+    def test_s05_without_schedule_support_gets_steering_only(self):
         names = _added(
             switch,
             _SwitchFakeCoordinator(

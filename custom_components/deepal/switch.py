@@ -17,6 +17,15 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
 from .capabilities import capabilities_from, filter_offered
+from .charge_schedule import (
+    async_change_phev_schedule,
+    charge_plan,
+    check_charge_window,
+    phev_set_by,
+    phev_window,
+    schedule_enabled,
+    uses_phev_plans,
+)
 from .const import live_mqtt_enabled, vehicle_uses_tlv
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
@@ -25,7 +34,7 @@ from .entity import DeepalEntity
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
     entities: list[SwitchEntity] = []
-    # Charge schedule: S07 always; S05 BEV only, with commands enabled, and
+    # Charge schedule: S07 always; S05 with commands enabled, and
     # only once the REST overlay has given it a plan list to read (see
     # coordinator.s05_charge_schedule_supported and _async_overlay_charge_plan).
     if not coordinator.vehicle_uses_mqtt or coordinator.s05_charge_schedule_supported:
@@ -46,6 +55,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     # no defrost control, and the cloud rejects the command (HW_1_1_01_001).
     if not coordinator.vehicle_uses_mqtt and _offers_defrost(coordinator):
         entities.append(DeepalFrontDefrostSwitch(coordinator))
+    # A hybrid is only recognised once its MQTT data has given its model code.
+    if uses_phev_plans(coordinator):
+        entities.extend(filter_offered(hass, coordinator, "switch", [(DeepalChargeUntilFullSwitch(coordinator), "charge_schedule")]))
     vehicle = (coordinator.data or {}).get("vehicle") or {}
     if vehicle_uses_tlv(vehicle) and live_mqtt_enabled(entry.data | entry.options, vehicle):
         entities.append(DeepalLongLiveConnectionSwitch(coordinator))
@@ -92,34 +104,6 @@ _LIVE_SESSION_ATTRIBUTES = (
     "last_error_at",
 )
 
-#: The official S05 app's shortest charge window.
-MIN_CHARGE_WINDOW_MINUTES = 30
-
-
-def check_charge_window(coordinator: DeepalDataUpdateCoordinator, start: str, end: str) -> None:
-    """Refuse an S05 window under 30 minutes before anything is sent.
-
-    The official S05 app refuses one ("The interval between the start time
-    and the end time should be at least 30 minutes") but the cloud accepts
-    it (Sunek0/ha-deepal-alternative v1.9.2-b7). Times are "HHMM".
-    """
-    if not coordinator.vehicle_uses_mqtt:
-        return
-    try:
-        minutes = (int(end[:2]) * 60 + int(end[2:4]) - int(start[:2]) * 60 - int(start[2:4])) % 1440
-    except (TypeError, ValueError):
-        return
-    if minutes < MIN_CHARGE_WINDOW_MINUTES:
-        raise HomeAssistantError(
-            f"The charging schedule must end at least {MIN_CHARGE_WINDOW_MINUTES} minutes after it starts "
-            f"(start {start[:2]}:{start[2:4]}, end {end[:2]}:{end[2:4]})."
-        )
-
-
-def _charge_plan(condition: dict[str, Any]) -> dict[str, Any]:
-    plans = ((condition.get("charge") or {}).get("chargePlanList") or [])
-    return plans[0] if plans and isinstance(plans[0], dict) else {}
-
 
 class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
     """Enable or disable the charging schedule."""
@@ -134,10 +118,7 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
 
     @property
     def is_on(self) -> bool | None:
-        plan = _charge_plan(self.condition)
-        if not plan:
-            return None
-        return plan.get("startSwitch") == 1 and plan.get("endSwitch") == 1
+        return schedule_enabled(self.coordinator, self.condition)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._async_update_schedule(enabled=True)
@@ -149,8 +130,8 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         # Moved here from the now-removed "Charging schedule enabled" binary
         # sensor, which duplicated this switch's own on/off state.
-        plan = _charge_plan(self.condition)
-        return {
+        plan = charge_plan(self.condition)
+        attributes = {
             "plan_id": plan.get("planId"),
             "start_time": plan.get("startTime"),
             "end_time": plan.get("endTime"),
@@ -163,13 +144,22 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
             "plan_type": plan.get("planType"),
             "send_time": plan.get("sendTime"),
         }
+        if uses_phev_plans(self.coordinator):
+            # "app_or_car" can only be changed there.
+            attributes["set_by"] = phev_set_by(self.condition)
+        return attributes
 
     async def _async_update_schedule(self, *, enabled: bool) -> None:
-        plan = _charge_plan(self.condition)
+        if uses_phev_plans(self.coordinator):
+            await async_change_phev_schedule(self, enabled=enabled)
+            return
+        plan = charge_plan(self.condition)
         if not plan:
             raise HomeAssistantError("Deepal charge schedule plan is not available")
         if enabled:
             check_charge_window(self.coordinator, str(plan.get("startTime") or ""), str(plan.get("endTime") or ""))
+        # An S05 plan with no end time charges until full: don't give it an end.
+        until_full = self.coordinator.vehicle_uses_mqtt and plan.get("endTime") is None
         try:
             await self.async_execute_command(
                 lambda: self.coordinator.client.control_charge_schedule(
@@ -178,6 +168,7 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
                     start_time=str(plan.get("startTime") or "0000"),
                     end_time=str(plan.get("endTime") or "0000"),
                     enabled=enabled,
+                    end_enabled=False if until_full else None,
                     plan_type=int(plan.get("planType") or 1),
                     time_format=int(plan.get("timeFormat") or 1),
                     time_zone=str(plan.get("timeZone") or "GMT+08:00"),
@@ -209,7 +200,11 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
 
     async def async_set_charge_window(self, start_time: dt_time, end_time: dt_time) -> None:
         """Set the schedule start and end in one command, keeping each switch's state."""
-        plan = _charge_plan(self.condition)
+        if uses_phev_plans(self.coordinator):
+            window = (f"{start_time.hour:02d}{start_time.minute:02d}", f"{end_time.hour:02d}{end_time.minute:02d}")
+            await async_change_phev_schedule(self, change=lambda _: window)
+            return
+        plan = charge_plan(self.condition)
         if not plan:
             raise HomeAssistantError("Deepal charge schedule plan is not available")
         check_charge_window(self.coordinator, f"{start_time.hour:02d}{start_time.minute:02d}", f"{end_time.hour:02d}{end_time.minute:02d}")
@@ -233,6 +228,36 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
             self.raise_command_reauth_required(err)
         except (DeepalApiError, DeepalCommandNotReady) as err:
             raise HomeAssistantError(f"Deepal charge schedule command failed: {err}") from err
+
+
+class DeepalChargeUntilFullSwitch(DeepalEntity, SwitchEntity):
+    """S05 plug-in hybrid: let the schedule charge until full instead of ending at a set time.
+
+    Doesn't switch the schedule itself on or off.
+    """
+
+    _attr_translation_key = "charge_until_full"
+    _attr_name = "Charging schedule until full"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "charge_until_full")
+
+    @property
+    def is_on(self) -> bool:
+        return phev_window(self.coordinator, self.condition)[1] is None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await async_change_phev_schedule(self, change=lambda window: (window[0], None))
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Give the schedule an end again, eight hours after its start."""
+        await async_change_phev_schedule(self, change=_with_an_end)
+
+
+def _with_an_end(window: tuple[str, str | None]) -> tuple[str, str | None]:
+    start, end = window
+    return start, end or f"{(int(start[:2]) + 8) % 24:02d}{start[2:]}"
 
 
 class DeepalLongLiveConnectionSwitch(DeepalEntity, SwitchEntity):

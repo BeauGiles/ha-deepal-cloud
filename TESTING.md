@@ -75,7 +75,8 @@ Telemetry was used by upstream owners (Portugal, Israel). **Nothing in this fork
 - Wake and refresh.
 - Lock and unlock, windows, boot (opt-in, needs the control PIN).
 - Cabin climate, seat heating and ventilation, steering wheel heater (opt-in).
-- Charging schedule (BEV only, opt-in).
+- Charging schedule, BEV (opt-in): the switch shows the same as the app, including a plan that charges until full. Switch it on and off and change a time, then check the app each time.
+- Charging schedule, PHEV (opt-in, new after beta15): with the app's own schedule off, set the times in Home Assistant, switch it on, change a time, turn **Charging schedule until full** on and off, then switch the schedule off. The app should show one matching schedule each time. Then set one in the app: Home Assistant should show it as on and refuse to change it.
 - Live MQTT session (opt-in).
 - Location tracker.
 - Dashboard warning lights (beta8).

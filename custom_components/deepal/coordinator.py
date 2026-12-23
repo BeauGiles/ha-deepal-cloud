@@ -34,6 +34,7 @@ from .api import (
 from .const import (
     CAR_EVENT_REPEAT_WINDOW,
     CHARGE_PLAN_REFRESH_INTERVAL,
+    CHARGE_PLAN_SETTLE_TIME,
     COMMAND_INQUIRY_WAIT,
     COMMAND_SUCCESS_GRACE,
     CONF_ACCESS_TOKEN,
@@ -148,6 +149,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     #: S05: when the charging plan was last read over REST, and the plan list.
     _charge_plan_cache: tuple[float, list[Any]] | None = None
+    _charge_plan_settles_at: float = 0
+    #: S05 hybrid: a window chosen while the schedule is off, and the plan it was chosen over.
+    planned_charge_window: tuple[tuple[str, str | None], dict[str, Any]] | None = None
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: DeepalClient, vehicle_id: str) -> None:
         super().__init__(
@@ -177,6 +181,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._rate_limited_until = 0.0
         self._last_session_refresh: float | None = None
         self._wake_lock = asyncio.Lock()
+        self.charge_plan_lock = asyncio.Lock()
         self._live_mqtt_task: asyncio.Task[None] | None = None
         # S07 (TLV) only: the latest live MQTT overlay and when it arrived (ms),
         # re-applied over a REST poll that is older than it.
@@ -1014,12 +1019,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Read every CHARGE_PLAN_REFRESH_INTERVAL, and again after any command or
         a manual refresh (see _forget_charge_plan). A failed read keeps the last
-        plan and is retried at the next poll.
+        plan and is retried at the next poll. The car applies a change some seconds
+        after taking the command, so the plan is read at every poll for a while.
         """
         cached = self._charge_plan_cache
         now = time.monotonic()
         plans = (condition.get("charge") or {}).get("chargePlanList")  # set when REST is the fallback
-        if plans is None and (cached is None or now - cached[0] >= CHARGE_PLAN_REFRESH_INTERVAL):
+        due = cached is None or now < self._charge_plan_settles_at or now - cached[0] >= CHARGE_PLAN_REFRESH_INTERVAL
+        if plans is None and due:
             try:
                 rest_condition = await self.client.condition(self.vehicle_id)
             except DeepalApiError as err:
@@ -1039,8 +1046,30 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             condition["charge"] = {**charge, "chargePlanList": self._charge_plan_cache[1]}
 
     def _forget_charge_plan(self) -> None:
-        """Read the S05's charging plan again at the next poll."""
+        """Read the S05's charging plan again at the next poll, and at each one for a while."""
         self._charge_plan_cache = None
+        self._charge_plan_settles_at = time.monotonic() + CHARGE_PLAN_SETTLE_TIME
+
+    def async_set_charge_plans(self, plans: list[Any]) -> None:
+        """Show charging plans just read from the car."""
+        self._charge_plan_cache = (time.monotonic(), plans)
+        if self.data:
+            condition = self.data.get("condition") or {}
+            charge = {**(condition.get("charge") or {}), "chargePlanList": plans}
+            self.data = {**self.data, "condition": {**condition, "charge": charge}}
+        self.async_update_listeners()
+
+    async def async_wake_for_command(self) -> None:
+        """Wake an S05 before a command that a sleeping car may not apply."""
+        async with self._wake_lock:
+            if self._last_wake_at is not None and time.monotonic() - self._last_wake_at < WAKE_COOLDOWN:
+                return
+            try:
+                await self.client.mqtt_wake(self.vehicle_id)
+            except (DeepalApiError, DeepalAuthError) as err:
+                _LOGGER.debug("Deepal: waking the car before a command failed: %s", err)
+                return
+            self._last_wake_at = time.monotonic()
 
     async def _async_mqtt_condition_with_fallback(self) -> dict[str, Any]:
         """Read MQTT telemetry; if it fails, use the REST condition and back off.
@@ -1135,19 +1164,20 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def s05_charge_schedule_supported(self) -> bool:
         """Return whether the charge-schedule switch/time entities should exist.
 
-        S05 BEV only, with commands enabled, for now. The PHEV's plan behaves
-        differently (its "plan 1" is edited in place rather than replaced,
-        per Sunek0/ha-deepal-alternative's reverse engineering) and that is
-        not implemented here yet, so a confirmed PHEV is excluded. The model
-        code is only known once the MQTT envelope has reported one; until
-        then this proceeds optimistically rather than blocking a BEV whose
-        code just hasn't arrived yet - this whole feature requires commands
-        to already be explicitly enabled, so that's an accepted, opt-in risk.
+        S05 with commands enabled. The electric S05's plan is edited in place;
+        the plug-in hybrid's is replaced (see charge_schedule.py).
         """
-        if not (self.mqtt_commands_supported and self.client.commands_enabled):
-            return False
-        model_code = (self.client.last_mqtt_model_code or "").upper()
-        return not model_code.endswith("HEV")
+        return bool(self.mqtt_commands_supported and self.client.commands_enabled)
+
+    @property
+    def s05_phev(self) -> bool:
+        """Return whether this is a plug-in hybrid S05 that takes commands.
+
+        Known once an MQTT message has carried the model code: SC6460AAAA7HEV,
+        where the electric S05 is SC6464AAKBEV.
+        """
+        code = (self.client.last_mqtt_model_code or "").upper()
+        return self.s05_charge_schedule_supported and "HEV" in code and "BEV" not in code
 
     def _should_wake(self, report_ts: int | None) -> bool:
         """Return whether a manual refresh should wake the car.

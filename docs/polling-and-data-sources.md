@@ -26,7 +26,7 @@ Each poll is a fixed set of calls, and the set depends on the model. Changing wh
 | Call | S07 (`TLV`) | S05 (`MQTT`) | E07 (`SDA-MQTT`) |
 | --- | --- | --- | --- |
 | Vehicle list (`car/vehicles`) | Hourly | Hourly | Hourly |
-| Car status (REST `vehicle/condition`) | Every poll | Hourly with remote commands on (for the charge schedule), or as a fallback when MQTT fails | No |
+| Car status (REST `vehicle/condition`) | Every poll | Hourly with remote commands on (for the charge schedule), at every poll for 3 minutes after a command, or as a fallback when MQTT fails | No |
 | Car status over MQTT (one-shot connection) | No | Every poll | No |
 | Car status over SDA | No | No | Every poll |
 | OTA update status (`ota/status`) | Every 6 hours | No | No |
