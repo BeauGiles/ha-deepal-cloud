@@ -14,14 +14,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
 from .capabilities import filter_offered
+from .charge_schedule import async_change_phev_schedule, charge_plan, check_charge_window, phev_window, uses_phev_plans
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
-from .switch import check_charge_window
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
-    # S07 always; S05 BEV only, with commands enabled (see
+    # S07 always; S05 with commands enabled (see
     # coordinator.s05_charge_schedule_supported). This file holds only
     # charge-schedule entities, so the whole-file gate can follow the same
     # rule as the switch above.
@@ -38,11 +38,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             ],
         )
     )
-
-
-def _charge_plan(condition: dict[str, Any]) -> dict[str, Any]:
-    plans = ((condition.get("charge") or {}).get("chargePlanList") or [])
-    return plans[0] if plans and isinstance(plans[0], dict) else {}
 
 
 def _parse_hhmm(value: Any) -> time | None:
@@ -83,10 +78,19 @@ class DeepalChargeScheduleTime(DeepalEntity, TimeEntity):
 
     @property
     def native_value(self) -> time | None:
-        return _parse_hhmm(_charge_plan(self.condition).get(self._plan_field))
+        if uses_phev_plans(self.coordinator):
+            return _parse_hhmm(phev_window(self.coordinator, self.condition)[self._plan_field == "endTime"])
+        return _parse_hhmm(charge_plan(self.condition).get(self._plan_field))
 
     async def async_set_value(self, value: time) -> None:
-        plan = _charge_plan(self.condition)
+        if uses_phev_plans(self.coordinator):
+            new = _format_hhmm(value)
+            is_start = self._plan_field == "startTime"
+            await async_change_phev_schedule(
+                self, change=lambda window: (new, window[1]) if is_start else (window[0], new)
+            )
+            return
+        plan = charge_plan(self.condition)
         if not plan:
             raise HomeAssistantError("Deepal charge schedule plan is not available")
         start_time = str(plan.get("startTime") or "0000")

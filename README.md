@@ -110,7 +110,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Firmware update entity (read-only) | ✅ | ➖ | ➖ |
 
 ¹ Opt-in, and untested on a real S05.
-² BEV only; not implemented for the S05 PHEV, whose charging-schedule plan behaves differently.
+² A schedule set in the Deepal app or on an S05 PHEV can only be changed there. See [Known limitations](docs/troubleshooting.md#known-limitations).
 ³ With **Keep a live MQTT connection** on. On the S07 these come from the live pushes; REST doesn't have them. On by default for the S07.
 ⁵ Only if the car sends the same signals as the S05. Not seen on an S07 yet.
 ⁶ With **Vehicle location** on in **Configure** (off for new setups). See [Location](docs/location.md).
@@ -131,7 +131,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Manual refresh (wakes a stale car) | ✅ | ✅ | ➖³ |
 
 ¹ Opt-in, and untested on a real S05.
-² BEV only; not implemented for the S05 PHEV, whose charging-schedule plan behaves differently.
+² A schedule set in the Deepal app or on an S05 PHEV can only be changed there. See [Known limitations](docs/troubleshooting.md#known-limitations).
 ³ The E07 uses a REST endpoint, which doesn't need a wake request.
 ⁴ The S07 has no remote defrost: its app has no control for it and Changan's cloud rejects the command. An experimental switch (request shape from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative), MIT) is still created for any REST car whose app feature list includes defrost.
 

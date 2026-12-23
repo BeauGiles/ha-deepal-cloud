@@ -264,6 +264,7 @@ WAKE_POLL_INTERVAL = 5  # seconds between report reads while waiting
 OTA_REFRESH_INTERVAL = 6 * 3600  # seconds between OTA status / firmware version checks
 VEHICLE_LIST_REFRESH_INTERVAL = 3600  # seconds between vehicle list reads
 CHARGE_PLAN_REFRESH_INTERVAL = 3600  # seconds between S05 charging plan reads (REST only)
+CHARGE_PLAN_SETTLE_TIME = 180  # seconds after a command that the plan is read at every poll
 # The S07's vehicle refresh is skipped while live pushes are this recent: the
 # data is already fresh, and each refresh costs up to about 30 calls.
 LIVE_PUSH_FRESH_SECONDS = 120

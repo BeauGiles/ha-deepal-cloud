@@ -4596,6 +4596,42 @@ class DeepalClient:
             sign_omit_keys={"command", "rcToken"},
         )
 
+    async def control_charge_plan_add(
+        self, *, vehicle_id: str, start_time: str, end_time: str | None, time_zone: str
+    ) -> str:
+        """Add a charging plan, which the S05 hybrid switches on straight away.
+
+        With no end time it charges until full. Request shape from
+        Sunek0/ha-deepal-alternative (MIT).
+        """
+        payload: dict[str, Any] = {
+            "command": "add_charge_plan",
+            "endSwitch": 0 if end_time is None else 1,
+            "planType": 1,
+            "startTime": start_time,
+            "timeFormat": 1,
+            "timeZone": time_zone,
+        }
+        if end_time is not None:
+            payload["endTime"] = end_time
+        return await self._signed_command(
+            path="/intl-app-gw/intl-app-car-control/api/charge/add-plan",
+            vehicle_id=vehicle_id,
+            payload=payload,
+            serial_type="2",
+            sign_omit_keys={"command", "rcToken"},
+        )
+
+    async def control_charge_plan_delete(self, *, vehicle_id: str, plan_id: str) -> str:
+        """Delete a charging plan (request shape from Sunek0/ha-deepal-alternative, MIT)."""
+        return await self._signed_command(
+            path="/intl-app-gw/intl-app-car-control/api/charge/delete-plan",
+            vehicle_id=vehicle_id,
+            payload={"command": "delete_charge_plan", "planId": plan_id},
+            serial_type="2",
+            sign_omit_keys={"command", "rcToken"},
+        )
+
     async def control_windows(self, *, vehicle_id: str, open_value: bool, open_type: int = 10) -> str:
         """Open or close the windows using the captured all-window command."""
         return await self._signed_command(

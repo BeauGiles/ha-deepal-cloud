@@ -4,6 +4,15 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **S05 PHEV: charging schedule control,** with remote commands on. The **Charging schedule** switch, the start and end times and `deepal.set_charge_window` now work on the plug-in hybrid, and a new **Charging schedule until full** switch leaves out the end time. The car won't edit a schedule, so a new one is added first and the old one is deleted once the car lists the new one. A schedule set in the Deepal app or on the car can't be changed from Home Assistant while it's on, and you're told to switch it off there. How the car behaves was worked out by Sunek0/ha-deepal-alternative. Not yet checked on a real S05.
+
+### Fixed
+
+- **S05: the Charging schedule switch follows the car's own on/off setting.** A schedule with no end time, which charges until full, always showed as off. Switching one on from Home Assistant also gave it a midnight end. On the S07 the switch now also shows on if the car reports the schedule as on; otherwise nothing changes there.
+- **S05: a schedule change shows within a few minutes.** Since beta15, the plan was read once straight after a command, often before the car had applied it, and then not again for up to an hour. It's now read at every poll for 3 minutes.
+
 ## [0.5.1-beta15] - 2026-12-23
 
 ### Added

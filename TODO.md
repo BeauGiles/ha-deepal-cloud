@@ -24,13 +24,13 @@ Findings from work already done live in the docs, not here:
 ## Backburner
 
 - **Entity-name translations: not doing.** Home Assistant builds a new entity's ID from its translated name, so a translated `entity` block would give non-English installs different entity IDs from the README, docs and example cards. `tests/test_translations.py` enforces English-only entity names; the config and options flow stay translated.
-- [ ] Charge plan validity ([#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74)): the S07's charging plan always reads `isValid: 0`, and the Charging schedule switch never sends the signed `charge/validity` command. The beta29 download surfaces a real `planId` (`chargePlanList[0].planId`) to test a `charge/validity` service against, but it is still the always-invalid plan; the `charge/plans` list endpoint still fails (`COMMON_1_1_01_001`). Check in the app whether turning the schedule on changes `isValid` before building anything.
+- [ ] Charge plan validity ([#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74)): the S07's charging plan always reads `isValid: 0`, and the Charging schedule switch never sends the signed `charge/validity` command. The beta29 download surfaces a real `planId` (`chargePlanList[0].planId`) to test a `charge/validity` service against, but it is still the always-invalid plan; the `charge/plans` list endpoint still fails (`COMMON_1_1_01_001`). Check in the app whether turning the schedule on changes `isValid` before building anything. Since the release after 0.5.1-beta15 the switch reads On if `isValid` is 1, but a 0 still leaves it to the start and end switches.
 - [ ] OTA install appointment ([#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74)): prefer the 2.0 **vota** backend over the old unsigned `control/fota-plan`. vota works on the AU S07, and `ota_check_latest_version` returns `existLatest` plus a `taskId` and `estimatedInstallTime`, so the firmware update entity is the place to add an install action. Still schedules a real firmware install, so leave the write until the entity is in and we understand the vota upgrade/appointment call.
 
 ## PHEV and range extender (EREV)
 
 - [ ] Get a diagnostics download from an S05 PHEV, S07 PHEV or EREV owner. REST fuel (`"fuel": "1"`) is asked of every car since 0.5.1-beta9 and mapped to the fuel sensors; a download shows whether the block arrives and its field names, the model code, the feature codes, and the live fuel signals.
-- [ ] S05 PHEV charging schedule: still disabled; it needs the add-then-delete plan flow Sunek0/ha-deepal-alternative uses.
+- [ ] S05 PHEV charging schedule: built after 0.5.1-beta15 with Sunek0/ha-deepal-alternative's add-then-delete flow. Needs an owner to test it (steps in TESTING.md).
 
 ## S05
 

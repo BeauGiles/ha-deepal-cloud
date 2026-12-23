@@ -209,6 +209,9 @@
           "off": "mdi:calendar-remove"
         }
       },
+      "charge_until_full": {
+        "default": "mdi:battery-clock"
+      },
       "long_live_connection": {
         "default": "mdi:lan-connect"
       }
