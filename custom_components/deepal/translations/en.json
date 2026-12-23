@@ -295,6 +295,12 @@
           "ac": "AC",
           "dc": "DC"
         }
+      },
+      "charge_limit": {
+        "name": "Charge limit"
+      },
+      "sunroof_position": {
+        "name": "Sunroof position"
       }
     },
     "binary_sensor": {
@@ -444,6 +450,12 @@
       },
       "warning_eps": {
         "name": "Power steering warning light"
+      },
+      "air_recirculation": {
+        "name": "Air recirculation"
+      },
+      "charge_flap": {
+        "name": "Charge flap"
       }
     },
     "lock": {

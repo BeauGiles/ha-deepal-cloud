@@ -286,7 +286,7 @@ def s05(monkeypatch):
 
     def poll():
         condition = {"charge": {"chargeStatus": 1}}
-        asyncio.run(coordinator._async_overlay_charge_plan(condition))
+        asyncio.run(coordinator._async_overlay_rest_values(condition))
         return condition["charge"].get("chargePlanList")
 
     return types.SimpleNamespace(coordinator=coordinator, client=coordinator.client, clock=clock, poll=poll, captured=captured)
@@ -332,7 +332,7 @@ def test_a_command_or_manual_refresh_reads_the_plan_again(s05):
 
 def test_the_rest_fallbacks_own_plan_is_used_without_another_read(s05):
     condition = {"charge": {"chargePlanList": PLAN}}
-    asyncio.run(s05.coordinator._async_overlay_charge_plan(condition))
+    asyncio.run(s05.coordinator._async_overlay_rest_values(condition))
     assert s05.client.calls == 0 and s05.poll() == PLAN and s05.client.calls == 0
 
 

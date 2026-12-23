@@ -6,10 +6,27 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Added
 
+- **E07: Charge limit sensor.** The S07 has it too while remote commands are off.
+- **S05: Cabin fan level, Air recirculation, Sunroof position and Charge flap (beta).** The integration already read these but didn't show them. Each appears once the car reports a real value. Not yet checked on a real S05.
 - **S05 PHEV: charging schedule control,** with remote commands on. The **Charging schedule** switch, the start and end times and `deepal.set_charge_window` now work on the plug-in hybrid, and a new **Charging schedule until full** switch leaves out the end time. The car won't edit a schedule, so a new one is added first and the old one is deleted once the car lists the new one. A schedule set in the Deepal app or on the car can't be changed from Home Assistant while it's on, and you're told to switch it off there. How the car behaves was worked out by Sunek0/ha-deepal-alternative. Not yet checked on a real S05.
+
+### Changed
+
+- **S07: controls only appear once remote commands are enabled with the control PIN,** as on the S05. Until then the lock, numbers, control switches, times and control buttons aren't created, and Cabin climate is read-only. If remote commands are off, those entities are removed when you update, so check any automation or dashboard that uses them. With remote commands on, nothing changes.
 
 ### Fixed
 
+- **S07: Firmware update is no longer missing for hours.** If part of the firmware details failed to load, the gap was kept for 6 hours; it's now read again after 10 minutes. If they all failed at startup, the entity needed a reload; it's now added as soon as they load.
+- **The door lock no longer shows unlocked when a front door's reading is missing.** It's unknown instead, unless the other door is unlocked.
+- **S05: the front seat readings no longer go unknown after a live update.**
+- **S05: Refresh vehicle data no longer hides the charging schedule** or shows a finished charge as charging when it wakes the car.
+- **S05: one failed read after a command no longer hides the charging schedule.** The last one is kept.
+- **S05: an end time set on a schedule that charges until full now takes effect.** It was sent with the end switched off.
+- **S05: switching the charging schedule waits up to 24 seconds for the car** before reporting that it didn't change.
+- **S05: the airbag, ABS and power steering lights work over MQTT.** Only REST has them, so it's read every 5 minutes while the car is on.
+- **S05: a damaged MQTT message no longer fails the update.** It's skipped.
+- **E07: DC charging shows as DC,** with DC charge gun on. It could show as AC.
+- **E07: Charging cable is unknown when the car sends no plug signal,** instead of off.
 - **S05: the Charging schedule switch follows the car's own on/off setting.** A schedule with no end time, which charges until full, always showed as off. Switching one on from Home Assistant also gave it a midnight end. On the S07 the switch now also shows on if the car reports the schedule as on; otherwise nothing changes there.
 - **S05: a schedule change shows within a few minutes.** Since beta15, the plan was read once straight after a command, often before the car had applied it, and then not again for up to an hour. It's now read at every poll for 3 minutes.
 

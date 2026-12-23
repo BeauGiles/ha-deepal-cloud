@@ -16,7 +16,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 
 from .api import DeepalApiError, DeepalClient
-from .capabilities import async_load_feature_codes, async_refresh_feature_codes
+from .capabilities import async_load_feature_codes, async_refresh_feature_codes, async_remove_unused_entities
 from .const import (
     APP_ID_DEEPAL,
     CONF_ACCESS_TOKEN,
@@ -129,6 +129,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await async_refresh_feature_codes(coordinator, _time.time())
 
     entry.async_on_unload(async_track_time_interval(hass, _async_refresh_features, timedelta(hours=1)))
+    async_remove_unused_entities(hass, entry, coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Live MQTT session (on by default for the S07, opt-in otherwise): literal "MQTT" vehicles (S05) and "TLV" ones

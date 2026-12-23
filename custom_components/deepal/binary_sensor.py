@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .api import POWER_READY
+from .api import POWER_READY, door_locked
 from .const import CONF_LOW_TYRE_PRESSURE_KPA, DEFAULT_LOW_TYRE_PRESSURE_KPA
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
@@ -169,6 +169,8 @@ BINARY_SENSOR_NAMES = {
     "dc_charge_gun_connect_status": "DC charge gun",
     "charge_status": "Charging",
     "defrost_status": "Defrost status",
+    "air_recirculation": "Air recirculation",
+    "charge_flap": "Charge flap",
     "connect_status": "Vehicle connected",
     "engine_sts": "Engine on",
     "key_battery_low": "Key fob battery",
@@ -286,12 +288,12 @@ BINARY_SENSORS: tuple[DeepalBinarySensorDescription, ...] = (
     DeepalBinarySensorDescription(
         key="driver_lock",
         translation_key="driver_lock",
-        value_fn=lambda data: (_door(data).get("driverLock") == 0) if _door(data).get("driverLock") is not None else None,
+        value_fn=lambda data: door_locked(_door(data).get("driverLock")),
     ),
     DeepalBinarySensorDescription(
         key="passenger_lock",
         translation_key="passenger_lock",
-        value_fn=lambda data: (_door(data).get("passengerLock") == 0) if _door(data).get("passengerLock") is not None else None,
+        value_fn=lambda data: door_locked(_door(data).get("passengerLock")),
     ),
     DeepalBinarySensorDescription(
         key="front_left_window_open",
@@ -345,6 +347,18 @@ BINARY_SENSORS: tuple[DeepalBinarySensorDescription, ...] = (
         key="defrost_status",
         translation_key="defrost_status",
         value_fn=lambda data: _path_value(data, ("hvac", "defrostStatus")) != 0 if _path_value(data, ("hvac", "defrostStatus")) is not None else None,
+    ),
+    # S05 MQTT only.
+    DeepalBinarySensorDescription(
+        key="air_recirculation",
+        translation_key="air_recirculation",
+        value_fn=lambda data: {0: False, 1: True}.get(_path_value(data, ("hvac", "airRecycleStatus"))),
+    ),
+    DeepalBinarySensorDescription(
+        key="charge_flap",
+        translation_key="charge_flap",
+        device_class=BinarySensorDeviceClass.OPENING,
+        value_fn=lambda data: _open_unless_no_reading(data, ("charge", "chargeCoverStatus")),
     ),
     DeepalBinarySensorDescription(
         key="connect_status",

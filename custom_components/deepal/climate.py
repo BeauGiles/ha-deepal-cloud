@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
-from .capabilities import filter_offered
+from .capabilities import controls_available, filter_offered
 from .const import AC_MAX_TEMP_C, AC_MIN_TEMP_C
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
@@ -97,7 +97,10 @@ _TemperatureProperties = (
 
 
 class DeepalClimate(_TemperatureProperties, DeepalEntity, RestoreEntity, ClimateEntity):
-    """Thermostat-style entity for the car-wide HVAC state."""
+    """Thermostat-style entity for the car-wide HVAC state.
+
+    Read-only until remote commands are enabled, and always on the E07.
+    """
 
     _attr_translation_key = "cabin_climate"
     _attr_name = "Cabin climate"
@@ -132,21 +135,8 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, RestoreEntity, Climate
         return _tenths_c((self.condition.get("hvac") or {}).get("remoteTemp"))
 
     @property
-    def _mqtt_commands_supported(self) -> bool:
-        """Whether climate control is available on this vehicle.
-
-        Always true for an S07. For an MQTT vehicle, true only for literal
-        "MQTT" (S05) with commands enabled - not the E07 (SDA-MQTT), which
-        has no evidence this works. Ported from danperks/ha-deepal;
-        "limited live use" there, not verified here.
-        """
-        if not self.coordinator.vehicle_uses_mqtt:
-            return True
-        return self.coordinator.mqtt_commands_supported and self.coordinator.client.commands_enabled
-
-    @property
     def supported_features(self) -> ClimateEntityFeature:
-        if not self._mqtt_commands_supported:
+        if not controls_available(self.coordinator):
             return ClimateEntityFeature(0)
         return ClimateEntityFeature.TARGET_TEMPERATURE
 
@@ -223,8 +213,8 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, RestoreEntity, Climate
         return status is None or (status != 0) is enabled
 
     def _raise_if_read_only(self) -> None:
-        if not self._mqtt_commands_supported:
-            raise HomeAssistantError("Climate control is not supported for this vehicle/configuration")
+        if not controls_available(self.coordinator):
+            raise HomeAssistantError("Climate control needs remote commands, which are off or not supported for this car")
 
     async def _async_send(self, *, enabled: bool, target_temperature: float) -> None:
         if enabled:

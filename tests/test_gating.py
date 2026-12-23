@@ -18,6 +18,11 @@ FIXTURES = Path(__file__).parent / "fixtures"
 S07_NEVER_REPORTED = {
     ("sensor", "speed"),
     ("sensor", "outside_temp"),
+    # S05 only.
+    ("sensor", "fan_level"),
+    ("sensor", "sunroof_position"),
+    ("binary", "air_recirculation"),
+    ("binary", "charge_flap"),
     # HV insulation resistance: a diagnostic, disabled by default, and this
     # fixture's capture does not include the insulateResistance signal.
     ("sensor", "insulation_resistance"),

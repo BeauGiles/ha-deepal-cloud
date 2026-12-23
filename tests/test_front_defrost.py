@@ -136,7 +136,7 @@ def _setup_coordinator(*, uses_mqtt=False, features=None, error=None):
         vehicle_uses_mqtt=uses_mqtt,
         s05_charge_schedule_supported=False,
         mqtt_commands_supported=False,
-        client=types.SimpleNamespace(commands_enabled=False, probe_function_config=probe_function_config),
+        client=types.SimpleNamespace(commands_enabled=True, probe_function_config=probe_function_config),
     )
     # The feature list is read once at setup (__init__), as the integration does.
     coordinator.feature_codes = asyncio.run(async_load_feature_codes(coordinator))

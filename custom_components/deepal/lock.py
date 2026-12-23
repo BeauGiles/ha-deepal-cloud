@@ -10,23 +10,21 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
-from .capabilities import filter_offered
+from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady, door_locked
+from .capabilities import controls_available, filter_offered
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
-    if coordinator.vehicle_uses_mqtt and not (
-        coordinator.mqtt_commands_supported and coordinator.client.commands_enabled
-    ):
+    if not controls_available(coordinator):
         return
     async_add_entities(filter_offered(hass, coordinator, "lock", [(DeepalDoorLock(coordinator), "lock")]))
 
 
 class DeepalDoorLock(DeepalEntity, LockEntity):
-    """Door lock entity. State is read-only unless remote commands are enabled."""
+    """Lock and unlock the doors, and show whether both front ones are locked."""
 
     _attr_translation_key = "doors"
     _attr_name = "Doors"
@@ -41,11 +39,10 @@ class DeepalDoorLock(DeepalEntity, LockEntity):
     @property
     def is_locked(self) -> bool | None:
         door: dict[str, Any] = self.condition.get("door") or {}
-        driver = door.get("driverLock")
-        passenger = door.get("passengerLock")
-        if driver is None and passenger is None:
-            return None
-        return driver == 0 and passenger == 0
+        locks = [door_locked(door.get(key)) for key in ("driverLock", "passengerLock")]
+        if False in locks:
+            return False
+        return None if None in locks else True
 
     async def async_lock(self, **kwargs: Any) -> None:
         await self._async_control(open_value=False)

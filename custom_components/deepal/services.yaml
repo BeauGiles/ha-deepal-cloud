@@ -63,8 +63,9 @@ set_charge_window:
   name: Set charge window
   description: >-
     Set the charging schedule's start and end times in one command, keeping
-    the current start and end switches as they are. Target the Charge
-    Schedule switch.
+    the current start and end switches as they are. An S05 schedule that
+    charges until full gets its end switched on. Target the Charging schedule
+    switch.
   target:
     entity:
       domain: switch

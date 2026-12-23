@@ -10,7 +10,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
-from .capabilities import filter_offered
+from .capabilities import controls_available, filter_offered
 from .const import vehicle_uses_sda
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
@@ -19,32 +19,19 @@ from .entity import DeepalEntity
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
     entities: list[ButtonEntity] = [DeepalRefreshButton(coordinator)]
-    if not coordinator.vehicle_uses_mqtt:
-        entities.extend(
-            filter_offered(
-                hass,
-                coordinator,
-                "button",
-                [(DeepalFlashLightsButton(coordinator), "flash_horn"), (DeepalHonkHornButton(coordinator), "flash_horn")],
-            )
-        )
-    # MQTT vehicles only get window/boot controls once commands are enabled.
-    if not coordinator.vehicle_uses_mqtt or (
-        coordinator.mqtt_commands_supported and coordinator.client.commands_enabled
-    ):
-        entities.extend(
-            filter_offered(
-                hass,
-                coordinator,
-                "button",
-                [
-                    (DeepalWindowsButton(coordinator, lower=True), "windows"),
-                    (DeepalWindowsButton(coordinator, lower=False), "windows"),
-                    (DeepalBootButton(coordinator, open_boot=True), "trunk"),
-                    (DeepalBootButton(coordinator, open_boot=False), "trunk"),
-                ],
-            )
-        )
+    if controls_available(coordinator):
+        controls: list[tuple[ButtonEntity, str]] = [
+            (DeepalWindowsButton(coordinator, lower=True), "windows"),
+            (DeepalWindowsButton(coordinator, lower=False), "windows"),
+            (DeepalBootButton(coordinator, open_boot=True), "trunk"),
+            (DeepalBootButton(coordinator, open_boot=False), "trunk"),
+        ]
+        if not coordinator.vehicle_uses_mqtt:
+            controls[:0] = [
+                (DeepalFlashLightsButton(coordinator), "flash_horn"),
+                (DeepalHonkHornButton(coordinator), "flash_horn"),
+            ]
+        entities.extend(filter_offered(hass, coordinator, "button", controls))
     if getattr(coordinator, "_live_session_is_tlv", False):
         entities.append(DeepalMqttRequestTestButton(coordinator))
     if vehicle_uses_sda((coordinator.data or {}).get("vehicle") or {}):

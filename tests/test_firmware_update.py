@@ -128,15 +128,17 @@ class TestReleaseNotesAndAttributes:
 
 class TestSetupGating:
     def _run_setup(self, *, mqtt, vota):
-        added = []
+        added, added_later = [], []
         coordinator = SimpleNamespace(
             vehicle_uses_mqtt=mqtt,
             data={"ota_vota": vota},
             last_update_success=True,
             vehicle_id="VID1",
         )
-        entry = SimpleNamespace(runtime_data=coordinator)
+        coordinator.async_add_listener = lambda update: added_later.append(update)
+        entry = SimpleNamespace(runtime_data=coordinator, async_on_unload=lambda _: None)
         asyncio.run(update.async_setup_entry(None, entry, lambda ents: added.extend(ents)))
+        self.coordinator, self.listeners = coordinator, added_later
         return added
 
     def test_added_for_rest_car_with_vota(self):
@@ -147,6 +149,15 @@ class TestSetupGating:
 
     def test_skipped_without_vota(self):
         assert self._run_setup(mqtt=False, vota=None) == []
+
+    def test_added_once_when_vota_answers_later(self):
+        added = self._run_setup(mqtt=False, vota=None)
+        self.listeners[0]()
+        assert added == []
+        self.coordinator.data = {"ota_vota": _vota()}
+        self.listeners[0]()
+        self.listeners[0]()
+        assert len(added) == 1
 
 
 class TestIcon:

@@ -78,6 +78,15 @@
       },
       "trip_mileage": {
         "default": "mdi:map-marker-distance"
+      },
+      "charge_limit": {
+        "default": "mdi:battery-lock"
+      },
+      "cabin_fan_level": {
+        "default": "mdi:fan"
+      },
+      "sunroof_position": {
+        "default": "mdi:car-convertible"
       }
     },
     "binary_sensor": {
@@ -189,6 +198,12 @@
         "state": {
           "on": "mdi:key-alert"
         }
+      },
+      "air_recirculation": {
+        "default": "mdi:autorenew"
+      },
+      "charge_flap": {
+        "default": "mdi:ev-station"
       }
     },
     "button": {
