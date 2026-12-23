@@ -5,7 +5,6 @@ from __future__ import annotations
 import ast
 import asyncio
 import base64
-import binascii
 import email.utils
 import functools
 import gzip
@@ -18,6 +17,7 @@ import re
 import ssl
 import struct
 import time
+import zlib
 from collections import deque
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -612,6 +612,10 @@ def summarise_sda_mqtt_message(topic: str, raw: bytes) -> dict[str, Any]:
     return summary
 
 
+#: What a damaged encrypted MQTT payload raises (bad base64 and JSON are ValueErrors).
+_MQTT_DECODE_ERRORS = (ValueError, gzip.BadGzipFile, EOFError, zlib.error)
+
+
 def _b64decode(value: str) -> bytes:
     return base64.b64decode(value + "=" * ((4 - len(value) % 4) % 4))
 
@@ -716,12 +720,7 @@ def _mqtt_command_response_items(
         if isinstance(value, str) and value:
             try:
                 items.extend(_mqtt_aes_decrypt(value, secret_key, req_id))
-            except (
-                ValueError,
-                binascii.Error,
-                json.JSONDecodeError,
-                gzip.BadGzipFile,
-            ) as err:
+            except _MQTT_DECODE_ERRORS as err:
                 raise DeepalApiError(
                     f"Could not decrypt MQTT command response: {err}"
                 ) from err
@@ -1122,6 +1121,16 @@ def _sda_lock(value: Any) -> int | None:
     return 0 if parsed == 2 else 1
 
 
+def door_locked(value: Any) -> bool | None:
+    """Whether a door lock reads locked (0); None when missing or 3, "no reading"."""
+    return None if value is None or value == 3 else value == 0
+
+
+def _sda_gun_connected(value: int | None) -> bool | None:
+    """Whether an E07 connector signal says plugged in: 0 and 1 mean no, as on the S07."""
+    return None if value is None else value not in (0, 1)
+
+
 def _tenths(value: Any) -> float | None:
     """Celsius from the car as the tenths of a degree the shared condition uses."""
     parsed = _as_float(value)
@@ -1144,15 +1153,14 @@ def _sda_condition_from_params(params: dict[str, Any], drive_side: str | None = 
     if soc is None:
         raw_soc = _as_float(params.get("BcuSocDisp"))
         soc = _percent_or_none(round(raw_soc)) if raw_soc is not None else None
-    ac_connected = _as_int(params.get("AcChrgCnctrSts"))
-    dc_connected = _as_int(params.get("DcChrgCnctrSts"))
+    ac_connected = _sda_gun_connected(_as_int(params.get("AcChrgCnctrSts")))
+    dc_connected = _sda_gun_connected(_as_int(params.get("DcChrgCnctrSts")))
     battery_amps = _as_float(params.get("BcuBattI"))
     ac_amps = _as_float(params.get("ObcChrgInpAcIL1"))
     dc_amps = _as_float(params.get("ObcChrgDcI"))
     charge_status = _sda_charge_status(_as_int(params.get("BcuChrgSts")), ac_amps, dc_amps, battery_amps)
-    # The plug entities expect 3 for "connected". Like the S07, 0 and 1 mean not
-    # connected; a charging car is connected whatever the connector signal says.
-    gun_connected = charge_status == 6 or ac_connected not in (None, 0, 1)
+    # A charging car is connected whatever the connector signals say.
+    cable_connected = True if charge_status == 6 or dc_connected else ac_connected
     charge_minutes = _charge_minutes(params.get("BcuChrgTiDisp"))
     door_left, door_right = _front_pair(
         _sda_status(params.get("DrvrDoorSts")),
@@ -1186,8 +1194,8 @@ def _sda_condition_from_params(params: dict[str, Any], drive_side: str | None = 
         },
         "charge": {
             "chargeStatus": charge_status,
-            "chargeConStatus": 3 if gun_connected else 0,
-            "dcChargeGunConnectStatus": dc_connected,
+            "chargeConStatus": _gun_value(cable_connected),
+            "dcChargeGunConnectStatus": _gun_value(dc_connected),
             # Battery current is negative while charging into the pack.
             "chargeCurrent": max(0.0, -battery_amps) if battery_amps is not None else None,
             "acChargeCurrent": ac_amps,
@@ -1693,7 +1701,7 @@ def _mqtt_condition_from_params(
                 _as_int(params.get("leftRearWindowDegree")),
                 _as_int(params.get("rightRearWindowDegree")),
             ],
-            "sunroofDegree": _as_int(params.get("skyWindowDegree")),
+            "sunroofDegree": _percent_or_none(_as_int(params.get("skyWindowDegree"))),
         },
         "lamp": {
             "highBeam": _as_int(params.get("highBeam")),
@@ -1762,6 +1770,30 @@ def _mqtt_condition_from_params(
             "locationSwitch": params.get("locationSwitch"),
         }
     return condition
+
+
+#: The vota firmware reads, by the name they are kept under.
+VOTA_READS = {
+    "current_version": "current-version",
+    "latest_version": "latest-version",
+    "upgrade_status": "get-upgrade-status",
+}
+
+
+#: S05 warning registers only REST has: airbag, ABS and power steering, 0 healthy.
+S05_WARNING_REGISTERS = ("airBagSysStatus", "absAntiLockBrakingSysStatus", "powerSteeringSysStatus")
+
+
+def s05_warning_registers(rest_condition: dict[str, Any]) -> dict[str, Any]:
+    """Return the warning registers in an S05 REST condition.
+
+    None are returned from a power state of 0: that is an old copy of a sleeping
+    car (Sunek0/ha-deepal-alternative).
+    """
+    status = rest_condition.get("vehicleStatus")
+    if not isinstance(status, dict) or _as_int(status.get("powerStatus")) == 0:
+        return {}
+    return {key: status[key] for key in S05_WARNING_REGISTERS if status.get(key) is not None}
 
 
 def _drop_none(value: Any) -> Any:
@@ -3165,25 +3197,20 @@ class DeepalClient:
         needs; the ``upgrade`` / ``upgrade-cancel`` writes are never sent.
 
         Returns ``{current_version, latest_version, upgrade_status}`` with
-        whatever succeeded. Raises :class:`DeepalApiError` only if every read
+        whatever succeeded: a read that failed has no key. Raises :class:`DeepalApiError` only if every read
         fails, so the coordinator can keep showing the last good values.
         """
         if not vin:
             raise DeepalApiError("No VIN available for the vota OTA service")
         base = "/app-apigw/ota-service/api/vota/v1/firmware/changan"
-        reads = {
-            "current_version": "current-version",
-            "latest_version": "latest-version",
-            "upgrade_status": "get-upgrade-status",
-        }
         out: dict[str, Any] = {}
         failures = 0
-        for name, leaf in reads.items():
+        for name, leaf in VOTA_READS.items():
             try:
                 out[name] = await self._probe_app_apigw(f"{base}/{leaf}", method="GET", query={"vin": vin})
             except DeepalApiError:
                 failures += 1
-        if failures == len(reads):
+        if failures == len(VOTA_READS):
             raise DeepalApiError("vota OTA service returned no data")
         return out
 
@@ -4338,7 +4365,7 @@ class DeepalClient:
             else:
                 try:
                     items = _mqtt_aes_decrypt(encrypted, secret_key, req_id)
-                except (ValueError, json.JSONDecodeError, gzip.BadGzipFile) as err:
+                except _MQTT_DECODE_ERRORS as err:
                     _LOGGER.debug("Failed to decrypt MQTT %s payload: %s", field, err)
                     continue
             result.extend((field, item) for item in items if isinstance(item, dict))

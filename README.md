@@ -8,7 +8,7 @@
 
 Custom Home Assistant integration for the Changan Deepal cloud API.
 
-It supports the **Deepal S07** (telemetry and remote controls), the **Deepal S05** (MQTT telemetry, with opt-in lock, window and boot controls) and the **Deepal E07** (telemetry only). See [Supported Vehicles](#supported-vehicles) for what has actually been tested on each.
+It supports the **Deepal S07** (telemetry and remote controls), the **Deepal S05** (MQTT telemetry, with opt-in remote controls) and the **Deepal E07** (telemetry only). See [Supported Vehicles](#supported-vehicles) for what has actually been tested on each.
 
 > [!IMPORTANT]
 > **Upgrading from 0.4.6?** Vehicle status now reads In use / Parked instead of 1 / 2, three charge sensors were removed, and Reauthenticate is now Reconfigure. See the [0.5.0 upgrade notes](CHANGELOG.md#050---2026-12-15) before updating.
@@ -25,7 +25,7 @@ This is version 2 of my original Deepal integration, rebuilt on [danperks/ha-dee
 | Vehicle | Protocol | Telemetry | Remote controls | Tested |
 | --- | --- | --- | --- | --- |
 | **Deepal S07** | `TLV` | REST cloud API, plus live MQTT updates (on by default) | Lock, windows, boot, climate, charging, lights, horn, seat and steering-wheel heating | UK and AU S07 |
-| **Deepal S05** | `MQTT` | MQTT, plus opt-in live updates | Lock, windows and boot only; off until you enable commands with the control PIN | Telemetry by upstream authors (Portugal, Israel). The MQTT commands, wake and changes in this fork have **not** been tested on an S05 |
+| **Deepal S05** | `MQTT` | MQTT, plus opt-in live updates | Lock, windows, boot, climate, seat and steering-wheel heating, and charging schedule; off until you enable commands with the control PIN | Telemetry by upstream authors (Portugal, Israel). The MQTT commands, wake and changes in this fork have **not** been tested on an S05 |
 | **Deepal E07** | `SDA-MQTT` | SDA REST endpoint | **None** | Telemetry confirmed on an AU E07 |
 | **Other models** (SL03, L07 and others) | Whatever the car reports | Depends on the protocol | Depends on the protocol | **Untested.** Reports welcome |
 
@@ -67,7 +67,7 @@ Or go to **Settings -> Devices & services -> Add integration** and search for **
 
 - Email-code, phone/SMS-code and (experimental) password login through Home Assistant, with native reauthentication/repair when the cloud session is invalidated, and **Reconfigure** to log in again without losing entities or settings. Email password login is confirmed on an Australian account; mobile password login is untested.
 - Telemetry sensors and binary sensors with friendly names, including **Any door** and **Any window** (on if any door or window is open). Entities are only created for data your car actually reports, and added later if it first appears later.
-- Controls follow the car's own feature list (the one the official app uses), so you only get the buttons your car offers.
+- Controls appear once remote commands are enabled with your control PIN. They follow the car's own feature list (the one the official app uses), so you only get the buttons your car offers.
 - **Download diagnostics** on the device page: protocol detection, mapped and raw signals, and which signals no entity reads yet. With *Enable redacted API logging* on, it also holds the last 2000 cloud and MQTT exchanges (about 4 hours of charging or driving). VIN, plate, location and tokens are redacted.
 - Manual *Refresh vehicle data* button. On MQTT vehicles it wakes a car whose last report is stale, at most once per 5 minutes; the periodic poll never wakes the car.
 
@@ -82,12 +82,14 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | State of charge, range | ✅ | ✅ | ✅ |
 | Charging status, current, remaining charge time | ✅ | ✅ | 🧪 |
 | Charging cable / gun connected | ✅ | ✅ | 🧪 |
-| Charge limit (read) | ✅ | ➖ | ➖ |
-| Charging schedule (read) | ✅ | 🧪¹ ² | ➖ |
+| Charge limit (read) | ✅ | ➖ | 🧪 |
+| Charging schedule (read) | ✅⁸ | 🧪¹ ² | ➖ |
 | Doors, windows, boot, Any door/Any window | ✅ | ✅ | ✅ |
 | Door lock status | ✅ | ✅ | ◐ |
 | Cabin climate status | ✅ | ✅ | ✅ |
 | Inside temperature, cabin humidity | ✅ | ◐ | ◐ |
+| Cabin fan level | ✅³ | 🧪 | ➖ |
+| Air recirculation, sunroof position, charge flap | ➖ | 🧪 | ➖ |
 | Cabin air quality / PM2.5 | ◐ | ◐ | ➖ |
 | Outside temperature | ➖ | ◐ | ➖ |
 | Tyre pressure | ✅ | ✅ | ➖ |
@@ -103,7 +105,7 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Location (device tracker) | 🧪⁶ | 🧪⁶ | ➖ |
 | Live updates between polls | ✅³ | 🧪³ | ➖ |
 | Seat heating / ventilation status | ✅ | ✅ | ◐ |
-| Steering wheel heater status | ✅ | ➖ | ➖ |
+| Steering wheel heater status | ✅ | ◐ | ◐ |
 | Odometer | ✅ | ✅ | ✅ |
 | Fuel level, volume, range, tank capacity (PHEV and range extender) | 🧪⁷ | ◐ | 🧪⁷ |
 | Vehicle image, VIN, OTA status | ✅ | ◐ | ◐ |
@@ -115,8 +117,11 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 ⁵ Only if the car sends the same signals as the S05. Not seen on an S07 yet.
 ⁶ With **Vehicle location** on in **Configure** (off for new setups). See [Location](docs/location.md).
 ⁷ Asked for over REST from every car and only created once real fuel readings arrive, so a BEV never shows them. Not yet seen on a PHEV or range extender other than the S05 PHEV.
+⁸ With remote commands enabled, as part of the schedule controls.
 
 ### Control
+
+These need **Enable remote commands** and your control PIN, set during setup or under **Configure**. Until then no controls are created, and Cabin climate is read-only.
 
 | Feature | S07 | S05 | E07 |
 | --- | :---: | :---: | :---: |

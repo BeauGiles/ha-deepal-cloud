@@ -20,6 +20,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import (
+    POWER_READY,
+    VOTA_READS,
     DeepalApiError,
     DeepalAuthError,
     DeepalClient,
@@ -29,6 +31,7 @@ from .api import (
     add_seat_roles,
     is_transient_error,
     merge_condition,
+    s05_warning_registers,
     settle_charge_status,
 )
 from .const import (
@@ -57,6 +60,7 @@ from .const import (
     MQTT_LIVE_RECONNECT_DELAY,
     MQTT_LIVE_SESSION_DURATION,
     MQTT_LONG_LIVE_SESSION_DURATION,
+    OTA_PARTIAL_RETRY,
     OTA_REFRESH_INTERVAL,
     PARKED_SCAN_INTERVAL,
     RATE_LIMIT_MAX_BACKOFF,
@@ -67,6 +71,7 @@ from .const import (
     WAKE_POLL_INTERVAL,
     WAKE_REPORT_TIMEOUT,
     WAKE_STALE_AFTER,
+    WARNING_REGISTER_INTERVAL,
     location_enabled,
     vehicle_needs_location_qr,
     vehicle_reports_location,
@@ -150,6 +155,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     #: S05: when the charging plan was last read over REST, and the plan list.
     _charge_plan_cache: tuple[float, list[Any]] | None = None
     _charge_plan_settles_at: float = 0
+    #: S05: the warning registers only REST has, and when they were last read.
+    _warning_registers: dict[str, Any] | None = None
+    _warning_registers_read_at: float = -math.inf
     #: S05 hybrid: a window chosen while the schedule is off, and the plan it was chosen over.
     planned_charge_window: tuple[tuple[str, str | None], dict[str, Any]] | None = None
 
@@ -402,10 +410,10 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._track_live_fan(condition)
             condition = self._apply_live_climate(self._apply_live_overlay(current.get("condition") or {}))
         else:
-            # An S05 push replaces the condition, and never carries the plan.
-            self._add_cached_charge_plan(condition)
-        condition = self._hold_odometer(self._settle_charge_status(self._hold_tyre_pressures(condition)))
-        self._async_set_live_data({**current, "condition": self._without_location_if_off(condition)})
+            # An S05 push replaces the condition, and never carries what only REST has.
+            self._add_cached_rest_values(condition)
+        condition = self._finish_condition(condition, current.get("vehicle") or {})
+        self._async_set_live_data({**current, "condition": condition})
         self._resume_normal_polling()  # the car is awake
 
     @callback
@@ -477,6 +485,13 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         last = getattr(self, "_last_odometer", None)
         if not isinstance(last, int | float) or value > last:
             self._last_odometer = value
+
+    def _finish_condition(self, condition: dict[str, Any], vehicle: dict[str, Any]) -> dict[str, Any]:
+        """Tidy a condition before it is shown: the same steps for a poll, a push and a refresh."""
+        condition = self._hold_seat_gears(condition)
+        condition = add_seat_roles(condition, vehicle.get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle))
+        condition = self._hold_odometer(self._settle_charge_status(self._hold_tyre_pressures(condition)))
+        return self._without_location_if_off(condition)
 
     def _settle_charge_status(self, condition: dict[str, Any]) -> dict[str, Any]:
         """S05 only: a "charging" state with no current is not charging (see settle_charge_status)."""
@@ -849,13 +864,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ota, firmware_version, ota_vota = await self._async_ota_info(vehicle or {})
         if vehicle_uses_tlv(vehicle or {}):
             condition = self._merge_live_into_rest(condition)
-        condition = self._hold_seat_gears(condition)
-        condition = add_seat_roles(
-            condition, (vehicle or {}).get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle or {})
-        )
-        condition = self._without_location_if_off(
-            self._hold_odometer(self._settle_charge_status(self._hold_tyre_pressures(condition)))
-        )
+        condition = self._finish_condition(condition, vehicle or {})
         if vehicle_uses_tlv(vehicle or {}):
             self._slow_polling_while_parked(condition)
         return {
@@ -875,7 +884,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         every poll was half of the S07's calls. The vota block (the 2.0 OTA
         backend, keyed by VIN) feeds the firmware ``update`` entity. Failures
         are a nice-to-have miss, not a failed update, and are retried at the
-        next poll rather than after six hours.
+        next poll rather than after six hours. When only some of the vota reads
+        fail, the rest are kept and all are read again after OTA_PARTIAL_RETRY.
         """
         if vehicle_uses_mqtt(vehicle):
             return None, None, None
@@ -900,8 +910,12 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except DeepalApiError as err:
             _LOGGER.debug("Deepal: failed to fetch vota OTA info: %s", err)
             ok = False
+        partial = ota_vota is not None and any(name not in ota_vota for name in VOTA_READS)
+        if partial and cached is not None:
+            ota_vota = {**(cached[3] or {}), **ota_vota}
         if ok:
-            self._ota_cache = (now, ota, firmware_version, ota_vota)
+            read_at = now - OTA_REFRESH_INTERVAL + OTA_PARTIAL_RETRY if partial else now
+            self._ota_cache = (read_at, ota, firmware_version, ota_vota)
         elif cached is not None:
             # Keep showing the last good values while the retry is pending.
             ota = ota if ota is not None else cached[1]
@@ -1000,54 +1014,81 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             condition = await self.client.sda_condition(self.vehicle_id)
         elif vehicle_uses_mqtt(vehicle):
             condition = await self._async_mqtt_condition_with_fallback()
-            if vehicle_supports_mqtt_commands(vehicle) and self.client.commands_enabled:
-                await self._async_overlay_charge_plan(condition)
+            await self._async_overlay_rest_values(
+                condition,
+                charge_plan=vehicle_supports_mqtt_commands(vehicle) and self.client.commands_enabled,
+            )
         else:
             await self._async_maybe_active_condition_refresh()
             condition = await self.client.condition(self.vehicle_id)
         return vehicles, condition
 
-    async def _async_overlay_charge_plan(self, condition: dict[str, Any]) -> None:
-        """Merge the REST condition's charge plan list into MQTT telemetry.
+    async def _async_overlay_rest_values(self, condition: dict[str, Any], *, charge_plan: bool = True) -> None:
+        """Add what the S05's MQTT reports lack: the charge plan and three warning registers.
 
-        The S05's MQTT reports never include chargePlanList - it is REST-only,
-        same as on the S07 - so the charge-schedule switch/time entities have
-        nothing to read without this. Opt-in only (commands already have to
-        be enabled to reach this), and best-effort: a failure here is logged
-        and otherwise ignored, since it would only hide the optional
-        charge-schedule entities, not break telemetry.
+        Best-effort: a failed read is logged, keeps the last values and is
+        retried at a later poll. One REST read serves both.
 
-        Read every CHARGE_PLAN_REFRESH_INTERVAL, and again after any command or
-        a manual refresh (see _forget_charge_plan). A failed read keeps the last
-        plan and is retried at the next poll. The car applies a change some seconds
-        after taking the command, so the plan is read at every poll for a while.
+        The plan (only with remote commands on) is read every
+        CHARGE_PLAN_REFRESH_INTERVAL, and again after any command or a manual
+        refresh (see _forget_charge_plan). The car applies a change some seconds
+        after taking the command, so it is then read at every poll for a while.
+
+        The airbag, ABS and power steering registers are read every
+        WARNING_REGISTER_INTERVAL while the car is on, since a fault only counts then.
         """
-        cached = self._charge_plan_cache
         now = time.monotonic()
-        plans = (condition.get("charge") or {}).get("chargePlanList")  # set when REST is the fallback
-        due = cached is None or now < self._charge_plan_settles_at or now - cached[0] >= CHARGE_PLAN_REFRESH_INTERVAL
-        if plans is None and due:
+        status = condition.get("vehicleStatus") or {}
+        # Both are already there when REST is the fallback.
+        plans = (condition.get("charge") or {}).get("chargePlanList")
+        registers = {} if "rawMqtt" in condition else s05_warning_registers(condition)
+        cached = self._charge_plan_cache
+        plan_due = (
+            charge_plan
+            and plans is None
+            and (
+                cached is None
+                or now < self._charge_plan_settles_at
+                or now - cached[0] >= CHARGE_PLAN_REFRESH_INTERVAL
+            )
+        )
+        registers_due = (
+            not registers
+            and status.get("powerStatus") == POWER_READY
+            and now - self._warning_registers_read_at >= WARNING_REGISTER_INTERVAL
+        )
+        if plan_due or registers_due:
             try:
                 rest_condition = await self.client.condition(self.vehicle_id)
             except DeepalApiError as err:
-                _LOGGER.debug("Deepal: charge plan overlay fetch failed: %s", err)
+                _LOGGER.debug("Deepal: reading the REST-only S05 values failed: %s", err)
             else:
-                plans = (rest_condition.get("charge") or {}).get("chargePlanList")
-        if plans is not None:
+                registers = s05_warning_registers(rest_condition)
+                self._warning_registers_read_at = now
+                if charge_plan:
+                    plans = (rest_condition.get("charge") or {}).get("chargePlanList")
+        if registers:
+            self._warning_registers = registers
+        if charge_plan and plans is not None:
             self._charge_plan_cache = (now, plans)
-        self._add_cached_charge_plan(condition)
+        self._add_cached_rest_values(condition)
 
-    def _add_cached_charge_plan(self, condition: dict[str, Any]) -> None:
-        """Put the last charging plan read into an S05 condition that has none."""
-        if self._charge_plan_cache is None:
-            return
-        charge = condition.get("charge") or {}
-        if charge.get("chargePlanList") is None:
-            condition["charge"] = {**charge, "chargePlanList": self._charge_plan_cache[1]}
+    def _add_cached_rest_values(self, condition: dict[str, Any]) -> None:
+        """Put the last REST-only values read into an S05 condition that has none."""
+        if self._charge_plan_cache is not None:
+            charge = condition.get("charge") or {}
+            if charge.get("chargePlanList") is None:
+                condition["charge"] = {**charge, "chargePlanList": self._charge_plan_cache[1]}
+        if self._warning_registers:
+            condition["vehicleStatus"] = {**self._warning_registers, **(condition.get("vehicleStatus") or {})}
 
     def _forget_charge_plan(self) -> None:
-        """Read the S05's charging plan again at the next poll, and at each one for a while."""
-        self._charge_plan_cache = None
+        """Read the S05's charging plan again at the next poll, and at each one for a while.
+
+        The last plan stays on show until a read succeeds.
+        """
+        if self._charge_plan_cache is not None:
+            self._charge_plan_cache = (-math.inf, self._charge_plan_cache[1])
         self._charge_plan_settles_at = time.monotonic() + CHARGE_PLAN_SETTLE_TIME
 
     def async_set_charge_plans(self, plans: list[Any]) -> None:
@@ -1450,10 +1491,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Same merge as the regular poll, so the active refresh and command
             # follow-ups don't drop the live S07 values every few minutes.
             condition = self._merge_live_into_rest(condition)
-        vehicle = data.get("vehicle") or {}
-        condition = self._hold_seat_gears(condition)
-        condition = add_seat_roles(condition, vehicle.get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle))
-        data["condition"] = self._without_location_if_off(self._hold_tyre_pressures(condition))
+        else:
+            self._add_cached_rest_values(condition)
+        data["condition"] = self._finish_condition(condition, data.get("vehicle") or {})
         self.async_set_updated_data(data)
 
     @property

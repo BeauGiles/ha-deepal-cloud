@@ -286,9 +286,16 @@ def test_s05_window_under_30_minutes_is_refused_before_sending():
     assert len(coordinator.client.calls) == 1
 
 
-def test_s05_switch_off_not_shown_by_the_car_is_reported():
+def test_s05_switch_off_not_shown_by_the_car_is_reported(monkeypatch):
+    from custom_components.deepal import charge_schedule
+
+    async def condition(vehicle_id):
+        return {"charge": {"chargePlanList": [plan]}}
+
+    monkeypatch.setattr(charge_schedule, "SETTLE_SECONDS", 0)
     plan = {"planId": "7", "startSwitch": 1, "endSwitch": 1, "startTime": "0100", "endTime": "0600"}
-    switch, _, entity = _s05_schedule_switch(plan, after=plan)
+    switch, coordinator, entity = _s05_schedule_switch(plan, after=plan)
+    coordinator.client.condition, coordinator.async_set_charge_plans = condition, lambda plans: None
     with pytest.raises(switch.HomeAssistantError, match="isn't switched off"):
         asyncio.run(entity.async_turn_off())
 

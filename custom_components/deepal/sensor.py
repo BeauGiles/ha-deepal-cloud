@@ -29,6 +29,7 @@ from .api import (
     sda_unmapped_attributes,
     tlv_unmapped_attributes,
 )
+from .capabilities import shows_charge_limit_number
 from .const import (
     CONF_ENABLE_API_LOGGING,
     DOMAIN,
@@ -148,6 +149,9 @@ class DeepalSensorDescription(SensorEntityDescription):
 
 
 SENSOR_NAMES = {
+    "charge_limit": "Charge limit",
+    "fan_level": "Cabin fan level",
+    "sunroof_position": "Sunroof position",
     "soc": "State of charge",
     "charging_type": "Charging type",
     "drv_mileage": "Estimated range",
@@ -383,6 +387,28 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         entity_registry_enabled_default=False,
         path=("charge", "remainChargeTime"),
     ),
+    # The S07 has the Charge limit number instead, once remote commands are on.
+    DeepalSensorDescription(
+        key="charge_limit",
+        translation_key="charge_limit",
+        native_unit_of_measurement="%",
+        path=("charge", "maxSocPercent"),
+    ),
+    # S05 only. The S07's fan level comes from DeepalCabinFanSensor.
+    DeepalSensorDescription(
+        key="fan_level",
+        translation_key="cabin_fan_level",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        state_class=SensorStateClass.MEASUREMENT,
+        path=("hvac", "fanLevel"),
+    ),
+    DeepalSensorDescription(
+        key="sunroof_position",
+        translation_key="sunroof_position",
+        native_unit_of_measurement="%",
+        state_class=SensorStateClass.MEASUREMENT,
+        path=("window", "sunroofDegree"),
+    ),
     DeepalSensorDescription(
         key="tire_front_left_pressure",
         translation_key="tire_front_left_pressure",
@@ -617,6 +643,7 @@ def _sensor_supported(description: DeepalSensorDescription):
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
+    has_charge_limit_number = shows_charge_limit_number(coordinator)
     async_add_entities([DeepalRawConditionSensor(coordinator)])
     vehicle = (coordinator.data or {}).get("vehicle") or {}
     settings = entry.data | entry.options
@@ -654,6 +681,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
                 _sensor_supported(description),
             )
             for description in SENSORS
+            if not (description.key == "charge_limit" and has_charge_limit_number)
         ],
         "sensor",
     )

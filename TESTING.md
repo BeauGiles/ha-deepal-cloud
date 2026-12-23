@@ -79,7 +79,9 @@ Telemetry was used by upstream owners (Portugal, Israel). **Nothing in this fork
 - Charging schedule, PHEV (opt-in, new after beta15): with the app's own schedule off, set the times in Home Assistant, switch it on, change a time, turn **Charging schedule until full** on and off, then switch the schedule off. The app should show one matching schedule each time. Then set one in the app: Home Assistant should show it as on and refuse to change it.
 - Live MQTT session (opt-in).
 - Location tracker.
-- Dashboard warning lights (beta8).
+- Dashboard warning lights (beta8). Airbag, ABS and power steering come from REST, read every 5 minutes while the car is on since beta16: check they appear after a drive and read off.
+- Cabin fan level, Air recirculation, Sunroof position and Charge flap (beta16): compare each with the car. The sunroof is assumed to be a percentage and the flap to read 0 when closed. If the flap never appears, the car only sends 3 ("no reading").
+- Charging schedule, BEV: switching it now waits up to 24 seconds for the car. Setting an end time on a schedule that charges until full should add the end in the app.
 
 ## Deepal E07 (`SDA-MQTT`)
 
@@ -88,7 +90,8 @@ Telemetry confirmed on an Australian E07. No remote controls.
 ### Needs checking
 
 - Charging status: the mapping comes from one car charging at 7 kW. Needs a charge that finishes, and an unplug.
-- Cable and DC gun connected.
+- Cable and DC gun connected, on AC and on DC. Since beta16 any code other than 0 or 1 counts as connected.
+- Charge limit (beta16): compare it with the app.
 - Tyre pressures, outside temperature and humidity (not mapped yet; a diagnostics download would show the raw signals).
 - Vehicle data timestamp: from beta18 it moves only when the data changes. Check that it stays put while the car sleeps.
 - MQTT: press **Test MQTT listen** (diagnostic) with the car awake, ideally while it charges or just after a remote action in the app, then download diagnostics. `sda_mqtt_probe` shows whether the broker accepted the login, which topics it lists and what arrived in two minutes, by structure only.

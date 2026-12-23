@@ -22,7 +22,7 @@ from homeassistant.components.update import (
     UpdateEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import short_firmware_version
@@ -58,10 +58,22 @@ def _ms_to_iso(value: Any) -> str | None:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
-    # Only REST (S07) cars reach vota, and only when it actually answered. MQTT
-    # (S05) and SDA (E07) cars skip it, and so do REST cars where vota failed.
-    if not coordinator.vehicle_uses_mqtt and (coordinator.data or {}).get("ota_vota"):
-        async_add_entities([DeepalFirmwareUpdate(coordinator)])
+    # Only REST (S07) cars reach vota; MQTT (S05) and SDA (E07) cars skip it.
+    if coordinator.vehicle_uses_mqtt:
+        return
+    added = False
+
+    @callback
+    def _add_once_answered() -> None:
+        """Create the entity once vota has answered, now or at a later poll."""
+        nonlocal added
+        if not added and (coordinator.data or {}).get("ota_vota"):
+            added = True
+            async_add_entities([DeepalFirmwareUpdate(coordinator)])
+
+    _add_once_answered()
+    if not added:
+        entry.async_on_unload(coordinator.async_add_listener(_add_once_answered))
 
 
 class DeepalFirmwareUpdate(DeepalEntity, UpdateEntity):

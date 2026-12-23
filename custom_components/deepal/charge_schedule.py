@@ -102,6 +102,32 @@ def schedule_enabled(coordinator: DeepalDataUpdateCoordinator, condition: dict[s
     return plans[0].get("startSwitch") == 1 and plans[0].get("endSwitch") == 1
 
 
+def end_switch_with_end_time(coordinator: DeepalDataUpdateCoordinator, plan: dict[str, Any]) -> bool:
+    """Return the end switch to send along with a new end time.
+
+    It keeps its state, except on an S05 plan that charges until full: that has
+    its end switched off, so the new end would do nothing. It then follows the start.
+    """
+    if coordinator.vehicle_uses_mqtt and plan.get("endTime") is None:
+        return plan.get("startSwitch") == 1
+    return plan.get("endSwitch") == 1
+
+
+async def async_wait_for_schedule(coordinator: DeepalDataUpdateCoordinator, enabled: bool) -> None:
+    """Read the electric S05's plan until it shows the schedule on or off, for up to 24 seconds.
+
+    The car applies a change a few seconds after it accepts the command.
+    """
+    for _ in range(ADD_CHECKS):
+        if schedule_enabled(coordinator, (coordinator.data or {}).get("condition") or {}) is enabled:
+            return
+        await asyncio.sleep(SETTLE_SECONDS)
+        try:
+            coordinator.async_set_charge_plans(await _async_read_plans(coordinator))
+        except DeepalApiError as err:
+            _LOGGER.debug("Deepal: couldn't read the charging plan after changing it: %s", err)
+
+
 # --- S05 plug-in hybrid ------------------------------------------------------
 
 

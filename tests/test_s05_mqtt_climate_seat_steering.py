@@ -15,6 +15,7 @@ import pytest
 
 from custom_components.deepal import climate, number, switch
 from custom_components.deepal.api import DeepalClient
+from custom_components.deepal.capabilities import controls_available
 
 # --- api.py: the four new command methods call _mqtt_command correctly -----
 
@@ -133,16 +134,16 @@ class TestClimateMqttRouting:
     @pytest.mark.parametrize(
         ("mqtt", "supported", "enabled", "expected"),
         [
-            (False, False, True, True),  # S07: always supported
+            (False, False, True, True),  # S07 with commands enabled
+            (False, False, False, False),  # S07 without
             (True, True, True, True),  # S05, commands supported+enabled
             (True, True, False, False),  # S05, supported but not enabled
             (True, False, True, False),  # S05, not a literal-MQTT-commands vehicle (e.g. E07)
         ],
     )
-    def test_mqtt_commands_supported_property(self, mqtt, supported, enabled, expected):
+    def test_controls_available(self, mqtt, supported, enabled, expected):
         coordinator = _FakeCoordinator(mqtt=mqtt, mqtt_commands_supported=supported, commands_enabled=enabled)
-        entity = self._entity(coordinator)
-        assert entity._mqtt_commands_supported is expected
+        assert controls_available(coordinator) is expected
 
     def test_supported_features_disabled_only_for_unsupported_mqtt(self, monkeypatch):
         # The stubbed homeassistant.components.climate makes every

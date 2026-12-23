@@ -16,11 +16,13 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
-from .capabilities import capabilities_from, filter_offered
+from .capabilities import capabilities_from, controls_available, filter_offered
 from .charge_schedule import (
     async_change_phev_schedule,
+    async_wait_for_schedule,
     charge_plan,
     check_charge_window,
+    end_switch_with_end_time,
     phev_set_by,
     phev_window,
     schedule_enabled,
@@ -34,26 +36,19 @@ from .entity import DeepalEntity
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
     entities: list[SwitchEntity] = []
-    # Charge schedule: S07 always; S05 with commands enabled, and
-    # only once the REST overlay has given it a plan list to read (see
-    # coordinator.s05_charge_schedule_supported and _async_overlay_charge_plan).
-    if not coordinator.vehicle_uses_mqtt or coordinator.s05_charge_schedule_supported:
+    controls = controls_available(coordinator)
+    if controls:
         schedule = filter_offered(hass, coordinator, "switch", [(DeepalChargeScheduleSwitch(coordinator), "charge_schedule")])
         entities.extend(schedule)
         if schedule:
             _async_register_set_charge_window()
-    # Steering wheel heating: S07 always; S05 (literal MQTT, not the E07's
-    # SDA-MQTT) once commands are enabled, via a different (MQTT) command -
-    # ported from danperks/ha-deepal, "limited live use" there, not
-    # verified here.
-    if not coordinator.vehicle_uses_mqtt or (
-        coordinator.mqtt_commands_supported and coordinator.client.commands_enabled
-    ):
+        # The S05 takes a different (MQTT) command, ported from
+        # danperks/ha-deepal: "limited live use" there, not verified here.
         entities.extend(filter_offered(hass, coordinator, "switch", [(DeepalSteeringWheelHeatSwitch(coordinator), "steering_heat")]))
     # Front defrost: REST only (no known MQTT command), and only when the car's
     # feature list offers it. The S07's list has no defrost entry, its app has
     # no defrost control, and the cloud rejects the command (HW_1_1_01_001).
-    if not coordinator.vehicle_uses_mqtt and _offers_defrost(coordinator):
+    if controls and not coordinator.vehicle_uses_mqtt and _offers_defrost(coordinator):
         entities.append(DeepalFrontDefrostSwitch(coordinator))
     # A hybrid is only recognised once its MQTT data has given its model code.
     if uses_phev_plans(coordinator):
@@ -180,13 +175,15 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
             self.raise_command_reauth_required(err)
         except (DeepalApiError, DeepalCommandNotReady) as err:
             raise HomeAssistantError(f"Deepal charge schedule command failed: {err}") from err
+        if self.coordinator.vehicle_uses_mqtt:
+            await async_wait_for_schedule(self.coordinator, enabled)
         self._raise_if_not_confirmed(enabled)
 
     def _raise_if_not_confirmed(self, enabled: bool) -> None:
         """On the S05, report a schedule change only once the car shows it.
 
-        The S05's reply only says the broker took the command; the refresh
-        after it shows whether the car applied it (Sunek0/ha-deepal-alternative
+        The S05's reply only says the cloud took the command; its plan shows
+        whether the car applied it (Sunek0/ha-deepal-alternative
         v1.9.2-b8). The S07's REST data can lag, so it isn't checked there.
         """
         if not self.coordinator.vehicle_uses_mqtt:
@@ -199,7 +196,10 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
             )
 
     async def async_set_charge_window(self, start_time: dt_time, end_time: dt_time) -> None:
-        """Set the schedule start and end in one command, keeping each switch's state."""
+        """Set the schedule start and end in one command, keeping each switch's state.
+
+        An S05 plan that charges until full gets its end switched on.
+        """
         if uses_phev_plans(self.coordinator):
             window = (f"{start_time.hour:02d}{start_time.minute:02d}", f"{end_time.hour:02d}{end_time.minute:02d}")
             await async_change_phev_schedule(self, change=lambda _: window)
@@ -216,7 +216,7 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
                     start_time=f"{start_time.hour:02d}{start_time.minute:02d}",
                     end_time=f"{end_time.hour:02d}{end_time.minute:02d}",
                     start_enabled=plan.get("startSwitch") == 1,
-                    end_enabled=plan.get("endSwitch") == 1,
+                    end_enabled=end_switch_with_end_time(self.coordinator, plan),
                     plan_type=int(plan.get("planType") or 1),
                     time_format=int(plan.get("timeFormat") or 1),
                     time_zone=str(plan.get("timeZone") or "GMT+08:00"),

@@ -96,6 +96,47 @@ async def async_refresh_feature_codes(coordinator: Any, now: float) -> None:
         coordinator.feature_codes = codes
 
 
+def controls_available(coordinator: Any) -> bool:
+    """Whether the car's remote controls should exist.
+
+    Only on an S07 or S05 with remote commands enabled, which needs the control
+    PIN. The E07 has none.
+    """
+    return bool(
+        coordinator.client.commands_enabled
+        and (not coordinator.vehicle_uses_mqtt or coordinator.mqtt_commands_supported)
+    )
+
+
+#: Entities on the control platforms that send the car no signed command.
+_NOT_CONTROLS = ("long_live_connection", "refresh", "mqtt_request_test", "sda_mqtt_listen")
+_CONTROL_PLATFORMS = ("button", "lock", "number", "switch", "time")
+
+
+def shows_charge_limit_number(coordinator: Any) -> bool:
+    """Whether the car has the Charge limit number, which replaces the sensor."""
+    return controls_available(coordinator) and not coordinator.vehicle_uses_mqtt
+
+
+def async_remove_unused_entities(hass: Any, entry: Any, coordinator: Any) -> None:
+    """Take out what turning remote commands on or off has left without an entity.
+
+    That is every control while they are off, and the Charge limit sensor once
+    the number replaces it. They would otherwise stay listed as unavailable.
+    """
+    controls = controls_available(coordinator)
+    limit_sensor = f"{coordinator.vehicle_id}_charge_limit" if shows_charge_limit_number(coordinator) else None
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        unused_control = (
+            not controls and item.domain in _CONTROL_PLATFORMS and not item.unique_id.endswith(_NOT_CONTROLS)
+        )
+        if unused_control or (item.domain == "sensor" and item.unique_id == limit_sensor):
+            registry.async_remove(item.entity_id)
+
+
 def offers(coordinator: Any, capability: str) -> bool:
     """Whether the car's feature list offers this control (True when unknown)."""
     caps = capabilities_from(getattr(coordinator, "feature_codes", None))

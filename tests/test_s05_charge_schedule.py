@@ -74,7 +74,7 @@ def overlay(client, condition):
     coordinator = object.__new__(DeepalDataUpdateCoordinator)
     coordinator.client = client
     coordinator.vehicle_id = "1"
-    asyncio.run(coordinator._async_overlay_charge_plan(condition))
+    asyncio.run(coordinator._async_overlay_rest_values(condition))
     return condition
 
 
@@ -118,12 +118,10 @@ class _SwitchFakeCoordinator:
         self,
         *,
         mqtt=False,
-        charge_schedule_supported=False,
         mqtt_commands_supported=False,
         commands_enabled=False,
     ):
         self.vehicle_uses_mqtt = mqtt
-        self.s05_charge_schedule_supported = charge_schedule_supported
         self.mqtt_commands_supported = mqtt_commands_supported
         self.client = types.SimpleNamespace(commands_enabled=commands_enabled)
         self.data = {"condition": {}}
@@ -138,44 +136,34 @@ def _added(module, coordinator):
 
 class TestSwitchSetup:
     def test_s07_gets_both_switches(self):
-        names = _added(switch, _SwitchFakeCoordinator(mqtt=False))
+        names = _added(switch, _SwitchFakeCoordinator(commands_enabled=True))
         assert {"Charging schedule", "Steering wheel heating"} <= names
 
     def test_s05_bev_with_commands_gets_both_switches(self):
-        # Steering wheel heat only needs commands enabled (any S05); charge
-        # schedule additionally needs s05_charge_schedule_supported.
         names = _added(
             switch,
             _SwitchFakeCoordinator(
-                mqtt=True, charge_schedule_supported=True, mqtt_commands_supported=True, commands_enabled=True
+                mqtt=True, mqtt_commands_supported=True, commands_enabled=True
             ),
         )
         assert {"Charging schedule", "Steering wheel heating"} <= names
 
-    def test_s05_without_schedule_support_gets_steering_only(self):
-        names = _added(
-            switch,
-            _SwitchFakeCoordinator(
-                mqtt=True, charge_schedule_supported=False, mqtt_commands_supported=True, commands_enabled=True
-            ),
-        )
-        assert "Steering wheel heating" in names
-        assert "Charging schedule" not in names
-
     def test_s05_without_support_gets_neither(self):
-        names = _added(switch, _SwitchFakeCoordinator(mqtt=True, charge_schedule_supported=False))
+        names = _added(switch, _SwitchFakeCoordinator(mqtt=True))
         assert not {"Charging schedule", "Steering wheel heating"} & names
 
 
 class TestTimeSetup:
     def test_s07_gets_the_time_entities(self):
-        names = _added(time_module, _SwitchFakeCoordinator(mqtt=False))
+        names = _added(time_module, _SwitchFakeCoordinator(commands_enabled=True))
         assert {"Charging schedule start", "Charging schedule end"} <= names
 
     def test_s05_bev_with_commands_gets_the_time_entities(self):
-        names = _added(time_module, _SwitchFakeCoordinator(mqtt=True, charge_schedule_supported=True))
+        names = _added(
+            time_module, _SwitchFakeCoordinator(mqtt=True, mqtt_commands_supported=True, commands_enabled=True)
+        )
         assert {"Charging schedule start", "Charging schedule end"} <= names
 
     def test_s05_without_support_gets_none(self):
-        names = _added(time_module, _SwitchFakeCoordinator(mqtt=True, charge_schedule_supported=False))
+        names = _added(time_module, _SwitchFakeCoordinator(mqtt=True))
         assert not {"Charging schedule start", "Charging schedule end"} & names
