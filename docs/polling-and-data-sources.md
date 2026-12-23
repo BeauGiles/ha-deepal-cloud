@@ -4,13 +4,16 @@ How often the integration talks to Changan's cloud, what each call does, and whi
 
 ## The settings you can change
 
-All three are under **Settings → Devices & services → Changan Deepal Cloud → Configure**. Only the ones that apply to your car are shown.
+These are under **Settings → Devices & services → Changan Deepal Cloud → Configure**. Only the ones that apply to your car are shown.
 
 | Setting | Default | What it controls | Shown for |
 | --- | --- | --- | --- |
 | **Status poll interval** | 60 s | How often Home Assistant reads the car's status from the cloud. This reads what the cloud already has; it doesn't wake the car. | Every model |
 | **Vehicle refresh interval** | 300 s | How often Home Assistant sends a signed "send me fresh data" request to the car (`condition-inquiry`), so the cloud copy doesn't go stale while the car is awake. Only runs with **Enable remote commands** on, and is skipped while live pushes are arriving. | S07 with remote commands. The S05 gets fresh data over MQTT, so it doesn't have this setting. |
-| **Keep a live MQTT connection** | Off | Keeps a connection open so the car pushes changes between polls. Not an interval: the car decides when to push (about every 30 s while awake; asleep, an S07 only sends a keep-alive about every 4 minutes, which is ignored). | S05 and S07 |
+| **Parked refresh interval** | 30 min | How long to wait between vehicle refreshes while the car is parked, off and unplugged, with live MQTT on. 0 turns them off. Added in 0.5.1-beta15. | S07 with remote commands |
+| **Keep a live MQTT connection** | On for the S07, off for the S05 | Keeps a connection open so the car pushes changes between polls. Not an interval: the car decides when to push (about every 30 s while awake; asleep, an S07 only shows a keep-alive about every 4 minutes, which is ignored; those line up with each reconnect, so they are probably the answer to logging in). | S05 and S07 |
+
+**Longer live connection** is a switch on the S07's device page, not under Configure (see [Live MQTT](#live-mqtt-s05-and-s07)).
 
 **Reconfigure**, in the integration's three-dot menu, is only for logging in again. The intervals stay under **Configure**.
 
@@ -23,17 +26,19 @@ Each poll is a fixed set of calls, and the set depends on the model. Changing wh
 | Call | S07 (`TLV`) | S05 (`MQTT`) | E07 (`SDA-MQTT`) |
 | --- | --- | --- | --- |
 | Vehicle list (`car/vehicles`) | Hourly | Hourly | Hourly |
-| Car status (REST `vehicle/condition`) | Every poll | Only with remote commands on (for the charge schedule), or as a fallback when MQTT fails | No |
+| Car status (REST `vehicle/condition`) | Every poll | Hourly with remote commands on (for the charge schedule), or as a fallback when MQTT fails | No |
 | Car status over MQTT (one-shot connection) | No | Every poll | No |
 | Car status over SDA | No | No | Every poll |
 | OTA update status (`ota/status`) | Every 6 hours | No | No |
 | Firmware version (`ota/current-version`) | Every 6 hours | No | No |
 | MQTT setup: broker config (`getConnConf`) | Only for live MQTT | Reused for 11 minutes | No |
-| MQTT setup: login token | Only for live MQTT | Reused for 60 seconds | No |
+| MQTT setup: login token | Only for live MQTT | Reused for 5 minutes | No |
 
 The slower reads also happen at startup, so after a restart or a new login everything is read once straight away. A failed OTA read is retried at the next poll, keeping the last values on screen meanwhile.
 
-**S07 with the defaults: 1 call a minute** for the car status, plus about 2 an hour for the vehicle list and OTA. Before beta11 it was 4 a minute (about 240 an hour), half of them the OTA checks.
+While an S07 sleeps (parked, off, unplugged, no push for 2 minutes) and its live connection works, it is polled every 5 minutes instead. The first push, or a failed live connection, brings the normal interval back and polls at once. In one overnight log about 60% of the one-minute polls brought nothing new.
+
+**S07 with the defaults: 1 call a minute** while awake (1 every 5 minutes asleep) for the car status, plus about 2 an hour for the vehicle list and OTA. Before beta11 it was 4 a minute (about 240 an hour), half of them the OTA checks.
 
 ## The vehicle refresh (S07 with remote commands)
 
@@ -44,7 +49,7 @@ Every 5 minutes by default, and only while live pushes aren't arriving: if a pus
 3. Every 2 seconds, check the request's result and re-read the car status (2 calls each time), until the car's status timestamp changes or 30 seconds pass.
 4. If the cloud says success but the data hasn't changed after 8 seconds: one more inquiry and status read (3 calls).
 
-With live MQTT on, the interval stretches to 30 minutes (or your setting, if longer) while the car reports Parked, power off and no plug. Each refresh wakes the car, which then pushes for about four minutes, so at 5 minutes it was awake most of the time while parked. Switching the car on or plugging it in starts pushes without a refresh, and the shorter interval applies again at the next poll.
+With live MQTT on, the interval stretches to the **Parked refresh interval** (30 minutes by default, 0 for never, and never shorter than the vehicle refresh interval) while the car reports Parked, power off and no plug. Each refresh wakes the car, which then pushes for about four minutes, so at 5 minutes it was awake most of the time while parked. Switching the car on or plugging it in starts pushes without a refresh, and the shorter interval applies again at the next poll.
 
 So one refresh costs **about 4 to 33 calls**. When the car answers quickly it's at the low end; when it's asleep and the 30 seconds run out, it's at the high end. At the default 5 minutes, that's between about 50 and 400 calls an hour while live pushes aren't arriving, and a sixth of that while parked with live MQTT on.
 
@@ -52,7 +57,9 @@ The same follow-up (steps 3 and 4) runs after every command you send, such as lo
 
 ## Live MQTT (S05 and S07)
 
-With **Keep a live MQTT connection** on, the integration keeps one connection open for 4 minutes at a time, then reconnects. Each reconnect may fetch a login token (cached for 5 minutes since 0.5.1-beta1, up from 60 seconds, so a 4-minute session can often reuse the last one) and, every 11 minutes, the broker config. That was **about 20 calls an hour** with the 60-second cache, and should be fewer now, whether or not the car is awake. The pushes themselves don't cost any calls.
+With **Keep a live MQTT connection** on, the integration keeps one connection open for 4 minutes at a time, then reconnects. Each reconnect may fetch a login token (cached for 5 minutes since 0.5.1-beta1, up from 60 seconds, so a 4-minute session can often reuse the last one) and, every 11 minutes, the broker config. That was **about 20 calls an hour** with the 60-second cache, and should be fewer now, whether or not the car is awake. The pushes themselves don't cost any calls. An overnight log on beta13 showed about 12 calls an hour.
+
+**Longer live connection** (S07 only, off by default, a trial since 0.5.1-beta15) keeps each connection open for 30 minutes, for about 4 calls an hour. It isn't known yet whether the broker allows that, or keeps sending pushes that long. The switch takes effect within a few seconds. Its attributes, and `live_mqtt` in the diagnostics download, show the last and longest connection, completed connections, failures and the last error. With it on, a connection that stops answering pings is replaced after about 100 seconds. The S05 always uses 4 minutes, because its poll takes over the connection every minute.
 
 ## What's live and what's polled (S07)
 

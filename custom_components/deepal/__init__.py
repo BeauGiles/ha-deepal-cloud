@@ -32,6 +32,7 @@ from .const import (
     CONF_ENABLE_API_LOGGING,
     CONF_ENABLE_COMMANDS,
     CONF_LANGUAGE,
+    CONF_LONG_LIVE_SESSION,
     CONF_PRIVATE_KEY,
     CONF_RC_TOKEN,
     CONF_REFRESH_TOKEN,
@@ -149,20 +150,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # would tear down and recreate every entity each time the token expires
     # (commonly hourly), causing brief periodic "Unavailable" flickers across
     # every entity even though nothing actually failed.
-    known_options = dict(entry.options)
+    # The Longer live connection switch applies itself, so it doesn't reload either.
+    known_options = _options_needing_reload(entry)
 
     async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Reload the integration only on a genuine options-flow change."""
-        if dict(entry.options) == known_options:
+        if _options_needing_reload(entry) == known_options:
             return
         await hass.config_entries.async_reload(entry.entry_id)
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
-    _async_register_authorize_qr_service(hass)
-    _async_register_get_engineering_code_service(hass)
-    _async_register_send_test_command_service(hass)
-    _async_register_send_test_mqtt_command_service(hass)
+    _async_register_services(hass)
     return True
+
+
+def _options_needing_reload(entry: ConfigEntry) -> dict[str, Any]:
+    return {key: value for key, value in entry.options.items() if key != CONF_LONG_LIVE_SESSION}
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -175,10 +178,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        _async_remove_authorize_qr_service_if_unused(hass, entry)
-        _async_remove_get_engineering_code_service_if_unused(hass, entry)
-        _async_remove_send_test_command_service_if_unused(hass, entry)
-        _async_remove_send_test_mqtt_command_service_if_unused(hass, entry)
+        _async_remove_services_if_unused(hass, entry)
     return unload_ok
 
 
@@ -194,95 +194,43 @@ def _async_clear_legacy_token_invalid_issue(hass: HomeAssistant) -> None:
     ir.async_delete_issue(hass, DOMAIN, "token_invalid")
 
 
-def _async_register_authorize_qr_service(hass: HomeAssistant) -> None:
-    """Register deepal.authorize_qr once, shared by every loaded entry.
-
-    Ported from danperks/ha-deepal.
-    """
-    if hass.services.has_service(DOMAIN, SERVICE_AUTHORIZE_QR):
-        return
-
-    async def _async_handle_authorize_qr(call: ServiceCall) -> None:
-        await async_handle_authorize_qr(hass, call)
-
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_AUTHORIZE_QR,
-        _async_handle_authorize_qr,
-        schema=_AUTHORIZE_QR_SCHEMA,
-    )
-
-
-async def async_handle_authorize_qr(hass: HomeAssistant, call: ServiceCall) -> None:
-    """Authorise a head-unit location QR code for one loaded Deepal entry."""
+def _loaded_coordinator(hass: HomeAssistant, call: ServiceCall) -> DeepalDataUpdateCoordinator:
+    """Return the coordinator a service call is for: ``entry_id``'s, or the only one loaded."""
     entry_id = call.data.get("entry_id")
     if entry_id:
         entry = hass.config_entries.async_get_entry(entry_id)
         if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
             raise HomeAssistantError("Deepal config entry was not found or is not loaded")
     else:
+        service = f"{DOMAIN}.{call.service}"
         entries = hass.config_entries.async_loaded_entries(DOMAIN)
-        if len(entries) != 1:
-            if entries:
-                raise HomeAssistantError("Multiple Deepal entries are loaded; pass entry_id to deepal.authorize_qr")
-            raise HomeAssistantError("No loaded Deepal entry is available for deepal.authorize_qr")
+        if len(entries) > 1:
+            raise HomeAssistantError(f"Multiple Deepal entries are loaded; pass entry_id to {service}")
+        if not entries:
+            raise HomeAssistantError(f"No loaded Deepal entry is available for {service}")
         entry = entries[0]
     coordinator = getattr(entry, "runtime_data", None)
     if coordinator is None:
         raise HomeAssistantError("Deepal entry is not loaded")
+    return coordinator
+
+
+async def _async_handle_authorize_qr(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Authorise a head-unit location QR code. Ported from danperks/ha-deepal."""
+    coordinator = _loaded_coordinator(hass, call)
     try:
         await coordinator.async_authorize_qr_code(call.data["qr_code"])
     except DeepalApiError as err:
         raise HomeAssistantError(f"Deepal QR authorisation failed: {err}") from err
 
 
-def _async_remove_authorize_qr_service_if_unused(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Drop the shared QR service when the last Deepal entry unloads."""
-    if any(item.entry_id != entry.entry_id for item in hass.config_entries.async_loaded_entries(DOMAIN)):
-        return
-    if hass.services.has_service(DOMAIN, SERVICE_AUTHORIZE_QR):
-        hass.services.async_remove(DOMAIN, SERVICE_AUTHORIZE_QR)
-
-
-def _async_register_get_engineering_code_service(hass: HomeAssistant) -> None:
-    """Register deepal.get_engineering_code once, shared by every loaded entry."""
-    if hass.services.has_service(DOMAIN, SERVICE_GET_ENGINEERING_CODE):
-        return
-
-    async def _async_handle(call: ServiceCall) -> ServiceResponse:
-        return async_handle_get_engineering_code(hass, call)
-
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_GET_ENGINEERING_CODE,
-        _async_handle,
-        schema=_GET_ENGINEERING_CODE_SCHEMA,
-        supports_response=SupportsResponse.ONLY,
-    )
-
-
-def async_handle_get_engineering_code(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+async def _async_handle_get_engineering_code(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
     """Return the head-unit engineering-menu codes for one Deepal vehicle.
 
     Computed locally from the VIN and date; nothing is sent to the car or cloud.
     """
-    entry_id = call.data.get("entry_id")
-    if entry_id:
-        entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
-            raise HomeAssistantError("Deepal config entry was not found or is not loaded")
-    else:
-        entries = hass.config_entries.async_loaded_entries(DOMAIN)
-        if len(entries) != 1:
-            if entries:
-                raise HomeAssistantError(
-                    "Multiple Deepal entries are loaded; pass entry_id to deepal.get_engineering_code"
-                )
-            raise HomeAssistantError("No loaded Deepal entry is available for deepal.get_engineering_code")
-        entry = entries[0]
-    coordinator = getattr(entry, "runtime_data", None)
-    data = getattr(coordinator, "data", None) or {}
-    vin = (data.get("vehicle") or {}).get("vin")
+    coordinator = _loaded_coordinator(hass, call)
+    vin = ((coordinator.data or {}).get("vehicle") or {}).get("vin")
     if not vin:
         raise HomeAssistantError("The vehicle's VIN is not known yet; try again after the next update")
     day = None
@@ -297,48 +245,10 @@ def async_handle_get_engineering_code(hass: HomeAssistant, call: ServiceCall) ->
         raise HomeAssistantError(str(err)) from err
 
 
-def _async_remove_get_engineering_code_service_if_unused(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Drop the shared engineering-code service when the last Deepal entry unloads."""
-    if any(item.entry_id != entry.entry_id for item in hass.config_entries.async_loaded_entries(DOMAIN)):
-        return
-    if hass.services.has_service(DOMAIN, SERVICE_GET_ENGINEERING_CODE):
-        hass.services.async_remove(DOMAIN, SERVICE_GET_ENGINEERING_CODE)
-
-
-def _async_register_send_test_command_service(hass: HomeAssistant) -> None:
-    """Register deepal.send_test_command once, shared by every loaded entry."""
-    if hass.services.has_service(DOMAIN, SERVICE_SEND_TEST_COMMAND):
-        return
-
-    async def _async_handle_send_test_command(call: ServiceCall) -> None:
-        await async_handle_send_test_command(hass, call)
-
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_SEND_TEST_COMMAND,
-        _async_handle_send_test_command,
-        schema=_SEND_TEST_COMMAND_SCHEMA,
-    )
-
-
-async def async_handle_send_test_command(hass: HomeAssistant, call: ServiceCall) -> None:
+async def _async_handle_send_test_command(hass: HomeAssistant, call: ServiceCall) -> None:
     """Experimental: send one raw signed command to a control endpoint (REST S07)."""
-    entry_id = call.data.get("entry_id")
-    if entry_id:
-        entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
-            raise HomeAssistantError("Deepal config entry was not found or is not loaded")
-    else:
-        entries = hass.config_entries.async_loaded_entries(DOMAIN)
-        if len(entries) != 1:
-            if entries:
-                raise HomeAssistantError("Multiple Deepal entries are loaded; pass entry_id to deepal.send_test_command")
-            raise HomeAssistantError("No loaded Deepal entry is available for deepal.send_test_command")
-        entry = entries[0]
-    coordinator = getattr(entry, "runtime_data", None)
-    if coordinator is None:
-        raise HomeAssistantError("Deepal entry is not loaded")
-    vehicle = (getattr(coordinator, "data", None) or {}).get("vehicle") or {}
+    coordinator = _loaded_coordinator(hass, call)
+    vehicle = (coordinator.data or {}).get("vehicle") or {}
     if coordinator.vehicle_uses_mqtt or vehicle_uses_sda(vehicle):
         raise HomeAssistantError("send_test_command only supports REST (S07) vehicles")
     try:
@@ -353,50 +263,10 @@ async def async_handle_send_test_command(hass: HomeAssistant, call: ServiceCall)
     _LOGGER.warning("deepal.send_test_command sent (commandId=%s) to %s", command_id, call.data["path"])
 
 
-def _async_remove_send_test_command_service_if_unused(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Drop the shared test-command service when the last Deepal entry unloads."""
-    if any(item.entry_id != entry.entry_id for item in hass.config_entries.async_loaded_entries(DOMAIN)):
-        return
-    if hass.services.has_service(DOMAIN, SERVICE_SEND_TEST_COMMAND):
-        hass.services.async_remove(DOMAIN, SERVICE_SEND_TEST_COMMAND)
-
-
-def _async_register_send_test_mqtt_command_service(hass: HomeAssistant) -> None:
-    """Register deepal.send_test_mqtt_command once, shared by every loaded entry."""
-    if hass.services.has_service(DOMAIN, SERVICE_SEND_TEST_MQTT_COMMAND):
-        return
-
-    async def _async_handle_send_test_mqtt_command(call: ServiceCall) -> None:
-        await async_handle_send_test_mqtt_command(hass, call)
-
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_SEND_TEST_MQTT_COMMAND,
-        _async_handle_send_test_mqtt_command,
-        schema=_SEND_TEST_MQTT_COMMAND_SCHEMA,
-    )
-
-
-async def async_handle_send_test_mqtt_command(hass: HomeAssistant, call: ServiceCall) -> None:
+async def _async_handle_send_test_mqtt_command(hass: HomeAssistant, call: ServiceCall) -> None:
     """Experimental: send one raw MQTT command (any Cnr_* method) to an S05 or S07."""
-    entry_id = call.data.get("entry_id")
-    if entry_id:
-        entry = hass.config_entries.async_get_entry(entry_id)
-        if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
-            raise HomeAssistantError("Deepal config entry was not found or is not loaded")
-    else:
-        entries = hass.config_entries.async_loaded_entries(DOMAIN)
-        if len(entries) != 1:
-            if entries:
-                raise HomeAssistantError(
-                    "Multiple Deepal entries are loaded; pass entry_id to deepal.send_test_mqtt_command"
-                )
-            raise HomeAssistantError("No loaded Deepal entry is available for deepal.send_test_mqtt_command")
-        entry = entries[0]
-    coordinator = getattr(entry, "runtime_data", None)
-    if coordinator is None:
-        raise HomeAssistantError("Deepal entry is not loaded")
-    vehicle = (getattr(coordinator, "data", None) or {}).get("vehicle") or {}
+    coordinator = _loaded_coordinator(hass, call)
+    vehicle = (coordinator.data or {}).get("vehicle") or {}
     if vehicle_uses_sda(vehicle) or not (coordinator.vehicle_uses_mqtt or vehicle_uses_tlv(vehicle)):
         raise HomeAssistantError("send_test_mqtt_command only supports S05 (MQTT) and S07 (TLV) vehicles")
     try:
@@ -418,9 +288,39 @@ async def async_handle_send_test_mqtt_command(hass: HomeAssistant, call: Service
     )
 
 
-def _async_remove_send_test_mqtt_command_service_if_unused(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Drop the shared MQTT test-command service when the last Deepal entry unloads."""
+# Name: (handler, schema, whether it returns data).
+_SERVICES = {
+    SERVICE_AUTHORIZE_QR: (_async_handle_authorize_qr, _AUTHORIZE_QR_SCHEMA, SupportsResponse.NONE),
+    SERVICE_GET_ENGINEERING_CODE: (
+        _async_handle_get_engineering_code,
+        _GET_ENGINEERING_CODE_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    SERVICE_SEND_TEST_COMMAND: (_async_handle_send_test_command, _SEND_TEST_COMMAND_SCHEMA, SupportsResponse.NONE),
+    SERVICE_SEND_TEST_MQTT_COMMAND: (
+        _async_handle_send_test_mqtt_command,
+        _SEND_TEST_MQTT_COMMAND_SCHEMA,
+        SupportsResponse.NONE,
+    ),
+}
+
+
+def _async_register_services(hass: HomeAssistant) -> None:
+    """Register the services once, shared by every loaded entry."""
+    for name, (handler, schema, response) in _SERVICES.items():
+        if hass.services.has_service(DOMAIN, name):
+            continue
+
+        async def _async_handle(call: ServiceCall, handler: Any = handler) -> ServiceResponse:
+            return await handler(hass, call)
+
+        hass.services.async_register(DOMAIN, name, _async_handle, schema=schema, supports_response=response)
+
+
+def _async_remove_services_if_unused(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Drop the shared services when the last Deepal entry unloads."""
     if any(item.entry_id != entry.entry_id for item in hass.config_entries.async_loaded_entries(DOMAIN)):
         return
-    if hass.services.has_service(DOMAIN, SERVICE_SEND_TEST_MQTT_COMMAND):
-        hass.services.async_remove(DOMAIN, SERVICE_SEND_TEST_MQTT_COMMAND)
+    for name in _SERVICES:
+        if hass.services.has_service(DOMAIN, name):
+            hass.services.async_remove(DOMAIN, name)

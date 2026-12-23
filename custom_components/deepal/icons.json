@@ -208,6 +208,9 @@
           "on": "mdi:calendar-check",
           "off": "mdi:calendar-remove"
         }
+      },
+      "long_live_connection": {
+        "default": "mdi:lan-connect"
       }
     },
     "time": {

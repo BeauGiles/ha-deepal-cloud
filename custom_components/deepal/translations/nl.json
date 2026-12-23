@@ -111,6 +111,7 @@
         "data": {
           "scan_interval": "Interval voor statusopvraag",
           "active_refresh_interval": "Interval voor voertuigverversing",
+          "parked_refresh_minutes": "Verversingsinterval bij geparkeerde auto",
           "control_pin": "Bedieningspincode",
           "enable_commands": "Opdrachten op afstand inschakelen",
           "enable_api_logging": "Geredigeerde API-logging inschakelen",
@@ -120,8 +121,9 @@
           "qr_auth_url": "QR-URL voor locatietoestemming"
         },
         "data_description": {
-          "scan_interval": "Hoe vaak Home Assistant de gecachte cloudstatus opvraagt. Dit is licht en maakt de auto niet wakker en vraagt de auto niet actief iets.",
+          "scan_interval": "Hoe vaak Home Assistant de gecachte cloudstatus opvraagt. Dit is licht en maakt de auto niet wakker en vraagt de auto niet actief iets. Met live MQTT aan wordt een slapende S07 elke 5 minuten opgevraagd.",
           "active_refresh_interval": "Hoe vaak Home Assistant het ondertekende verversingscommando verstuurt waarmee de cloud of auto om nieuwere voertuiggegevens wordt gevraagd. Wordt alleen gebruikt als opdrachten op afstand zijn ingeschakeld.",
+          "parked_refresh_minutes": "S07 met live MQTT en opdrachten op afstand. Als de auto geparkeerd, uit en losgekoppeld is, wordt zo lang gewacht tussen verversingen. Elke verversing wekt de auto ongeveer vier minuten. 0 schakelt dit uit; de auto meldt zich nog steeds als hij vanzelf wakker wordt.",
           "control_pin": "Dezelfde pincode die je gebruikt voor de bediening op afstand in de officiële Deepal-app. Vereist als opdrachten op afstand zijn ingeschakeld. Wordt bij Changan gecontroleerd wanneer je hem wijzigt.",
           "enable_commands": "Laat Home Assistant ondertekende opdrachten naar de auto sturen, zoals vergrendelen, klimaat, laden en ramen. Welke bediening verschijnt, hangt af van de auto.",
           "enable_api_logging": "Schrijf geredigeerde Deepal API-verzoeken en -antwoorden naar het Home Assistant-logboek voor probleemoplossing. Tokens, pincodes, handtekeningen, sleutels en accountidentificatoren worden gefilterd, maar voertuiggegevens kunnen nog zichtbaar zijn. Laat dit uitgeschakeld, tenzij je aan het debuggen bent. Zolang dit aan staat, worden de laatste paar honderd uitwisselingen ook geredigeerd bewaard in Diagnostiek downloaden, zodat één bestand genoeg is voor een foutmelding. Zolang dit aan staat, bewaren de sensoren MQTT data en SDA data hun ruwe signalen ook in de geschiedenis, zo lang als Home Assistant geschiedenis bewaart (standaard 10 dagen).",

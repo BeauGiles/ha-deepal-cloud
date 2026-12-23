@@ -44,6 +44,9 @@ Tested on an Australian S07 and a UK S07.
 | Boot (live) | Open and close the boot with live MQTT on | Live sends 3 while the poll says 0 (closed), so the live value isn't used yet |
 | Rear door locks (live) | Lock and unlock with live MQTT on | Live sends 3; not used yet |
 | DC fast charging | Charge at a DC charger with live MQTT on | Plug readings, charging status, charging current and charging power not seen on DC. Charging current should match the battery current, without the minus sign |
+| Longer live connection | Turn the switch on for a night and a drive, then download diagnostics and compare with a night off | Look at `longest_session_seconds` (about 1800 if the broker allows it), `failures`, and that pushes keep coming about every 30 seconds while driving |
+| Slower polling asleep | Leave the car parked over 10 minutes, then unlock it or switch it on | Values should update within a few seconds of the car waking. While asleep, polls should be 5 minutes apart in the API log |
+| Parked refresh interval | Set it to 0 or a few hours for a night | The car shouldn't be woken by Home Assistant; the Vehicle data timestamp stays old until it wakes by itself |
 | Windows (live) | Open one window with live MQTT on; its sensor should change within about 30 seconds | The sensors only followed the poll until the fix after beta13 |
 | Charge Complete | Let a charge reach the charge limit while plugged in | Not yet seen at the limit with a plug in |
 | Seat heating and ventilation, driver vs passenger | From beta19, set the driver's seat and check that seat is the one that runs | The driver command changed REST `leftFront` and live `driverSeatAirStatus`; the passenger command changed `rightFront` and `passengerSeatHeatStatus`. Which physical seat ran has not been checked |

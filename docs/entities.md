@@ -9,7 +9,7 @@ Entities are only created once your car reports the data they need, so you will 
 | Lock | Door lock (S07, opt-in S05) |
 | Climate | Cabin climate (control on S07, read-only elsewhere) |
 | Number | Charge limit, Seat heater/ventilation level (S07 only) |
-| Switch | Charging schedule enabled, Steering wheel heater (S07 only), Front defrost (experimental, only when the car's app offers defrost; not the S07) |
+| Switch | Charging schedule enabled, Steering wheel heater (S07 only), Front defrost (experimental, only when the car's app offers defrost; not the S07), Longer live connection (S07 with live MQTT; a setting for Home Assistant, not the car) |
 | Time | Charging schedule start/end (S07 only) |
 | Button | Refresh vehicle data, Flash lights, Honk horn, Lower/Raise windows, Open/Close boot |
 | Image | Vehicle image (falls back to the Deepal logo when the picture is unavailable) |

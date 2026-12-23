@@ -232,6 +232,7 @@ class TestTlvStream:
 def make_coordinator(protocol="TLV", condition=None):
     coordinator = object.__new__(DeepalDataUpdateCoordinator)
     coordinator.data = {"vehicle": {"protocolType": protocol}, "condition": condition or dict(REST_CONDITION)}
+    coordinator.entry = types.SimpleNamespace(data={}, options={})
     coordinator._live_overlay = None
     coordinator._live_overlay_at_ms = 0
     captured = {}

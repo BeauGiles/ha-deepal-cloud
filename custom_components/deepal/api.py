@@ -40,6 +40,7 @@ from .const import (
     DEFAULT_GATEWAY,
     MQTT_CONFIG_TTL,
     MQTT_LIVE_SESSION_DURATION,
+    MQTT_LIVE_SILENCE_LIMIT,
     MQTT_LIVE_YIELD_CHECK_SECONDS,
     MQTT_TOKEN_TTL,
     REQUEST_ENCRYPTION_PUBLIC_KEY,
@@ -390,6 +391,34 @@ async def _mqtt_read_packet(reader: asyncio.StreamReader) -> tuple[int, bytes]:
             break
         multiplier *= 128
     return first, await reader.readexactly(remaining)
+
+
+async def _mqtt_receive(writer: asyncio.StreamWriter, first: int, body: bytes) -> tuple[str, dict[str, Any]] | None:
+    """Return a packet's topic and payload, acknowledged, or None if it isn't a readable message."""
+    if first >> 4 != 3:
+        return None
+    parsed = _mqtt_try_parse_publish(first, body)
+    if parsed is None:
+        return None
+    topic, payload, packet_id = parsed
+    if packet_id is not None:
+        writer.write(bytes([0x40, 0x02]) + struct.pack("!H", packet_id))
+        await writer.drain()
+    return topic, payload
+
+
+@dataclass
+class _MqttRoute:
+    """Where to connect and which topics to use, from the CA connection config."""
+
+    host: str
+    port: int
+    subscribe: list[str]
+    login_topic: str | None = None
+    login_did: str | None = None
+    request_topic: str | None = None
+    response_topic: str | None = None
+    device_did: str | None = None
 
 
 class _MqttPacketReader:
@@ -2150,6 +2179,8 @@ class DeepalClient:
     absolute_humidity: bool = False
     #: How many polls and commands hold or want the one MQTT connection.
     _mqtt_exclusive_users: int = 0
+    #: Set to end the current live connection early (see end_live_session).
+    _mqtt_live_stop: bool = False
 
     def __init__(
         self,
@@ -3342,6 +3373,10 @@ class DeepalClient:
         self.last_sda_mqtt_probe = trace
         return trace
 
+    def end_live_session(self) -> None:
+        """End the current live connection within a few seconds; the caller's loop reconnects."""
+        self._mqtt_live_stop = True
+
     async def mqtt_live_condition_stream(
         self,
         vehicle_id: str,
@@ -3365,6 +3400,7 @@ class DeepalClient:
         rather than a full condition. Not meant for an SDA-MQTT (E07) vehicle,
         which this integration has no evidence supports it.
         """
+        self._mqtt_live_stop = False
         if not self.user_id:
             raise DeepalApiError("MQTT telemetry requires user id; reauthenticate the integration")
         try:
@@ -3716,334 +3752,204 @@ class DeepalClient:
 
         config = await self._mqtt_config(vehicle_id)
         token = await self._mqtt_token()
-        info = ((config.get("mqttConnectionInfos") or [None])[0]) or {}
-        cluster = ((info.get("clusterInfos") or [None])[0]) or {}
-        host = str(cluster.get("brokerUrl", "")).replace("ssl://", "")
-        port = int(cluster.get("brokerPort") or 8883)
-        topics: list[str] = []
-        login_pub_topic: str | None = None
-        login_did: str | None = None
-        command_pub_topic: str | None = None
-        command_res_topic: str | None = None
-        device_did: str | None = None
-
-        for topic_info in info.get("topicInfos") or []:
-            msg_type = topic_info.get("msgType")
-            for topic in topic_info.get("pubTopics") or []:
-                if msg_type == "loginout" and "/loginout/req" in topic:
-                    login_pub_topic = topic
-                    login_did = self._mqtt_topic_did(topic)
-                elif msg_type == "commands" and "/commands/req" in topic:
-                    command_pub_topic = topic
-                    device_did = self._mqtt_topic_did(topic)
-            for topic in topic_info.get("subTopics") or []:
-                if msg_type in ("loginout", "commands"):
-                    topics.append(topic)
-                if msg_type == "commands" and "/commands/res" in topic:
-                    command_res_topic = topic
-                    if device_did is None:
-                        device_did = self._mqtt_topic_did(topic)
-
+        route = self._mqtt_command_route(config)
         if not all(
-            (
-                host,
-                login_pub_topic,
-                login_did,
-                command_pub_topic,
-                command_res_topic,
-                device_did,
-            )
+            (route.host, route.login_topic, route.login_did, route.request_topic, route.response_topic, route.device_did)
         ):
             raise DeepalApiError("MQTT config did not include command topics")
+        login_did, device_did = route.login_did, route.device_did
+        command_pub_topic, command_res_topic = route.request_topic, route.response_topic
 
         async with self._mqtt_exclusive_connection():
-            context = await asyncio.to_thread(ssl.create_default_context)
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(host, port, ssl=context, server_hostname=host),
-                timeout=15,
-            )
             try:
-                writer.write(_mqtt_connect_packet(login_did, login_did, token))
-                await writer.drain()
-                first, body = await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
-                rc = body[1] if first == 0x20 and len(body) >= 2 else None
-                if rc != 0:
-                    raise DeepalApiError(f"MQTT broker rejected connection: rc={rc}")
-
-                writer.write(_mqtt_subscribe_packet(1, sorted(set(topics))))
-                await writer.drain()
-                await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
-
-                login_req_id = self._mqtt_req_id(login_did)
-                writer.write(
-                    _mqtt_publish_packet(
-                        login_pub_topic, self._mqtt_login_payload(login_did, login_req_id)
-                    )
-                )
-                await writer.drain()
-
-                wake_req_id: str | None = None
-                command_req_id: str | None = None
-                secret_key: str | None = None
-                deadline = time.monotonic() + 45
-                while time.monotonic() < deadline:
-                    first, body = await asyncio.wait_for(
-                        _mqtt_read_packet(reader),
-                        timeout=max(1, deadline - time.monotonic()),
-                    )
-                    if first >> 4 != 3:
-                        continue
-                    parsed = _mqtt_try_parse_publish(first, body)
-                    if parsed is None:
-                        continue
-                    topic, payload, packet_id = parsed
-                    if packet_id is not None:
-                        writer.write(bytes([0x40, 0x02]) + struct.pack("!H", packet_id))
-                        await writer.drain()
-
-                    if secret_key is None:
-                        secret_key = self._mqtt_secret_from_payload(payload)
-                        if secret_key:
-                            wake_req_id = self._mqtt_req_id(device_did)
-                            wake_request = self._mqtt_command_request_payload(
-                                device_did,
-                                login_did,
-                                secret_key,
-                                wake_req_id,
-                                service_code="TxWakeup",
-                                method="Cnr_ReWakeup",
-                                params={},
-                                encrypted=encrypted,
-                            )
-                            writer.write(
-                                _mqtt_publish_packet(command_pub_topic, wake_request)
-                            )
-                            await writer.drain()
-                        continue
-
-                    if topic != command_res_topic:
-                        continue
-
-                    response_req_id = _mqtt_payload_req_id(payload)
-                    if response_req_id == wake_req_id and command_req_id is None:
-                        if self.enable_api_logging:
-                            _LOGGER.debug(
-                                "Deepal MQTT debug response phase=wake body=%s",
-                                _redact_for_log(
-                                    _mqtt_command_response_log_view(
-                                        payload, secret_key, wake_req_id
-                                    )
-                                ),
-                            )
-                        # A car that is already awake may reject the redundant wake
-                        # request. Either response proves the wake request was
-                        # processed, so proceed with the user's command once.
-                        if wake_only:
-                            return wake_req_id
-                        await asyncio.sleep(_MQTT_WAKE_SETTLE_SECONDS)
-                        command_req_id = self._mqtt_req_id(device_did)
-                        request = self._mqtt_command_request_payload(
-                            device_did,
-                            login_did,
-                            secret_key,
-                            command_req_id,
-                            service_code=service_code,
-                            method=method,
-                            params=params,
-                            encrypted=encrypted,
-                        )
-                        writer.write(_mqtt_publish_packet(command_pub_topic, request))
-                        await writer.drain()
-                        continue
-
-                    if command_req_id is None or response_req_id != command_req_id:
-                        continue
-                    if self.enable_api_logging:
-                        _LOGGER.debug(
-                            "Deepal MQTT debug request phase=command service=%s method=%s params=%s",
-                            service_code,
-                            method,
-                            _redact_for_log(params),
-                        )
-                        _LOGGER.debug(
-                            "Deepal MQTT debug response phase=command body=%s",
-                            _redact_for_log(
-                                _mqtt_command_response_log_view(
-                                    payload, secret_key, command_req_id
-                                )
-                            ),
-                        )
-                    error = _mqtt_command_result_error(payload, secret_key, command_req_id)
-                    if error:
-                        raise DeepalApiError(f"MQTT command failed: {error}")
-                    return command_req_id
-
-                raise DeepalApiError(
-                    "MQTT command timed out without a correlated response"
-                )
-            except TimeoutError as err:
-                raise DeepalApiError(
-                    "MQTT command timed out without a correlated response"
-                ) from err
-            finally:
-                writer.close()
-                try:
-                    await writer.wait_closed()
-                except (ConnectionError, TimeoutError, ssl.SSLError):
-                    pass
-
-    async def _mqtt_read_condition(
-        self, config: dict[str, Any], token: str, *, trace: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
-        info = ((config.get("mqttConnectionInfos") or [None])[0]) or {}
-        cluster = ((info.get("clusterInfos") or [None])[0]) or {}
-        host = str(cluster.get("brokerUrl", "")).replace("ssl://", "")
-        port = int(cluster.get("brokerPort") or 8883)
-        topics: list[str] = []
-        login_pub_topic: str | None = None
-        login_did: str | None = None
-        properties_get_topic: str | None = None
-        device_did: str | None = None
-
-        for topic_info in info.get("topicInfos") or []:
-            msg_type = topic_info.get("msgType")
-            for topic in topic_info.get("pubTopics") or []:
-                if msg_type == "loginout" and "/loginout/req" in topic:
-                    login_pub_topic = topic
-                    login_did = self._mqtt_topic_did(topic)
-                if msg_type == "properties" and "/properties/get/req" in topic:
-                    properties_get_topic = topic
-                    device_did = self._mqtt_topic_did(topic)
-            for topic in topic_info.get("subTopics") or []:
-                if "/commands/" not in topic and "/set/" not in topic:
-                    topics.append(topic)
-                if device_did is None and "/properties/" in topic:
-                    device_did = self._mqtt_topic_did(topic)
-
-        self.last_mqtt_topics = self._mqtt_topic_summary(info)
-        if self.enable_api_logging or not (
-            host and login_pub_topic and login_did and properties_get_topic and device_did
-        ):
-            _LOGGER.debug(
-                "Deepal MQTT debug config port=%s topics=%s",
-                port,
-                self.last_mqtt_topics,
-            )
-        if not host or not login_pub_topic or not login_did or not properties_get_topic or not device_did:
-            raise DeepalApiError("MQTT config did not include required topics")
-
-        # Loading the system trust store is blocking I/O; keep it off the event loop.
-        async with self._mqtt_exclusive_connection():
-            context = await asyncio.to_thread(ssl.create_default_context)
-            reader: asyncio.StreamReader
-            writer: asyncio.StreamWriter
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(host, port, ssl=context, server_hostname=host),
-                timeout=15,
-            )
-            try:
-                writer.write(_mqtt_connect_packet(login_did, login_did, token))
-                await writer.drain()
-                first, body = await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
-                rc = body[1] if first == 0x20 and len(body) >= 2 else None
-                if rc != 0:
-                    raise DeepalApiError(f"MQTT broker rejected connection: rc={rc}")
-                started = time.monotonic()
-                if trace is not None:
-                    trace["connected"] = True
-
-                writer.write(_mqtt_subscribe_packet(1, sorted(set(topics))))
-                await writer.drain()
-                await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
-
-                login_req_id = self._mqtt_req_id(login_did)
-                writer.write(
-                    _mqtt_publish_packet(
-                        login_pub_topic,
-                        self._mqtt_login_payload(login_did, login_req_id),
-                    )
-                )
-                await writer.drain()
-
-                secret_key: str | None = None
-                partial_params: dict[str, Any] = {}
-                deadline = time.monotonic() + 18
-                requested_condition = False
-
-                while time.monotonic() < deadline:
-                    try:
+                async with self._mqtt_session(route, token) as (reader, writer):
+                    wake_req_id: str | None = None
+                    command_req_id: str | None = None
+                    secret_key: str | None = None
+                    deadline = time.monotonic() + 45
+                    while time.monotonic() < deadline:
                         first, body = await asyncio.wait_for(
                             _mqtt_read_packet(reader),
                             timeout=max(1, deadline - time.monotonic()),
                         )
-                    except TimeoutError:
-                        if partial_params and trace is None:
-                            break  # the car sent part of its data: use it
-                        raise
-                    if first >> 4 != 3:
-                        continue
-                    parsed = _mqtt_try_parse_publish(first, body)
-                    if parsed is None:
-                        continue
-                    topic, payload, packet_id = parsed
-                    if packet_id is not None:
-                        writer.write(bytes([0x40, 0x02]) + struct.pack("!H", packet_id))
-                        await writer.drain()
+                        message = await _mqtt_receive(writer, first, body)
+                        if message is None:
+                            continue
+                        topic, payload = message
 
-                    self.last_mqtt_model_code = _mqtt_model_code(payload) or self.last_mqtt_model_code
+                        if secret_key is None:
+                            secret_key = self._mqtt_secret_from_payload(payload)
+                            if secret_key:
+                                wake_req_id = self._mqtt_req_id(device_did)
+                                wake_request = self._mqtt_command_request_payload(
+                                    device_did,
+                                    login_did,
+                                    secret_key,
+                                    wake_req_id,
+                                    service_code="TxWakeup",
+                                    method="Cnr_ReWakeup",
+                                    params={},
+                                    encrypted=encrypted,
+                                )
+                                writer.write(
+                                    _mqtt_publish_packet(command_pub_topic, wake_request)
+                                )
+                                await writer.drain()
+                            continue
 
-                    if not secret_key:
-                        secret_key = self._mqtt_secret_from_payload(payload)
-                        if secret_key:
-                            condition_req_id = self._mqtt_req_id(device_did)
-                            writer.write(
-                                _mqtt_publish_packet(
-                                    properties_get_topic,
-                                    self._mqtt_condition_request_payload(
-                                        device_did, login_did, secret_key, condition_req_id
+                        if topic != command_res_topic:
+                            continue
+
+                        response_req_id = _mqtt_payload_req_id(payload)
+                        if response_req_id == wake_req_id and command_req_id is None:
+                            if self.enable_api_logging:
+                                _LOGGER.debug(
+                                    "Deepal MQTT debug response phase=wake body=%s",
+                                    _redact_for_log(
+                                        _mqtt_command_response_log_view(
+                                            payload, secret_key, wake_req_id
+                                        )
                                     ),
                                 )
+                            # A car that is already awake may reject the redundant wake
+                            # request. Either response proves the wake request was
+                            # processed, so proceed with the user's command once.
+                            if wake_only:
+                                return wake_req_id
+                            await asyncio.sleep(_MQTT_WAKE_SETTLE_SECONDS)
+                            command_req_id = self._mqtt_req_id(device_did)
+                            request = self._mqtt_command_request_payload(
+                                device_did,
+                                login_did,
+                                secret_key,
+                                command_req_id,
+                                service_code=service_code,
+                                method=method,
+                                params=params,
+                                encrypted=encrypted,
                             )
+                            writer.write(_mqtt_publish_packet(command_pub_topic, request))
                             await writer.drain()
-                            requested_condition = True
-                            if trace is not None:
-                                trace["request_sent_after_s"] = round(time.monotonic() - started, 2)
-                        continue
+                            continue
 
-                    params = self._mqtt_condition_params_from_payload(payload, secret_key)
-                    if trace is not None:
-                        trace.setdefault("messages", []).append(
-                            {
-                                "topic": "/".join(topic.split("/")[2:]),
-                                "after_s": round(time.monotonic() - started, 2),
-                                "param_count": len(params),
-                            }
-                        )
-                        if topic.endswith("/properties/get/res") and "get_res_after_s" not in trace:
-                            trace["get_res_after_s"] = round(time.monotonic() - started, 2)
-                            trace["get_res_signals"] = sorted(params)
-                    if self.enable_api_logging:
-                        _LOGGER.debug(
-                            "Deepal MQTT debug topic=%s payload_keys=%s decoded_params=%s",
-                            topic,
-                            sorted(payload),
-                            _redact_for_log(params),
-                        )
-                    if not params:
-                        continue
-                    if topic.endswith("/properties/get/res") and len(params) > 10:
-                        return _mqtt_condition_from_params(params, self.drive_side, self.last_mqtt_model_code)
-                    partial_params.update(params)
-                    if requested_condition and len(partial_params) > 30:
-                        return _mqtt_condition_from_params(partial_params, self.drive_side, self.last_mqtt_model_code)
+                        if command_req_id is None or response_req_id != command_req_id:
+                            continue
+                        if self.enable_api_logging:
+                            _LOGGER.debug(
+                                "Deepal MQTT debug request phase=command service=%s method=%s params=%s",
+                                service_code,
+                                method,
+                                _redact_for_log(params),
+                            )
+                            _LOGGER.debug(
+                                "Deepal MQTT debug response phase=command body=%s",
+                                _redact_for_log(
+                                    _mqtt_command_response_log_view(
+                                        payload, secret_key, command_req_id
+                                    )
+                                ),
+                            )
+                        error = _mqtt_command_result_error(payload, secret_key, command_req_id)
+                        if error:
+                            raise DeepalApiError(f"MQTT command failed: {error}")
+                        return command_req_id
 
-                return _mqtt_condition_from_params(partial_params, self.drive_side, self.last_mqtt_model_code) if partial_params else {}
-            finally:
-                writer.close()
+                    raise DeepalApiError(
+                        "MQTT command timed out without a correlated response"
+                    )
+            except TimeoutError as err:
+                raise DeepalApiError(
+                    "MQTT command timed out without a correlated response"
+                ) from err
+
+    async def _mqtt_read_condition(
+        self, config: dict[str, Any], token: str, *, trace: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        route = self._mqtt_condition_route(config)
+        login_did, device_did, properties_get_topic = route.login_did, route.device_did, route.request_topic
+        complete = all((route.host, route.login_topic, login_did, properties_get_topic, device_did))
+        if self.enable_api_logging or not complete:
+            _LOGGER.debug(
+                "Deepal MQTT debug config port=%s topics=%s",
+                route.port,
+                self.last_mqtt_topics,
+            )
+        if not complete:
+            raise DeepalApiError("MQTT config did not include required topics")
+
+        async with (
+            self._mqtt_exclusive_connection(),
+            self._mqtt_session(route, token, trace=trace) as (reader, writer),
+        ):
+            started = time.monotonic()
+            secret_key: str | None = None
+            partial_params: dict[str, Any] = {}
+            deadline = time.monotonic() + 18
+            requested_condition = False
+
+            while time.monotonic() < deadline:
                 try:
-                    await writer.wait_closed()
-                except (ConnectionError, TimeoutError, ssl.SSLError):
-                    pass
+                    first, body = await asyncio.wait_for(
+                        _mqtt_read_packet(reader),
+                        timeout=max(1, deadline - time.monotonic()),
+                    )
+                except TimeoutError:
+                    if partial_params and trace is None:
+                        break  # the car sent part of its data: use it
+                    raise
+                message = await _mqtt_receive(writer, first, body)
+                if message is None:
+                    continue
+                topic, payload = message
+
+                self.last_mqtt_model_code = _mqtt_model_code(payload) or self.last_mqtt_model_code
+
+                if not secret_key:
+                    secret_key = self._mqtt_secret_from_payload(payload)
+                    if secret_key:
+                        condition_req_id = self._mqtt_req_id(device_did)
+                        writer.write(
+                            _mqtt_publish_packet(
+                                properties_get_topic,
+                                self._mqtt_condition_request_payload(
+                                    device_did, login_did, secret_key, condition_req_id
+                                ),
+                            )
+                        )
+                        await writer.drain()
+                        requested_condition = True
+                        if trace is not None:
+                            trace["request_sent_after_s"] = round(time.monotonic() - started, 2)
+                    continue
+
+                params = self._mqtt_condition_params_from_payload(payload, secret_key)
+                if trace is not None:
+                    trace.setdefault("messages", []).append(
+                        {
+                            "topic": "/".join(topic.split("/")[2:]),
+                            "after_s": round(time.monotonic() - started, 2),
+                            "param_count": len(params),
+                        }
+                    )
+                    if topic.endswith("/properties/get/res") and "get_res_after_s" not in trace:
+                        trace["get_res_after_s"] = round(time.monotonic() - started, 2)
+                        trace["get_res_signals"] = sorted(params)
+                if self.enable_api_logging:
+                    _LOGGER.debug(
+                        "Deepal MQTT debug topic=%s payload_keys=%s decoded_params=%s",
+                        topic,
+                        sorted(payload),
+                        _redact_for_log(params),
+                    )
+                if not params:
+                    continue
+                if topic.endswith("/properties/get/res") and len(params) > 10:
+                    return _mqtt_condition_from_params(params, self.drive_side, self.last_mqtt_model_code)
+                partial_params.update(params)
+                if requested_condition and len(partial_params) > 30:
+                    return _mqtt_condition_from_params(partial_params, self.drive_side, self.last_mqtt_model_code)
+
+            return _mqtt_condition_from_params(partial_params, self.drive_side, self.last_mqtt_model_code) if partial_params else {}
 
     async def _mqtt_read_condition_stream(
         self,
@@ -4062,80 +3968,32 @@ class DeepalClient:
         the caller starts a fresh cycle (and so a fresh accumulator) after
         this returns, which also naturally clears out anything stale.
         """
-        info = ((config.get("mqttConnectionInfos") or [None])[0]) or {}
-        cluster = ((info.get("clusterInfos") or [None])[0]) or {}
-        host = str(cluster.get("brokerUrl", "")).replace("ssl://", "")
-        port = int(cluster.get("brokerPort") or 8883)
-        topics: list[str] = []
-        login_pub_topic: str | None = None
-        login_did: str | None = None
-        properties_get_topic: str | None = None
-        device_did: str | None = None
-
-        for topic_info in info.get("topicInfos") or []:
-            msg_type = topic_info.get("msgType")
-            for topic in topic_info.get("pubTopics") or []:
-                if msg_type == "loginout" and "/loginout/req" in topic:
-                    login_pub_topic = topic
-                    login_did = self._mqtt_topic_did(topic)
-                if msg_type == "properties" and "/properties/get/req" in topic:
-                    properties_get_topic = topic
-                    device_did = self._mqtt_topic_did(topic)
-            for topic in topic_info.get("subTopics") or []:
-                if "/commands/" not in topic and "/set/" not in topic:
-                    topics.append(topic)
-                if device_did is None and "/properties/" in topic:
-                    device_did = self._mqtt_topic_did(topic)
-
-        self.last_mqtt_topics = self._mqtt_topic_summary(info)
+        route = self._mqtt_condition_route(config)
+        login_did, device_did, properties_get_topic = route.login_did, route.device_did, route.request_topic
         # A TLV (S07) session only listens, so it needs no condition-request topic.
-        needs_request = not tlv
-        if (
-            not host
-            or not login_pub_topic
-            or not login_did
-            or (needs_request and (not properties_get_topic or not device_did))
-        ):
+        needed = [route.host, route.login_topic, login_did]
+        if not tlv:
+            needed += [properties_get_topic, device_did]
+        if not all(needed):
             raise DeepalApiError("MQTT config did not include required topics")
+        event_did = device_did or login_did
+        if on_event is not None and event_did:
+            # S05 confirmed (homey-deepal); on the S07 a trial: if the
+            # broker refuses it, the SUBACK says so and the session
+            # carries on with the other topics.
+            route.subscribe.append(_MQTT_EVENT_TOPIC.format(did=event_did))
+        long = duration > MQTT_LIVE_SESSION_DURATION
 
-        packets: _MqttPacketReader | None = None
-        async with self._mqtt_connection_lock:
-            context = await asyncio.to_thread(ssl.create_default_context)
-            reader: asyncio.StreamReader
-            writer: asyncio.StreamWriter
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(host, port, ssl=context, server_hostname=host),
-                timeout=15,
-            )
+        async with (
+            self._mqtt_connection_lock,
+            self._mqtt_session(route, token) as (reader, writer),
+        ):
+            packets = _MqttPacketReader(reader)
             try:
-                writer.write(_mqtt_connect_packet(login_did, login_did, token))
-                await writer.drain()
-                first, body = await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
-                rc = body[1] if first == 0x20 and len(body) >= 2 else None
-                if rc != 0:
-                    raise DeepalApiError(f"MQTT broker rejected connection: rc={rc}")
-
-                event_did = device_did or login_did
-                if on_event is not None and event_did:
-                    # S05 confirmed (homey-deepal); on the S07 a trial: if the
-                    # broker refuses it, the SUBACK says so and the session
-                    # carries on with the other topics.
-                    topics.append(_MQTT_EVENT_TOPIC.format(did=event_did))
-                writer.write(_mqtt_subscribe_packet(1, sorted(set(topics))))
-                await writer.drain()
-                await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
-
-                login_req_id = self._mqtt_req_id(login_did)
-                writer.write(
-                    _mqtt_publish_packet(login_pub_topic, self._mqtt_login_payload(login_did, login_req_id))
-                )
-                await writer.drain()
-
                 secret_key: str | None = None
                 accumulated: dict[str, Any] = {}
                 deadline = time.monotonic() + duration
-                last_ping = time.monotonic()
-                packets = _MqttPacketReader(reader)
+                last_ping = last_heard = time.monotonic()
 
                 while time.monotonic() < deadline:
                     if time.monotonic() - last_ping >= _MQTT_PING_INTERVAL_SECONDS:
@@ -4144,13 +4002,16 @@ class DeepalClient:
                         writer.write(_MQTT_PINGREQ)
                         await writer.drain()
                         last_ping = time.monotonic()
-                    if self._mqtt_exclusive_requested.is_set():
+                    if long and time.monotonic() - last_heard >= MQTT_LIVE_SILENCE_LIMIT:
+                        raise DeepalApiError("The live MQTT connection stopped answering")
+                    if self._mqtt_live_stop or self._mqtt_exclusive_requested.is_set():
                         # The periodic poll or a command needs the one
                         # connection the broker allows right now: end this
                         # cycle so the lock is free quickly, rather than
                         # holding it for the rest of this cycle's budget. A
                         # normal, healthy end (not a failure), same as the
-                        # deadline case below.
+                        # deadline case below. Also when the user changes how
+                        # long connections last.
                         break
                     try:
                         first, body = await packets.read(
@@ -4167,15 +4028,11 @@ class DeepalClient:
                             # backing off.
                             break
                         continue
-                    if first >> 4 != 3:
+                    last_heard = time.monotonic()  # ping answers count
+                    message = await _mqtt_receive(writer, first, body)
+                    if message is None:
                         continue
-                    parsed = _mqtt_try_parse_publish(first, body)
-                    if parsed is None:
-                        continue
-                    topic, payload, packet_id = parsed
-                    if packet_id is not None:
-                        writer.write(bytes([0x40, 0x02]) + struct.pack("!H", packet_id))
-                        await writer.drain()
+                    topic, payload = message
 
                     try:
                         self.last_mqtt_model_code = _mqtt_model_code(payload) or self.last_mqtt_model_code
@@ -4239,13 +4096,100 @@ class DeepalClient:
                         _LOGGER.debug("Deepal live MQTT: skipped a report that failed to process: %s", type(err).__name__)
                         self._capture("mqtt_push_error", topic=_redact_topic(topic), error=type(err).__name__)
             finally:
-                if packets is not None:
-                    packets.close()
-                writer.close()
-                try:
-                    await writer.wait_closed()
-                except (ConnectionError, TimeoutError, ssl.SSLError):
-                    pass
+                packets.close()
+
+    def _mqtt_route(self, config: dict[str, Any]) -> tuple[_MqttRoute, list[tuple[str, str, bool]]]:
+        """Return the broker and login topic, plus every (message type, topic, is publish) listed."""
+        info = ((config.get("mqttConnectionInfos") or [None])[0]) or {}
+        cluster = ((info.get("clusterInfos") or [None])[0]) or {}
+        route = _MqttRoute(
+            host=str(cluster.get("brokerUrl", "")).replace("ssl://", ""),
+            port=int(cluster.get("brokerPort") or 8883),
+            subscribe=[],
+        )
+        topics: list[tuple[str, str, bool]] = []
+        for topic_info in info.get("topicInfos") or []:
+            msg_type = topic_info.get("msgType")
+            topics += [(msg_type, topic, True) for topic in topic_info.get("pubTopics") or []]
+            topics += [(msg_type, topic, False) for topic in topic_info.get("subTopics") or []]
+        for msg_type, topic, publish in topics:
+            if publish and msg_type == "loginout" and "/loginout/req" in topic:
+                route.login_topic = topic
+                route.login_did = self._mqtt_topic_did(topic)
+        return route, topics
+
+    def _mqtt_command_route(self, config: dict[str, Any]) -> _MqttRoute:
+        """Return the topics for sending a command and reading its answer."""
+        route, topics = self._mqtt_route(config)
+        for msg_type, topic, publish in topics:
+            if publish:
+                if msg_type == "commands" and "/commands/req" in topic:
+                    route.request_topic = topic
+                    route.device_did = self._mqtt_topic_did(topic)
+                continue
+            if msg_type in ("loginout", "commands"):
+                route.subscribe.append(topic)
+            if msg_type == "commands" and "/commands/res" in topic:
+                route.response_topic = topic
+                if route.device_did is None:
+                    route.device_did = self._mqtt_topic_did(topic)
+        return route
+
+    def _mqtt_condition_route(self, config: dict[str, Any]) -> _MqttRoute:
+        """Return the topics for asking for and listening to the car's condition."""
+        route, topics = self._mqtt_route(config)
+        for msg_type, topic, publish in topics:
+            if publish:
+                if msg_type == "properties" and "/properties/get/req" in topic:
+                    route.request_topic = topic
+                    route.device_did = self._mqtt_topic_did(topic)
+                continue
+            if "/commands/" not in topic and "/set/" not in topic:
+                route.subscribe.append(topic)
+            if route.device_did is None and "/properties/" in topic:
+                route.device_did = self._mqtt_topic_did(topic)
+        self.last_mqtt_topics = self._mqtt_topic_summary(((config.get("mqttConnectionInfos") or [None])[0]) or {})
+        return route
+
+    @asynccontextmanager
+    async def _mqtt_session(
+        self, route: _MqttRoute, token: str, *, trace: dict[str, Any] | None = None
+    ) -> AsyncIterator[tuple[asyncio.StreamReader, asyncio.StreamWriter]]:
+        """Connect to the broker, subscribe and log in; close the connection on exit.
+
+        The broker allows one connection per account, so hold the connection
+        lock around this.
+        """
+        # Loading the system trust store is blocking I/O; keep it off the event loop.
+        context = await asyncio.to_thread(ssl.create_default_context)
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(route.host, route.port, ssl=context, server_hostname=route.host),
+            timeout=15,
+        )
+        try:
+            writer.write(_mqtt_connect_packet(route.login_did, route.login_did, token))
+            await writer.drain()
+            first, body = await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
+            rc = body[1] if first == 0x20 and len(body) >= 2 else None
+            if rc != 0:
+                raise DeepalApiError(f"MQTT broker rejected connection: rc={rc}")
+            if trace is not None:
+                trace["connected"] = True
+
+            writer.write(_mqtt_subscribe_packet(1, sorted(set(route.subscribe))))
+            await writer.drain()
+            await asyncio.wait_for(_mqtt_read_packet(reader), timeout=15)
+
+            login_req_id = self._mqtt_req_id(route.login_did)
+            writer.write(_mqtt_publish_packet(route.login_topic, self._mqtt_login_payload(route.login_did, login_req_id)))
+            await writer.drain()
+            yield reader, writer
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except (ConnectionError, TimeoutError, ssl.SSLError):
+                pass
 
     @staticmethod
     def _mqtt_topic_did(topic: str) -> str | None:

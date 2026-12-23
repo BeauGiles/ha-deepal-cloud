@@ -111,6 +111,7 @@
         "data": {
           "scan_interval": "Intervalo de consulta do estado",
           "active_refresh_interval": "Intervalo de atualização do veículo",
+          "parked_refresh_minutes": "Intervalo de atualização com o carro estacionado",
           "control_pin": "PIN de controlo",
           "enable_commands": "Ativar comandos remotos",
           "enable_api_logging": "Ativar o registo da API com dados ocultados",
@@ -120,8 +121,9 @@
           "qr_auth_url": "URL de permissão de localização QR"
         },
         "data_description": {
-          "scan_interval": "Com que frequência o Home Assistant consulta o estado em cache da nuvem. É uma operação leve e não acorda nem consulta ativamente o carro.",
+          "scan_interval": "Com que frequência o Home Assistant consulta o estado em cache da nuvem. É uma operação leve e não acorda nem consulta ativamente o carro. Com o MQTT em direto ligado, um S07 adormecido é consultado a cada 5 minutos.",
           "active_refresh_interval": "Com que frequência o Home Assistant envia o comando de atualização assinado que pede à nuvem ou ao carro dados mais recentes. Só é usado quando os comandos remotos estão ativados.",
+          "parked_refresh_minutes": "S07 com MQTT em direto e comandos remotos. Com o carro estacionado, desligado e sem cabo, espera este tempo entre atualizações. Cada atualização acorda o carro durante cerca de quatro minutos. 0 desativa; o carro continua a avisar quando acorda sozinho.",
           "control_pin": "O mesmo PIN usado para os controlos remotos na app oficial da Deepal. Obrigatório quando os comandos remotos estão ativados. É verificado com a Changan quando o altera.",
           "enable_commands": "Permite que o Home Assistant envie comandos assinados ao carro, como trancar, clima, carregamento e vidros. Os controlos disponíveis dependem do carro.",
           "enable_api_logging": "Escreve no registo do Home Assistant os pedidos e as respostas da API da Deepal com dados ocultados, para resolução de problemas. Tokens, PIN, assinaturas, chaves e identificadores de conta são filtrados, mas podem ainda aparecer dados do veículo. Deixe desativado, a menos que esteja a depurar. Enquanto estiver ativado, as últimas centenas de trocas também ficam guardadas, ocultadas, em Transferir diagnósticos, para que um ficheiro baste num relatório de erro. Enquanto estiver ativado, os sensores MQTT data e SDA data também guardam os sinais em bruto no histórico, durante o tempo que o Home Assistant mantiver o histórico (10 dias por predefinição).",
