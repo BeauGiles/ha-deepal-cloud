@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta15] - 2026-12-23
+
 ### Added
 
 - **S07: Longer live connection (trial).** A new switch on the car's device page, off by default, that keeps each live MQTT connection open for 30 minutes instead of 4. That should mean about 4 sign-in calls an hour instead of about 12, and fewer gaps. It applies within a few seconds, without a reload, and turning it off goes back to 4 minutes the same way. Its attributes show how long connections last and how many failed, so on can be compared with off. A connection that stops answering is dropped and replaced after about 100 seconds.
