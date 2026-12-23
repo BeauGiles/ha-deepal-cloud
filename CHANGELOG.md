@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta16] - 2026-12-23
+
 ### Added
 
 - **E07: Charge limit sensor.** The S07 has it too while remote commands are off.
