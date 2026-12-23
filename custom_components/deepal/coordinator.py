@@ -33,13 +33,17 @@ from .api import (
 )
 from .const import (
     CAR_EVENT_REPEAT_WINDOW,
+    CHARGE_PLAN_REFRESH_INTERVAL,
     COMMAND_INQUIRY_WAIT,
     COMMAND_SUCCESS_GRACE,
     CONF_ACCESS_TOKEN,
     CONF_ACTIVE_REFRESH_INTERVAL,
     CONF_CA_TOKEN_KIND,
+    CONF_LONG_LIVE_SESSION,
+    CONF_PARKED_REFRESH_MINUTES,
     CONF_REFRESH_TOKEN,
     DEFAULT_ACTIVE_REFRESH_INTERVAL,
+    DEFAULT_PARKED_REFRESH_MINUTES,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     EVENT_CAR,
@@ -51,8 +55,9 @@ from .const import (
     MQTT_LIVE_ERROR_BACKOFF_MAX,
     MQTT_LIVE_RECONNECT_DELAY,
     MQTT_LIVE_SESSION_DURATION,
+    MQTT_LONG_LIVE_SESSION_DURATION,
     OTA_REFRESH_INTERVAL,
-    PARKED_ACTIVE_REFRESH_INTERVAL,
+    PARKED_SCAN_INTERVAL,
     RATE_LIMIT_MAX_BACKOFF,
     RATE_LIMIT_MIN_BACKOFF,
     SESSION_REFRESH_MIN_INTERVAL,
@@ -92,6 +97,17 @@ POWER_NOT_OFF_HINT = (
 )
 
 
+def _parked_and_unplugged(condition: dict[str, Any]) -> bool:
+    """Whether the car is known to be parked, off and unplugged. Anything unknown is no."""
+    status = condition.get("vehicleStatus")
+    charge = condition.get("charge")
+    if not isinstance(status, dict) or not isinstance(charge, dict):
+        return False
+    guns = (charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus"))
+    parked = status.get("status") == 2 and status.get("powerStatus") == 0
+    return parked and None not in guns and 3 not in guns and charge.get("chargeStatus") != 6
+
+
 def command_failure_message(result_code: Any, error_message: Any) -> str:
     """Build the error shown when the car reports a failed command."""
     message = f"Deepal command failed with result code {result_code}: {error_message}"
@@ -126,6 +142,12 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     #: plugged in. Saved, so a restart doesn't bring a stale "Charging" back.
     _saved_unplug: tuple[Any, ...] | None = None
     _unplug_store: Store[dict[str, Any]] | None = None
+
+    #: S07: the user's poll interval while polling is slowed for a sleeping car, else None.
+    _normal_interval: timedelta | None = None
+
+    #: S05: when the charging plan was last read over REST, and the plan list.
+    _charge_plan_cache: tuple[float, list[Any]] | None = None
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: DeepalClient, vehicle_id: str) -> None:
         super().__init__(
@@ -210,8 +232,34 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "last_error_at": None,
                 "events": 0,
                 "recent_events": [],
+                # For judging the longer live connection: how long each one lasts.
+                "failures": 0,
+                "last_session_seconds": None,
+                "longest_session_seconds": None,
             }
         return self._live_status
+
+    @property
+    def long_live_session(self) -> bool:
+        """Whether the longer live connection (S07 trial) is switched on."""
+        return bool(self.entry.options.get(CONF_LONG_LIVE_SESSION, False))
+
+    @callback
+    def set_long_live_session(self, enabled: bool) -> None:
+        """Switch the longer live connection on or off, without reloading the entry.
+
+        The current connection ends within a few seconds and the next one uses
+        the new length, so nothing has to wait out the old one.
+        """
+        self.hass.config_entries.async_update_entry(
+            self.entry, options={**self.entry.options, CONF_LONG_LIVE_SESSION: enabled}
+        )
+        self.client.end_live_session()
+
+    def _note_live_session_length(self, seconds: float) -> None:
+        status = self.live_mqtt_status
+        status["last_session_seconds"] = round(seconds)
+        status["longest_session_seconds"] = max(status["longest_session_seconds"] or 0, round(seconds))
 
     async def stop_live_mqtt_session(self) -> None:
         """Cancel the live MQTT session and wait for it to actually stop."""
@@ -242,13 +290,20 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             extra = {"on_event": self._on_live_event}
             if self._live_session_is_tlv:
                 extra["tlv"] = True
+            # Only the S07: an S05's poll takes the connection every minute.
+            long = extra.get("tlv") and self.long_live_session
+            duration = MQTT_LONG_LIVE_SESSION_DURATION if long else MQTT_LIVE_SESSION_DURATION
+            started = time.monotonic()
             try:
                 await self.client.mqtt_live_condition_stream(
-                    self.vehicle_id, self._on_live_condition, duration=MQTT_LIVE_SESSION_DURATION, **extra
+                    self.vehicle_id, self._on_live_condition, duration=duration, **extra
                 )
             except asyncio.CancelledError:
                 raise
             except Exception as err:  # noqa: BLE001 - any failure just retries with backoff
+                self._note_live_session_length(time.monotonic() - started)
+                if time.monotonic() - started > MQTT_LIVE_SESSION_DURATION:
+                    failures = 0  # it worked for a good while, so retry quickly
                 failures += 1
                 delay = min(MQTT_LIVE_ERROR_BACKOFF_MAX, MQTT_LIVE_ERROR_BACKOFF_BASE * 2 ** (failures - 1))
                 if isinstance(err, DeepalSessionInvalidated) and await self._async_refresh_session_once():
@@ -259,10 +314,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     delay = MQTT_LIVE_RECONNECT_DELAY
                 _LOGGER.debug("Deepal live MQTT session error (%s); retrying in %s s", err, delay)
                 status = self.live_mqtt_status
+                status["failures"] += 1
                 status["consecutive_failures"] = failures
                 status["last_error"] = f"{type(err).__name__}: {err}"
                 status["last_error_at"] = datetime.now(UTC).isoformat()
+                # Slow polling relies on live pushes to notice the car waking.
+                self._resume_normal_polling()
             else:
+                self._note_live_session_length(time.monotonic() - started)
                 failures = 0
                 delay = MQTT_LIVE_RECONNECT_DELAY
                 status = self.live_mqtt_status
@@ -337,8 +396,12 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._live_overlay_at_ms = int(time.time() * 1000)
             self._track_live_fan(condition)
             condition = self._apply_live_climate(self._apply_live_overlay(current.get("condition") or {}))
+        else:
+            # An S05 push replaces the condition, and never carries the plan.
+            self._add_cached_charge_plan(condition)
         condition = self._hold_odometer(self._settle_charge_status(self._hold_tyre_pressures(condition)))
         self._async_set_live_data({**current, "condition": self._without_location_if_off(condition)})
+        self._resume_normal_polling()  # the car is awake
 
     @callback
     def _async_set_live_data(self, data: dict[str, Any]) -> None:
@@ -352,6 +415,38 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.data = data
         self.last_update_success = True
         self.async_update_listeners()
+
+    def _slow_polling_while_parked(self, condition: dict[str, Any]) -> None:
+        """Poll less often while an S07 sleeps parked, off and unplugged.
+
+        Only with a working live connection, which reports the car waking.
+        """
+        if (
+            not self._live_overlay  # nothing pushed since the start, so not proven to work
+            or not self._live_session_running
+            or self.live_mqtt_status["consecutive_failures"]
+            or self._live_pushes_are_fresh()
+            or not _parked_and_unplugged(condition)
+            or self.update_interval is None
+            or self.update_interval.total_seconds() >= PARKED_SCAN_INTERVAL
+        ):
+            return
+        self._normal_interval = self.update_interval
+        self.update_interval = timedelta(seconds=PARKED_SCAN_INTERVAL)
+
+    @callback
+    def _resume_normal_polling(self, *, refresh: bool = True) -> None:
+        """Go back to the user's poll interval, and poll now, if polling was slowed."""
+        if self._normal_interval is None:
+            return
+        self.update_interval, self._normal_interval = self._normal_interval, None
+        if refresh:
+            self.hass.async_create_task(self.async_request_refresh())
+
+    @property
+    def _live_session_running(self) -> bool:
+        task = self._live_mqtt_task
+        return task is not None and not task.done()
 
     def _hold_odometer(self, condition: dict[str, Any]) -> dict[str, Any]:
         """Keep the live odometer's decimals over REST's whole kilometres.
@@ -712,6 +807,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return True
 
     async def _async_update_data(self) -> dict[str, Any]:
+        # Decided afresh after each poll, so a failed one is retried at the normal pace.
+        self._resume_normal_polling(refresh=False)
         remaining = self._rate_limited_until - time.monotonic()
         if remaining > 0:
             raise UpdateFailed(f"The Deepal API rate limited the request; waiting {remaining:.0f} s before the next one")
@@ -754,6 +851,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         condition = self._without_location_if_off(
             self._hold_odometer(self._settle_charge_status(self._hold_tyre_pressures(condition)))
         )
+        if vehicle_uses_tlv(vehicle or {}):
+            self._slow_polling_while_parked(condition)
         return {
             "vehicles": vehicles,
             "vehicle": vehicle or {},
@@ -912,15 +1011,36 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         be enabled to reach this), and best-effort: a failure here is logged
         and otherwise ignored, since it would only hide the optional
         charge-schedule entities, not break telemetry.
+
+        Read every CHARGE_PLAN_REFRESH_INTERVAL, and again after any command or
+        a manual refresh (see _forget_charge_plan). A failed read keeps the last
+        plan and is retried at the next poll.
         """
-        try:
-            rest_condition = await self.client.condition(self.vehicle_id)
-        except DeepalApiError as err:
-            _LOGGER.debug("Deepal: charge plan overlay fetch failed: %s", err)
-            return
-        plans = (rest_condition.get("charge") or {}).get("chargePlanList")
+        cached = self._charge_plan_cache
+        now = time.monotonic()
+        plans = (condition.get("charge") or {}).get("chargePlanList")  # set when REST is the fallback
+        if plans is None and (cached is None or now - cached[0] >= CHARGE_PLAN_REFRESH_INTERVAL):
+            try:
+                rest_condition = await self.client.condition(self.vehicle_id)
+            except DeepalApiError as err:
+                _LOGGER.debug("Deepal: charge plan overlay fetch failed: %s", err)
+            else:
+                plans = (rest_condition.get("charge") or {}).get("chargePlanList")
         if plans is not None:
-            condition.setdefault("charge", {})["chargePlanList"] = plans
+            self._charge_plan_cache = (now, plans)
+        self._add_cached_charge_plan(condition)
+
+    def _add_cached_charge_plan(self, condition: dict[str, Any]) -> None:
+        """Put the last charging plan read into an S05 condition that has none."""
+        if self._charge_plan_cache is None:
+            return
+        charge = condition.get("charge") or {}
+        if charge.get("chargePlanList") is None:
+            condition["charge"] = {**charge, "chargePlanList": self._charge_plan_cache[1]}
+
+    def _forget_charge_plan(self) -> None:
+        """Read the S05's charging plan again at the next poll."""
+        self._charge_plan_cache = None
 
     async def _async_mqtt_condition_with_fallback(self) -> dict[str, Any]:
         """Read MQTT telemetry; if it fails, use the REST condition and back off.
@@ -1049,6 +1169,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         needs no wake. The periodic poll never wakes the car; only this explicit
         refresh does, and at most once per cooldown.
         """
+        self._forget_charge_plan()
         if (
             not self.vehicle_uses_mqtt
             # A car that just didn't answer may be asleep, so it can still be woken.
@@ -1131,21 +1252,13 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Only with the live session running, which brings the data in as soon
         as the car is switched on or plugged in. Anything unknown keeps the
-        configured interval.
+        configured interval. The parked interval is the user's, and 0 is never.
         """
         interval = float(self.entry.options.get(CONF_ACTIVE_REFRESH_INTERVAL, DEFAULT_ACTIVE_REFRESH_INTERVAL))
-        task = self._live_mqtt_task
-        if task is None or task.done():
+        if not self._live_session_running or not _parked_and_unplugged((self.data or {}).get("condition") or {}):
             return interval
-        condition = (self.data or {}).get("condition") or {}
-        status = condition.get("vehicleStatus")
-        charge = condition.get("charge")
-        if not isinstance(status, dict) or not isinstance(charge, dict):
-            return interval
-        guns = (charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus"))
-        parked = status.get("status") == 2 and status.get("powerStatus") == 0
-        unplugged = None not in guns and 3 not in guns and charge.get("chargeStatus") != 6
-        return max(interval, PARKED_ACTIVE_REFRESH_INTERVAL) if parked and unplugged else interval
+        parked = float(self.entry.options.get(CONF_PARKED_REFRESH_MINUTES, DEFAULT_PARKED_REFRESH_MINUTES)) * 60
+        return max(interval, parked) if parked else math.inf
 
     async def async_execute_command(
         self,
@@ -1190,6 +1303,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.vehicle_uses_mqtt:
             # MQTT commands are acknowledged by the broker response, so
             # there is no HTTP command result to poll; just re-read state.
+            self._forget_charge_plan()
             try:
                 await self.async_request_refresh()
             except (DeepalApiError, UpdateFailed) as err:

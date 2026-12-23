@@ -17,6 +17,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
 from .capabilities import capabilities_from, filter_offered
+from .const import live_mqtt_enabled, vehicle_uses_tlv
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 
@@ -45,6 +46,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     # no defrost control, and the cloud rejects the command (HW_1_1_01_001).
     if not coordinator.vehicle_uses_mqtt and _offers_defrost(coordinator):
         entities.append(DeepalFrontDefrostSwitch(coordinator))
+    vehicle = (coordinator.data or {}).get("vehicle") or {}
+    if vehicle_uses_tlv(vehicle) and live_mqtt_enabled(entry.data | entry.options, vehicle):
+        entities.append(DeepalLongLiveConnectionSwitch(coordinator))
     async_add_entities(entities)
 
 
@@ -76,6 +80,17 @@ def _async_register_set_charge_window() -> None:
         # surfaces as an AttributeError.
         return
 
+
+#: Shown on the Longer live connection switch, to compare on with off.
+_LIVE_SESSION_ATTRIBUTES = (
+    "sessions_completed",
+    "failures",
+    "last_session_seconds",
+    "longest_session_seconds",
+    "last_push_at",
+    "last_error",
+    "last_error_at",
+)
 
 #: The official S05 app's shortest charge window.
 MIN_CHARGE_WINDOW_MINUTES = 30
@@ -218,6 +233,39 @@ class DeepalChargeScheduleSwitch(DeepalEntity, SwitchEntity):
             self.raise_command_reauth_required(err)
         except (DeepalApiError, DeepalCommandNotReady) as err:
             raise HomeAssistantError(f"Deepal charge schedule command failed: {err}") from err
+
+
+class DeepalLongLiveConnectionSwitch(DeepalEntity, SwitchEntity):
+    """S07 trial: keep each live MQTT connection for 30 minutes instead of 4."""
+
+    _attr_translation_key = "long_live_connection"
+    _attr_name = "Longer live connection"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "long_live_connection")
+
+    @property
+    def available(self) -> bool:
+        # A Home Assistant setting: it can be changed while the car can't be read.
+        return True
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.long_live_session
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        status = self.coordinator.live_mqtt_status
+        return {key: status[key] for key in _LIVE_SESSION_ATTRIBUTES}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self.coordinator.set_long_live_session(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self.coordinator.set_long_live_session(False)
+        self.async_write_ha_state()
 
 
 class DeepalSteeringWheelHeatSwitch(DeepalEntity, SwitchEntity):

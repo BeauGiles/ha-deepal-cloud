@@ -4,6 +4,21 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **S07: Longer live connection (trial).** A new switch on the car's device page, off by default, that keeps each live MQTT connection open for 30 minutes instead of 4. That should mean about 4 sign-in calls an hour instead of about 12, and fewer gaps. It applies within a few seconds, without a reload, and turning it off goes back to 4 minutes the same way. Its attributes show how long connections last and how many failed, so on can be compared with off. A connection that stops answering is dropped and replaced after about 100 seconds.
+- **S07: Parked refresh interval,** under **Configure**. Choose how long to wait between vehicle refreshes while the car is parked, off and unplugged (default 30 minutes), or 0 to turn them off. Each one wakes the car for about four minutes.
+
+### Changed
+
+- **S07: a sleeping car is polled every 5 minutes instead of every minute,** when live MQTT is on and working. The first live push, or a failed live connection, brings the normal interval back and polls straight away. A longer **Status poll interval** is kept.
+- **S05: the charging plan is read once an hour instead of at every poll,** and again after any command or **Refresh vehicle data**. A schedule changed in the Deepal app can take up to an hour to show; press **Refresh vehicle data** to see it sooner.
+- **Internal tidy-up:** the MQTT connect and login steps, the login pages and the four services now share their code. Nothing should behave differently.
+
+### Fixed
+
+- **S05: the charging schedule no longer goes unknown after a live update** until the next poll.
+
 ## [0.5.1-beta14] - 2026-12-23
 
 ### Fixed

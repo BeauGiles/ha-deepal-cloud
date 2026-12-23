@@ -111,6 +111,7 @@
         "data": {
           "scan_interval": "Intervallo di polling dello stato",
           "active_refresh_interval": "Intervallo di aggiornamento del veicolo",
+          "parked_refresh_minutes": "Intervallo di aggiornamento ad auto parcheggiata",
           "control_pin": "PIN di controllo",
           "enable_commands": "Attiva i comandi remoti",
           "enable_api_logging": "Attiva il log API oscurato",
@@ -120,8 +121,9 @@
           "qr_auth_url": "URL autorizzazione posizione QR"
         },
         "data_description": {
-          "scan_interval": "Con quale frequenza Home Assistant interroga lo stato nella cache del cloud. È un'operazione leggera e non risveglia né interroga attivamente l'auto.",
+          "scan_interval": "Con quale frequenza Home Assistant interroga lo stato nella cache del cloud. È un'operazione leggera e non risveglia né interroga attivamente l'auto. Con MQTT live attivo, una S07 a riposo viene interrogata ogni 5 minuti.",
           "active_refresh_interval": "Con quale frequenza Home Assistant invia il comando di aggiornamento firmato che chiede al cloud o all'auto dati più recenti. Viene usato solo quando i comandi remoti sono attivi.",
+          "parked_refresh_minutes": "S07 con MQTT live e comandi remoti. Con l'auto parcheggiata, spenta e scollegata, attende questo tempo tra un aggiornamento e l'altro. Ogni aggiornamento sveglia l'auto per circa quattro minuti. 0 lo disattiva; l'auto segnala comunque quando si sveglia da sola.",
           "control_pin": "Lo stesso PIN usato per i controlli remoti nell'app Deepal ufficiale. Obbligatorio quando i comandi remoti sono attivi. Viene verificato con Changan quando lo modifichi.",
           "enable_commands": "Consente a Home Assistant di inviare comandi firmati all'auto, come blocco, clima, ricarica e finestrini. I controlli disponibili dipendono dall'auto.",
           "enable_api_logging": "Scrive nel log di Home Assistant le richieste e le risposte dell'API Deepal con i dati oscurati, per la risoluzione dei problemi. Token, PIN, firme, chiavi e identificativi dell'account vengono filtrati, ma i dati del veicolo potrebbero comunque comparire. Lascialo disattivato se non stai eseguendo il debug. Quando è attivo, anche le ultime centinaia di scambi vengono conservate, oscurate, in Scarica diagnostica, così basta un solo file per segnalare un problema. Quando è attivo, anche i sensori MQTT data e SDA data conservano i segnali grezzi nella cronologia, per tutto il tempo in cui Home Assistant la mantiene (10 giorni di default).",

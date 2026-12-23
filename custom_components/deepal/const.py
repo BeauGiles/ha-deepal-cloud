@@ -155,6 +155,8 @@ CONF_ENABLE_COMMANDS = "enable_commands"
 CONF_ENABLE_API_LOGGING = "enable_api_logging"
 CONF_ENABLE_LIVE_MQTT = "enable_live_mqtt"
 CONF_ACTIVE_REFRESH_INTERVAL = "active_refresh_interval"
+CONF_PARKED_REFRESH_MINUTES = "parked_refresh_minutes"
+CONF_LONG_LIVE_SESSION = "long_live_session"
 CONF_RC_TOKEN = "rc_token"
 CONF_CONTROL_PIN = "control_pin"
 CONF_CAC_TOKEN = "cac_token"
@@ -181,10 +183,14 @@ DEFAULT_APP_VERSION = "V1.12.0"
 DEFAULT_SCAN_INTERVAL = 60
 DEFAULT_ACTIVE_REFRESH_INTERVAL = 300
 # S07 with live MQTT: while the car is parked, off and unplugged, refresh at
-# most this often. Each refresh wakes the car, which then pushes for about four
+# most this often (minutes, 0 is never). Each refresh wakes the car, which then pushes for about four
 # minutes, so the 5-minute interval kept it awake most of the time. Switching
 # the car on or plugging it in starts pushes without a refresh.
-PARKED_ACTIVE_REFRESH_INTERVAL = 1800
+DEFAULT_PARKED_REFRESH_MINUTES = 30
+# S07 with live MQTT: how often to poll REST while the car sleeps parked. About
+# 60% of a night's 60-second polls brought nothing new (2026-12-23). The first
+# live push, or a failed live connection, brings the normal interval back.
+PARKED_SCAN_INTERVAL = 300
 # Comfortably under a typical placard minimum (~230 kPa / 33 psi). Configurable
 # per vehicle under Configure, since the right cutoff depends on the car/tyres.
 DEFAULT_LOW_TYRE_PRESSURE_KPA = 230
@@ -220,6 +226,12 @@ CAR_EVENT_REPEAT_WINDOW = 60  # seconds a repeat of the same event is ignored
 # same proven one-shot flow used elsewhere, just kept reading and pushing
 # updates until the duration elapses, then reconnected fresh.
 MQTT_LIVE_SESSION_DURATION = 240  # seconds per connection cycle
+# S07 trial, behind the "Longer live connection" switch: fewer sign-in calls and
+# fewer gaps between connections. How long the broker allows is not known yet.
+MQTT_LONG_LIVE_SESSION_DURATION = 1800  # seconds per connection cycle
+# The broker must answer every ping (sent every 30 s), so this much silence means
+# the connection is dead even if the network hasn't said so.
+MQTT_LIVE_SILENCE_LIMIT = 100  # seconds
 MQTT_LIVE_RECONNECT_DELAY = 2  # seconds before starting the next cycle after a clean one
 # The broker only accepts one connection per client id, shared with the
 # periodic poll and with commands (see DeepalClient._mqtt_exclusive_connection).
@@ -251,6 +263,7 @@ WAKE_POLL_INTERVAL = 5  # seconds between report reads while waiting
 # they are re-read on a slower schedule than the status poll (and at startup).
 OTA_REFRESH_INTERVAL = 6 * 3600  # seconds between OTA status / firmware version checks
 VEHICLE_LIST_REFRESH_INTERVAL = 3600  # seconds between vehicle list reads
+CHARGE_PLAN_REFRESH_INTERVAL = 3600  # seconds between S05 charging plan reads (REST only)
 # The S07's vehicle refresh is skipped while live pushes are this recent: the
 # data is already fresh, and each refresh costs up to about 30 calls.
 LIVE_PUSH_FRESH_SECONDS = 120

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import voluptuous as vol
@@ -36,6 +37,7 @@ from .const import (
     CONF_LANGUAGE,
     CONF_LOGIN_METHOD,
     CONF_LOW_TYRE_PRESSURE_KPA,
+    CONF_PARKED_REFRESH_MINUTES,
     CONF_PRIVATE_KEY,
     CONF_QR_AUTH_URL,
     CONF_RC_TOKEN,
@@ -47,6 +49,7 @@ from .const import (
     DEFAULT_COUNTRY,
     DEFAULT_LANGUAGE,
     DEFAULT_LOW_TYRE_PRESSURE_KPA,
+    DEFAULT_PARKED_REFRESH_MINUTES,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     LOGIN_DEFAULT_COUNTRY,
@@ -160,19 +163,12 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             selected_country = user_input.get(CONF_COUNTRY, DEFAULT_COUNTRY)
             country_code = COUNTRY_DIAL_CODES[selected_country]
-            device_id = secrets.token_hex(16)
-            private_key_pem, pub_key = DeepalClient.generate_login_keypair()
-            client = DeepalClient(
-                async_get_clientsession(self.hass),
-                access_token="",
-                refresh_token=None,
-                country=selected_country,
-                language=DEFAULT_LANGUAGE,
-                app_version=DEFAULT_APP_VERSION,
-                app_id=self._app_id,
-                device_id=device_id,
-                private_key_pem=private_key_pem,
-            )
+            info = {
+                **user_input,
+                "country_code": country_code,
+                **self._new_login_info(selected_country),
+            }
+            client = self._code_client(info)
             try:
                 await client.send_auth_code(
                     country_code=country_code,
@@ -186,16 +182,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     "account_not_registered" if "CAC_1_1_01_024" in str(err) else "send_code_failed"
                 )
             else:
-                self._phone_login = {
-                    **user_input,
-                    "country_code": country_code,
-                    CONF_COUNTRY: selected_country,
-                    CONF_LANGUAGE: DEFAULT_LANGUAGE,
-                    CONF_APP_VERSION: DEFAULT_APP_VERSION,
-                    CONF_DEVICE_ID: device_id,
-                    CONF_PRIVATE_KEY: private_key_pem,
-                    "pub_key": pub_key,
-                }
+                self._phone_login = info
                 return await self.async_step_sms_sent()
 
         schema = vol.Schema(
@@ -235,16 +222,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not account or not password:
                 errors["base"] = "password_login_failed"
             else:
-                device_id = secrets.token_hex(16)
-                private_key_pem, pub_key = DeepalClient.generate_login_keypair()
-                info = {
-                    CONF_COUNTRY: country,
-                    CONF_LANGUAGE: DEFAULT_LANGUAGE,
-                    CONF_APP_VERSION: DEFAULT_APP_VERSION,
-                    CONF_DEVICE_ID: device_id,
-                    CONF_PRIVATE_KEY: private_key_pem,
-                    "pub_key": pub_key,
-                }
+                info = self._new_login_info(country)
                 if "@" in account:
                     info[CONF_EMAIL] = account
                 client = self._code_client(info)
@@ -253,7 +231,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         account=account,
                         password=password,
                         sales_country=country,
-                        pub_key=pub_key,
+                        pub_key=info["pub_key"],
                         country_code=COUNTRY_DIAL_CODES.get(country),
                     )
                     vehicles = await client.vehicles()
@@ -264,17 +242,9 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     _LOGGER.warning("Deepal password login failed for country=%s: %s", country, err)
                     errors["base"] = "password_login_failed"
                 else:
-                    if not vehicles:
-                        errors["base"] = "no_vehicles"
-                    else:
-                        if self._reauth_entry is not None:
-                            return await self._async_finish_reauth(login, vehicles, info, code_step="password")
-                        self._login_result = {"login": login, "vehicles": vehicles, "info": info}
-                        if vehicle_uses_mqtt(vehicles[0]) and not vehicle_supports_mqtt_commands(vehicles[0]):
-                            return await self._async_create_login_entry(
-                                login, vehicles, info, enable_commands=False, control_pin=""
-                            )
-                        return await self.async_step_commands()
+                    if vehicles:
+                        return await self._async_logged_in(login, vehicles, info, code_step="password")
+                    errors["base"] = "no_vehicles"
         return self.async_show_form(
             step_id="password",
             data_schema=self._password_schema(account, country),
@@ -287,19 +257,8 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             email = str(user_input[CONF_EMAIL]).strip()
             selected_country = user_input.get(CONF_COUNTRY, DEFAULT_COUNTRY)
-            device_id = secrets.token_hex(16)
-            private_key_pem, pub_key = DeepalClient.generate_login_keypair()
-            client = DeepalClient(
-                async_get_clientsession(self.hass),
-                access_token="",
-                refresh_token=None,
-                country=selected_country,
-                language=DEFAULT_LANGUAGE,
-                app_version=DEFAULT_APP_VERSION,
-                app_id=self._app_id,
-                device_id=device_id,
-                private_key_pem=private_key_pem,
-            )
+            info = {**user_input, CONF_EMAIL: email, **self._new_login_info(selected_country)}
+            client = self._code_client(info)
             try:
                 await client.send_email_auth_code(email=email)
             except DeepalRateLimitError:
@@ -310,16 +269,7 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     "account_not_registered" if "CAC_1_1_01_024" in str(err) else "send_email_code_failed"
                 )
             else:
-                self._email_login = {
-                    **user_input,
-                    CONF_EMAIL: email,
-                    CONF_COUNTRY: selected_country,
-                    CONF_LANGUAGE: DEFAULT_LANGUAGE,
-                    CONF_APP_VERSION: DEFAULT_APP_VERSION,
-                    CONF_DEVICE_ID: device_id,
-                    CONF_PRIVATE_KEY: private_key_pem,
-                    "pub_key": pub_key,
-                }
+                self._email_login = info
                 return await self.async_step_email_sent()
 
         schema = vol.Schema(
@@ -338,8 +288,21 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Return a value typed earlier in this flow, to pre-fill "Change email/number"."""
         return (getattr(self, login_attr, None) or {}).get(key)
 
+    @staticmethod
+    def _new_login_info(country: str) -> dict[str, Any]:
+        """Return a fresh device id and key pair, with the settings a login uses."""
+        private_key_pem, pub_key = DeepalClient.generate_login_keypair()
+        return {
+            CONF_COUNTRY: country,
+            CONF_LANGUAGE: DEFAULT_LANGUAGE,
+            CONF_APP_VERSION: DEFAULT_APP_VERSION,
+            CONF_DEVICE_ID: secrets.token_hex(16),
+            CONF_PRIVATE_KEY: private_key_pem,
+            "pub_key": pub_key,
+        }
+
     def _code_client(self, info: dict[str, Any]) -> DeepalClient:
-        """Return a login client with the same device id and key the code was sent for."""
+        """Return a login client using this login's device id and key."""
         return DeepalClient(
             async_get_clientsession(self.hass),
             access_token="",
@@ -370,10 +333,10 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         try:
             await self._code_client(info).send_email_auth_code(email=info[CONF_EMAIL])
         except DeepalRateLimitError:
-            return await self._async_code_form_error("email_code", "too_many_codes")
+            return self._code_form("email_code", "too_many_codes")
         except DeepalApiError as err:
             _LOGGER.warning("Deepal email code resend failed: %s", err)
-            return await self._async_code_form_error("email_code", "send_email_code_failed")
+            return self._code_form("email_code", "send_email_code_failed")
         return await self.async_step_email_sent()
 
     async def async_step_sms_sent(self, user_input: dict[str, Any] | None = None):
@@ -395,152 +358,100 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         try:
             await self._code_client(info).send_auth_code(country_code=info["country_code"], mobile=info["mobile"])
         except DeepalRateLimitError:
-            return await self._async_code_form_error("sms", "too_many_codes")
+            return self._code_form("sms", "too_many_codes")
         except DeepalApiError as err:
             _LOGGER.warning("Deepal SMS code resend failed: %s", err)
-            return await self._async_code_form_error("sms", "send_code_failed")
+            return self._code_form("sms", "send_code_failed")
         return await self.async_step_sms_sent()
 
-    async def _async_code_form_error(self, step_id: str, error: str):
-        """Show a code form with an error, keeping the way back to the menu."""
+    def _code_form(self, step_id: str, error: str | None = None):
+        """Show a code form, with the way back to the menu."""
         schema = vol.Schema(
             {
                 vol.Optional("auth_code", default=""): str,
                 vol.Optional("start_over", default=False): bool,
             }
         )
-        return self.async_show_form(step_id=step_id, data_schema=schema, errors={"base": error})
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors={"base": error} if error else {})
 
     async def async_step_email_code(self, user_input: dict[str, Any] | None = None):
         """Complete email login with the verification code."""
         if not hasattr(self, "_email_login"):
             return await self.async_step_email()
-
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            if user_input.get("start_over"):
-                return await self.async_step_email_sent()
-            auth_code = str(user_input.get("auth_code") or "").strip()
-            if not auth_code:
-                errors["base"] = "bad_email_code"
-            else:
-                info = self._email_login
-                client = DeepalClient(
-                    async_get_clientsession(self.hass),
-                    access_token="",
-                    refresh_token=None,
-                    country=info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
-                    language=info.get(CONF_LANGUAGE, DEFAULT_LANGUAGE),
-                    app_version=info.get(CONF_APP_VERSION, DEFAULT_APP_VERSION),
-                    app_id=self._app_id,
-                    device_id=info[CONF_DEVICE_ID],
-                    private_key_pem=info[CONF_PRIVATE_KEY],
-                )
-                try:
-                    login = await client.login_by_email_code(
-                        email=info[CONF_EMAIL],
-                        auth_code=auth_code,
-                        sales_country=info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
-                        pub_key=info["pub_key"],
-                    )
-                    vehicles = await client.vehicles()
-                except DeepalRateLimitError:
-                    errors["base"] = "too_many_codes"
-                except DeepalApiError as err:
-                    if "APP_1_1_07_002" in str(err):
-                        errors["base"] = "bad_email_code"
-                    else:
-                        errors["base"] = "login_failed"
-                else:
-                    if not vehicles:
-                        errors["base"] = "no_vehicles"
-                    else:
-                        if self._reauth_entry is not None:
-                            return await self._async_finish_reauth(login, vehicles, info, code_step="email_code")
-                        self._login_result = {"login": login, "vehicles": vehicles, "info": info}
-                        if vehicle_uses_mqtt(vehicles[0]) and not vehicle_supports_mqtt_commands(vehicles[0]):
-                            return await self._async_create_login_entry(
-                                login,
-                                vehicles,
-                                info,
-                                enable_commands=False,
-                                control_pin="",
-                            )
-                        return await self.async_step_commands()
-
-        schema = vol.Schema(
-            {
-                vol.Optional("auth_code", default=""): str,
-                vol.Optional("start_over", default=False): bool,
-            }
+        if user_input is not None and user_input.get("start_over"):
+            return await self.async_step_email_sent()
+        info = self._email_login
+        return await self._async_step_code(
+            "email_code",
+            user_input,
+            info,
+            bad_code="bad_email_code",
+            login=lambda client, auth_code: client.login_by_email_code(
+                email=info[CONF_EMAIL],
+                auth_code=auth_code,
+                sales_country=info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
+                pub_key=info["pub_key"],
+            ),
         )
-        return self.async_show_form(step_id="email_code", data_schema=schema, errors=errors)
 
     async def async_step_sms(self, user_input: dict[str, Any] | None = None):
         """Complete phone login with the SMS code."""
         if not hasattr(self, "_phone_login"):
             return await self.async_step_phone()
-
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            if user_input.get("start_over"):
-                return await self.async_step_sms_sent()
-            auth_code = str(user_input.get("auth_code") or "").strip()
-            if not auth_code:
-                errors["base"] = "bad_sms_code"
-            else:
-                info = self._phone_login
-                client = DeepalClient(
-                    async_get_clientsession(self.hass),
-                    access_token="",
-                    refresh_token=None,
-                    country=info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
-                    language=info.get(CONF_LANGUAGE, DEFAULT_LANGUAGE),
-                    app_version=info.get(CONF_APP_VERSION, DEFAULT_APP_VERSION),
-                    app_id=self._app_id,
-                    device_id=info[CONF_DEVICE_ID],
-                    private_key_pem=info[CONF_PRIVATE_KEY],
-                )
-                try:
-                    login = await client.login_by_mobile_code(
-                        country_code=info["country_code"],
-                        mobile=info["mobile"],
-                        auth_code=auth_code,
-                        sales_country=info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
-                        pub_key=info["pub_key"],
-                    )
-                    vehicles = await client.vehicles()
-                except DeepalRateLimitError:
-                    errors["base"] = "too_many_codes"
-                except DeepalApiError as err:
-                    if "APP_1_1_07_002" in str(err):
-                        errors["base"] = "bad_sms_code"
-                    else:
-                        errors["base"] = "login_failed"
-                else:
-                    if not vehicles:
-                        errors["base"] = "no_vehicles"
-                    else:
-                        if self._reauth_entry is not None:
-                            return await self._async_finish_reauth(login, vehicles, info)
-                        self._login_result = {"login": login, "vehicles": vehicles, "info": info}
-                        if vehicle_uses_mqtt(vehicles[0]) and not vehicle_supports_mqtt_commands(vehicles[0]):
-                            return await self._async_create_login_entry(
-                                login,
-                                vehicles,
-                                info,
-                                enable_commands=False,
-                                control_pin="",
-                            )
-                        return await self.async_step_commands()
-
-        schema = vol.Schema(
-            {
-                vol.Optional("auth_code", default=""): str,
-                vol.Optional("start_over", default=False): bool,
-            }
+        if user_input is not None and user_input.get("start_over"):
+            return await self.async_step_sms_sent()
+        info = self._phone_login
+        return await self._async_step_code(
+            "sms",
+            user_input,
+            info,
+            bad_code="bad_sms_code",
+            login=lambda client, auth_code: client.login_by_mobile_code(
+                country_code=info["country_code"],
+                mobile=info["mobile"],
+                auth_code=auth_code,
+                sales_country=info.get(CONF_COUNTRY, DEFAULT_COUNTRY),
+                pub_key=info["pub_key"],
+            ),
         )
-        return self.async_show_form(step_id="sms", data_schema=schema, errors=errors)
+
+    async def _async_step_code(
+        self,
+        step_id: str,
+        user_input: dict[str, Any] | None,
+        info: dict[str, Any],
+        *,
+        bad_code: str,
+        login: Callable[[DeepalClient, str], Awaitable[dict[str, Any]]],
+    ):
+        """Show the code form, or log in with the code entered."""
+        if user_input is None:
+            return self._code_form(step_id)
+        auth_code = str(user_input.get("auth_code") or "").strip()
+        if not auth_code:
+            return self._code_form(step_id, bad_code)
+        client = self._code_client(info)
+        try:
+            result = await login(client, auth_code)
+            vehicles = await client.vehicles()
+        except DeepalRateLimitError:
+            return self._code_form(step_id, "too_many_codes")
+        except DeepalApiError as err:
+            return self._code_form(step_id, bad_code if "APP_1_1_07_002" in str(err) else "login_failed")
+        if not vehicles:
+            return self._code_form(step_id, "no_vehicles")
+        return await self._async_logged_in(result, vehicles, info, code_step=step_id)
+
+    async def _async_logged_in(
+        self, login: dict[str, Any], vehicles: list[dict[str, Any]], info: dict[str, Any], *, code_step: str
+    ):
+        """Carry on after a successful login: update the entry, or set up a new one."""
+        if self._reauth_entry is not None:
+            return await self._async_finish_reauth(login, vehicles, info, code_step=code_step)
+        self._login_result = {"login": login, "vehicles": vehicles, "info": info}
+        if vehicle_uses_mqtt(vehicles[0]) and not vehicle_supports_mqtt_commands(vehicles[0]):
+            return await self._async_create_login_entry(login, vehicles, info, enable_commands=False, control_pin="")
+        return await self.async_step_commands()
 
     async def async_step_commands(self, user_input: dict[str, Any] | None = None):
         """Choose whether remote commands should be enabled during setup."""
@@ -782,6 +693,20 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
                         mode=selector.NumberSelectorMode.BOX,
                         step=1,
                         unit_of_measurement="s",
+                    )
+                )
+                fields[
+                    vol.Optional(
+                        CONF_PARKED_REFRESH_MINUTES,
+                        default=data.get(CONF_PARKED_REFRESH_MINUTES, DEFAULT_PARKED_REFRESH_MINUTES),
+                    )
+                ] = selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0,
+                        max=1440,
+                        mode=selector.NumberSelectorMode.BOX,
+                        step=1,
+                        unit_of_measurement="min",
                     )
                 )
             # Suggested, not a default: an emptied field is left out of the

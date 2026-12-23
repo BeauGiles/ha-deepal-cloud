@@ -132,6 +132,7 @@ def _setup_coordinator(*, uses_mqtt=False, features=None, error=None):
 
     coordinator = types.SimpleNamespace(
         vehicle_id="123",
+        data={},
         vehicle_uses_mqtt=uses_mqtt,
         s05_charge_schedule_supported=False,
         mqtt_commands_supported=False,

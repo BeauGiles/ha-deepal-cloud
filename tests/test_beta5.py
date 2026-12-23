@@ -183,6 +183,7 @@ SCAN = config_flow_module.CONF_SCAN_INTERVAL  # a stub under test, a string in H
 ALL_FIELDS = {
     SCAN,
     CONF_ACTIVE_REFRESH_INTERVAL,
+    "parked_refresh_minutes",
     CONF_CONTROL_PIN,
     CONF_ENABLE_COMMANDS,
     CONF_ENABLE_API_LOGGING,
@@ -206,7 +207,7 @@ class TestPerModelOptions:
         # beta11: the S05 gets fresh data over MQTT, so the interval did nothing.
         from custom_components.deepal.const import CONF_ACTIVE_REFRESH_INTERVAL
 
-        assert self._fields(monkeypatch, S05) == ALL_FIELDS - {CONF_ACTIVE_REFRESH_INTERVAL}
+        assert self._fields(monkeypatch, S05) == ALL_FIELDS - {CONF_ACTIVE_REFRESH_INTERVAL, "parked_refresh_minutes"}
 
     def test_s07_has_no_location_qr(self, monkeypatch):
         # beta7: the S07 shares its position without a QR step.

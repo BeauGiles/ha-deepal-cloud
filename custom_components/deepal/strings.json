@@ -111,6 +111,7 @@
         "data": {
           "scan_interval": "Status poll interval",
           "active_refresh_interval": "Vehicle refresh interval",
+          "parked_refresh_minutes": "Parked refresh interval",
           "control_pin": "Control PIN",
           "enable_commands": "Enable remote commands",
           "enable_api_logging": "Enable redacted API logging",
@@ -120,8 +121,9 @@
           "qr_auth_url": "Location permission QR URL"
         },
         "data_description": {
-          "scan_interval": "How often Home Assistant polls the cached cloud status. This is lightweight and does not wake or actively query the car.",
+          "scan_interval": "How often Home Assistant polls the cached cloud status. This is lightweight and does not wake or actively query the car. With live MQTT on, an S07 that is asleep is polled every 5 minutes instead.",
           "active_refresh_interval": "How often Home Assistant sends the signed refresh command that asks the cloud/car for newer vehicle data. Only used when remote commands are enabled.",
+          "parked_refresh_minutes": "S07 with live MQTT and remote commands. While the car is parked, off and unplugged, wait this long between refreshes. Each refresh wakes the car for about four minutes. 0 turns it off; the car still reports when it wakes by itself.",
           "control_pin": "The same PIN used for remote controls in the official Deepal app. Required when remote commands are enabled. Checked with Changan when you change it.",
           "enable_commands": "Allow Home Assistant to send signed commands to the car, such as lock, climate, charging and windows. Which controls appear depends on the car.",
           "enable_api_logging": "Write redacted Deepal API requests and responses to the Home Assistant log for troubleshooting. Tokens, PINs, signatures, keys, and account identifiers are filtered, but vehicle data may still appear. Leave disabled unless debugging. While on, the last few hundred exchanges are also kept, redacted, in Download diagnostics, so one file is enough for a bug report. The MQTT data and SDA data sensors also keep their raw signals in history while it is on, and the vehicle data timestamp is recorded too, for as long as Home Assistant keeps history (10 days by default).",
@@ -543,6 +545,9 @@
       },
       "front_defrost_control": {
         "name": "Front defrost"
+      },
+      "long_live_connection": {
+        "name": "Longer live connection"
       }
     },
     "time": {
