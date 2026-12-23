@@ -105,7 +105,9 @@ class DeepalChargeScheduleTime(DeepalEntity, TimeEntity):
                     plan_id=str(plan["planId"]),
                     start_time=start_time,
                     end_time=end_time,
-                    enabled=plan.get("startSwitch") == 1 and plan.get("endSwitch") == 1,
+                    # Each switch keeps its own state; only the time changes.
+                    start_enabled=plan.get("startSwitch") == 1,
+                    end_enabled=plan.get("endSwitch") == 1,
                     plan_type=int(plan.get("planType") or 1),
                     time_format=int(plan.get("timeFormat") or 1),
                     time_zone=str(plan.get("timeZone") or "GMT+08:00"),

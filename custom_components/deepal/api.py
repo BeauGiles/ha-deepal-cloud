@@ -392,6 +392,39 @@ async def _mqtt_read_packet(reader: asyncio.StreamReader) -> tuple[int, bytes]:
     return first, await reader.readexactly(remaining)
 
 
+class _MqttPacketReader:
+    """Read packets with a timeout that never loses part of one.
+
+    Cancelling a read partway through a packet drops the bytes already taken,
+    and everything after them is then misread. Here a read that times out keeps
+    going and the next call picks it up.
+    """
+
+    def __init__(self, reader: asyncio.StreamReader) -> None:
+        self._reader = reader
+        self._task: asyncio.Task[tuple[int, bytes]] | None = None
+
+    async def read(self, timeout: float) -> tuple[int, bytes]:
+        if self._task is None:
+            self._task = asyncio.ensure_future(_mqtt_read_packet(self._reader))
+        done, _ = await asyncio.wait({self._task}, timeout=timeout)
+        if not done:
+            raise TimeoutError
+        task, self._task = self._task, None
+        return task.result()
+
+    def close(self) -> None:
+        """Stop a read that is still waiting."""
+        task, self._task = self._task, None
+        if task is None:
+            return
+        if task.done():
+            if not task.cancelled():
+                task.exception()  # mark it as seen
+        else:
+            task.cancel()
+
+
 def _mqtt_parse_publish(first: int, body: bytes) -> tuple[str, dict[str, Any], int | None]:
     pos = 0
     topic_len = struct.unpack("!H", body[pos : pos + 2])[0]
@@ -1041,10 +1074,12 @@ def _sda_params_from_body(body: Any) -> dict[str, Any]:
     return {}
 
 
-def _sda_status(value: Any, closed_value: int = 2) -> int:
-    """Map an SDA status signal to 1 (open) or 0 (closed); unknown counts as closed."""
+def _sda_status(value: Any, closed_value: int = 2) -> int | None:
+    """Map an SDA status signal to 1 (open) or 0 (closed), or None if it wasn't sent."""
     parsed = _as_int(value)
-    return 0 if parsed is None or parsed == closed_value else 1
+    if parsed is None:
+        return None
+    return 0 if parsed == closed_value else 1
 
 
 def _sda_lock(value: Any) -> int | None:
@@ -1867,6 +1902,11 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             "rightRearWindowDegree",
         )
     ]
+    # The window sensors and buttons read ``windows`` (0 closed), which has the
+    # same order as the degrees. Without this they waited for the REST poll.
+    window: dict[str, Any] = {}
+    if all(degree is not None and 0 <= degree <= 100 for degree in degrees):
+        window = {"openDegree": degrees, "windows": [1 if degree else 0 for degree in degrees]}
     doors = [door_left, door_right, _as_int(params.get("leftRearDoor")), _as_int(params.get("rightRearDoor"))]
     # A push with no GPS fix carries lat/lng 0 and satNum 0 (seen on the AU S07
     # since 2026-12-14). Omit locationGeo entirely in that case so the deep
@@ -1928,7 +1968,7 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             "hood": _as_int(params.get("hood")),
             "frontTrunk": _as_int(params.get("energytrunk")),
         },
-        "window": {"openDegree": degrees if None not in degrees else None},
+        "window": window,
         "lamp": {
             "highBeam": _as_int(params.get("highBeam")),
             "lowBeam": _as_int(params.get("lowBeam")),
@@ -2108,6 +2148,8 @@ class DeepalClient:
     #: Whether the car's humidity is absolute (S05) rather than a percentage.
     #: Set by the coordinator, like drive_side, once the car is known.
     absolute_humidity: bool = False
+    #: How many polls and commands hold or want the one MQTT connection.
+    _mqtt_exclusive_users: int = 0
 
     def __init__(
         self,
@@ -2321,7 +2363,12 @@ class DeepalClient:
                 ) as resp:
                     status = resp.status
                     resp.raise_for_status()
-                    body = await resp.json(content_type=None)
+                    try:
+                        body = await resp.json(content_type=None)
+                    except ValueError as err:
+                        # Not JSON, such as a maintenance web page.
+                        self._capture("rest_bad_response", path=path, status=status)
+                        raise DeepalApiError(f"Unexpected Deepal response for {path}: not JSON") from err
                 break
             except ClientResponseError as err:
                 if self.enable_api_logging:
@@ -3232,6 +3279,7 @@ class DeepalClient:
                 asyncio.open_connection(host, port, ssl=context, server_hostname=host if use_tls else None),
                 timeout=15,
             )
+            packets = _MqttPacketReader(reader)
             try:
                 writer.write(_mqtt_connect_packet(client_id, username, password))
                 await writer.drain()
@@ -3257,8 +3305,7 @@ class DeepalClient:
                         await writer.drain()
                         last_ping = time.monotonic()
                     try:
-                        first, body = await asyncio.wait_for(
-                            _mqtt_read_packet(reader),
+                        first, body = await packets.read(
                             timeout=max(1, min(_MQTT_PING_INTERVAL_SECONDS, deadline - time.monotonic())),
                         )
                     except TimeoutError:
@@ -3283,6 +3330,7 @@ class DeepalClient:
                 trace["listened_s"] = round(time.monotonic() - started, 1)
                 trace["result"] = "messages" if messages else ("connected, no messages" if topics else "connected, no topics")
             finally:
+                packets.close()
                 writer.close()
                 try:
                     await writer.wait_closed()
@@ -3344,6 +3392,11 @@ class DeepalClient:
             # Whatever failed, do not keep reusing a bootstrap that may be stale.
             self._invalidate_mqtt_caches()
             raise
+        except (OSError, EOFError) as err:
+            # A timeout (an OSError too), a refused or a dropped connection.
+            # As a DeepalApiError the coordinator falls back to REST.
+            self._invalidate_mqtt_caches()
+            raise DeepalApiError(f"MQTT telemetry got no answer: {type(err).__name__}: {err}") from err
         return condition
 
     async def probe_mqtt_condition_request(self, vehicle_id: str) -> dict[str, Any]:
@@ -3506,15 +3559,19 @@ class DeepalClient:
         Sets _mqtt_exclusive_requested first, so a live session cycle already
         in progress notices it (within MQTT_LIVE_YIELD_CHECK seconds, see
         _mqtt_read_condition_stream) and ends that cycle early instead of
-        holding the connection lock for its full ~4-minute budget. Cleared on
-        exit either way, so the live session's next cycle is free to proceed.
+        holding the connection lock for its full ~4-minute budget. Cleared once
+        the last user is done, so the live session's next cycle is free to
+        proceed; a poll finishing must not cancel a waiting command's request.
         """
+        self._mqtt_exclusive_users += 1
         self._mqtt_exclusive_requested.set()
         try:
             async with self._mqtt_connection_lock:
                 yield
         finally:
-            self._mqtt_exclusive_requested.clear()
+            self._mqtt_exclusive_users -= 1
+            if not self._mqtt_exclusive_users:
+                self._mqtt_exclusive_requested.clear()
 
     async def _mqtt_config(self, vehicle_id: str, *, force: bool = False) -> dict[str, Any]:
         """Return the CA connection configuration, reused for MQTT_CONFIG_TTL seconds.
@@ -3616,6 +3673,11 @@ class DeepalClient:
         except DeepalApiError:
             self._invalidate_mqtt_caches()
             raise
+        except (OSError, EOFError) as err:
+            self._invalidate_mqtt_caches()
+            raise DeepalApiError(
+                f"The MQTT connection failed, so the command may or may not have run: {type(err).__name__}: {err}"
+            ) from err
 
     async def _mqtt_command_exchange(
         self,
@@ -3909,10 +3971,15 @@ class DeepalClient:
                 requested_condition = False
 
                 while time.monotonic() < deadline:
-                    first, body = await asyncio.wait_for(
-                        _mqtt_read_packet(reader),
-                        timeout=max(1, deadline - time.monotonic()),
-                    )
+                    try:
+                        first, body = await asyncio.wait_for(
+                            _mqtt_read_packet(reader),
+                            timeout=max(1, deadline - time.monotonic()),
+                        )
+                    except TimeoutError:
+                        if partial_params and trace is None:
+                            break  # the car sent part of its data: use it
+                        raise
                     if first >> 4 != 3:
                         continue
                     parsed = _mqtt_try_parse_publish(first, body)
@@ -4031,6 +4098,7 @@ class DeepalClient:
         ):
             raise DeepalApiError("MQTT config did not include required topics")
 
+        packets: _MqttPacketReader | None = None
         async with self._mqtt_connection_lock:
             context = await asyncio.to_thread(ssl.create_default_context)
             reader: asyncio.StreamReader
@@ -4067,6 +4135,7 @@ class DeepalClient:
                 accumulated: dict[str, Any] = {}
                 deadline = time.monotonic() + duration
                 last_ping = time.monotonic()
+                packets = _MqttPacketReader(reader)
 
                 while time.monotonic() < deadline:
                     if time.monotonic() - last_ping >= _MQTT_PING_INTERVAL_SECONDS:
@@ -4084,8 +4153,7 @@ class DeepalClient:
                         # deadline case below.
                         break
                     try:
-                        first, body = await asyncio.wait_for(
-                            _mqtt_read_packet(reader),
+                        first, body = await packets.read(
                             # Capped well under the full remaining budget so
                             # the check above runs often, not just once at
                             # the start of a multi-minute cycle.
@@ -4171,6 +4239,8 @@ class DeepalClient:
                         _LOGGER.debug("Deepal live MQTT: skipped a report that failed to process: %s", type(err).__name__)
                         self._capture("mqtt_push_error", topic=_redact_topic(topic), error=type(err).__name__)
             finally:
+                if packets is not None:
+                    packets.close()
                 writer.close()
                 try:
                     await writer.wait_closed()

@@ -76,7 +76,7 @@ class TestOverlayMapping:
             "steeringWheelHeater": 0,  # live 1 is off (beta19)
         }
         assert overlay["door"] == {"doors": [0, 1, 0, 0], "driverLock": 0, "passengerLock": 0}
-        assert overlay["window"] == {"openDegree": [0, 20, 0, 0]}
+        assert overlay["window"] == {"openDegree": [0, 20, 0, 0], "windows": [0, 1, 0, 0]}
         assert overlay["lamp"] == {"highBeam": 3, "lowBeam": 3, "leftTurn": 3, "rightTurn": 3}
         assert overlay["tire"]["leftFront"] == {"pressure": 255.378}
         assert overlay["charge"] == {"maxSocPercent": 90}  # chargeSoc, the charge limit (beta10)

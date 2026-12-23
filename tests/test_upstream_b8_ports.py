@@ -167,7 +167,7 @@ def _poll(client, timeout=30):
     coordinator.vehicle_id = "1"
     coordinator.client = client
     coordinator._async_set_condition = lambda condition: None
-    coordinator._condition_last_updated = lambda condition=None: (condition or {}).get("lastUpdatedAt")
+    coordinator._condition_last_updated = lambda condition=None: "2"  # the data moved on
     return asyncio.run(
         coordinator.async_poll_command_update("cmd", previous_last_updated="1", timeout=timeout, interval=0)
     )

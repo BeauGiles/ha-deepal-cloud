@@ -937,10 +937,16 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except DeepalApiError as err:
                 self._mqtt_failures += 1
                 self._mqtt_last_error = err
-                delay = min(MQTT_BACKOFF_MAX, MQTT_BACKOFF_BASE * 2 ** (self._mqtt_failures - 1))
+                if self._mqtt_no_answer:
+                    # Most likely a sleeping car or a dropped connection, not a
+                    # rejected account: don't back off further each time.
+                    delay = MQTT_BACKOFF_BASE
+                else:
+                    delay = min(MQTT_BACKOFF_MAX, MQTT_BACKOFF_BASE * 2 ** (self._mqtt_failures - 1))
                 self._mqtt_next_attempt = now + delay
                 if self._mqtt_failures == 1:
-                    _LOGGER.warning(
+                    _LOGGER.log(
+                        logging.DEBUG if self._mqtt_no_answer else logging.WARNING,
                         "MQTT telemetry unavailable (%s); using the REST condition and retrying MQTT in %s s",
                         err,
                         delay,
@@ -948,10 +954,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 if self.mqtt_fallback_active:
                     _LOGGER.info("MQTT telemetry is working again")
-                self._mqtt_failures = 0
-                self._mqtt_next_attempt = 0.0
-                self._mqtt_last_error = None
-                self.mqtt_fallback_active = False
+                self._clear_mqtt_failures()
                 return condition
 
         rest = await self._async_usable_rest_condition()
@@ -959,6 +962,17 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.mqtt_fallback_active = True
             return _s05_rest_waiting_for_schedule(rest)
         raise self._mqtt_last_error or DeepalApiError("MQTT telemetry is unavailable")
+
+    @property
+    def _mqtt_no_answer(self) -> bool:
+        """Whether the last MQTT failure was a timeout or a lost connection, not a refusal."""
+        return isinstance(getattr(self._mqtt_last_error, "__cause__", None), OSError | EOFError)
+
+    def _clear_mqtt_failures(self) -> None:
+        self._mqtt_failures = 0
+        self._mqtt_next_attempt = 0.0
+        self._mqtt_last_error = None
+        self.mqtt_fallback_active = False
 
     async def _async_read_mqtt(self) -> dict[str, Any]:
         """Read MQTT telemetry; if the gateway says the session is invalid, refresh it once and retry."""
@@ -1037,13 +1051,15 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         if (
             not self.vehicle_uses_mqtt
-            or self.mqtt_fallback_active
+            # A car that just didn't answer may be asleep, so it can still be woken.
+            or (self.mqtt_fallback_active and not self._mqtt_no_answer)
             or vehicle_uses_sda((self.data or {}).get("vehicle") or {})
         ):
             await self.async_request_refresh()
             return
 
-        previous = ((self.data or {}).get("condition") or {}).get("lastUpdatedAt")
+        # REST, the fallback's source, can send the timestamp as text.
+        previous = _as_int(((self.data or {}).get("condition") or {}).get("lastUpdatedAt"))
         if not self._should_wake(previous):
             await self.async_request_refresh()
             return
@@ -1073,6 +1089,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     continue
                 report_ts = condition.get("lastUpdatedAt")
                 if previous is None or (report_ts is not None and report_ts > previous):
+                    self._clear_mqtt_failures()
                     self._async_set_condition(condition)
                     return
             await self.async_request_refresh()
@@ -1102,6 +1119,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             await self.async_execute_command(
                 lambda: self.client.control_condition_inquiry(vehicle_id=self.vehicle_id),
+                is_done=lambda: True,  # fresh data is all it asks for
                 raise_if_busy=False,
                 timeout=30,
             )
@@ -1228,13 +1246,17 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 continue
             self._async_set_condition(condition)
 
-            last_updated = self._condition_last_updated(condition)
-            condition_changed = bool(last_updated) and last_updated != previous_last_updated
-            state_done = is_done() if is_done is not None else True
-            if condition_changed and state_done:
+            # Compare the merged data's stamp: on the S07 the one from before
+            # the command can be a live push's, newer than REST's own, and an
+            # old REST snapshot must not count as fresh data.
+            condition_changed = self._is_newer_stamp(self._condition_last_updated(), previous_last_updated)
+            result_code = result.get("resultCode")
+            # Without a state to check (horn, lights, charge limit, schedule),
+            # new data says nothing about the command: wait for its result.
+            confirmed = is_done() if is_done is not None else result_code == 0
+            if condition_changed and confirmed:
                 return
 
-            result_code = result.get("resultCode")
             if result_code not in (None, -100, 0, 1015):
                 raise HomeAssistantError(command_failure_message(result_code, result.get("errorMsg")))
 
@@ -1308,6 +1330,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if isinstance(raw, dict) and _LOCATION_SIGNALS & raw.keys():
             stripped["rawMqtt"] = {key: value for key, value in raw.items() if key not in _LOCATION_SIGNALS}
         return stripped
+
+    @staticmethod
+    def _is_newer_stamp(current: str | None, previous: str | None) -> bool:
+        """Whether the data's timestamp moved forward (any change, if they aren't numbers)."""
+        if not current:
+            return False
+        now, before = _as_int(current), _as_int(previous)
+        return current != previous if now is None or before is None else now > before
 
     def _condition_last_updated(self, condition: dict[str, Any] | None = None) -> str | None:
         """Return the condition last-updated marker as a stable string."""

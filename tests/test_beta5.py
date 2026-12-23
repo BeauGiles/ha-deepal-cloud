@@ -157,7 +157,7 @@ class _Vol:
     """Stand-in for voluptuous that keeps field names readable."""
 
     @staticmethod
-    def Optional(key, default=None):  # noqa: N802
+    def Optional(key, default=None, description=None):  # noqa: N802
         return key
 
     Required = Optional
