@@ -109,7 +109,8 @@ def _derived_charge_current(data: dict[str, Any]) -> float | None:
     Only used when the car never sends a plain chargeCurrent field at all
     (confirmed absent from a real S07's diagnostics, while acChargeCurrent and
     dcChargeCurrent were both present). The inactive mode's field is 0 while
-    not in use, so the larger of the two is the one actually charging.
+    not in use, so the larger of the two is the one actually charging. The DC
+    field is the pack current, which is negative while charging.
     """
     ac = _path_value(data, ("charge", "acChargeCurrent"))
     dc = _path_value(data, ("charge", "dcChargeCurrent"))
@@ -117,7 +118,7 @@ def _derived_charge_current(data: dict[str, Any]) -> float | None:
     dc = dc if isinstance(dc, int | float) else None
     if ac is None and dc is None:
         return None
-    return max(ac or 0.0, dc or 0.0)
+    return max(ac or 0.0, abs(dc or 0.0))
 
 
 def _format_hours_minutes(minutes: Any) -> str | None:

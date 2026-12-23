@@ -4,6 +4,19 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A refused command is no longer reported as done.** For the horn, lights, charge limit and charging schedule, any new vehicle data ended the wait before the car's answer was checked, and on the S07 an old REST reading could count as new. These commands now wait for the car's answer, so they can take a little longer to finish.
+- **S07: Charging current no longer reads 0 A on a DC charger.** It's worked out from the battery current there, which is negative while charging. Not yet checked at a DC charger.
+- **Changing a charging schedule time keeps the schedule's switches as they were.** With only the start or only the end switched on, changing a time switched both off.
+- **The control PIN can be cleared.** Emptying the field under **Configure** brought the old PIN back.
+- **A live message that arrives in two parts no longer garbles the ones after it.** If the 5-second check fell between the parts, the rest of that connection could be misread.
+- **S07: the window sensors follow live MQTT.** The live window positions arrived, but the sensors and buttons waited for the REST poll.
+- **A web page instead of data from Deepal, such as during maintenance, counts as a normal failed update** instead of an unexpected error.
+- **S05: a car that doesn't answer over MQTT falls back to REST.** Timeouts and dropped connections made the whole update fail. **Refresh vehicle data** can still wake the car, and if it sends only part of its data before going quiet, that part is used.
+- **S05: a command no longer waits up to four minutes for the live connection** when a poll finishes just before it.
+- **E07: doors, boot and bonnet are unknown when the car sends no reading,** instead of closed.
+
 ## [0.5.1-beta13] - 2026-12-22
 
 ### Fixed

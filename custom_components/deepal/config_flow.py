@@ -784,7 +784,11 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
                         unit_of_measurement="s",
                     )
                 )
-            fields[vol.Optional(CONF_CONTROL_PIN, default=data.get(CONF_CONTROL_PIN, ""))] = str
+            # Suggested, not a default: an emptied field is left out of the
+            # submitted form, and a default would put the old PIN back.
+            fields[
+                vol.Optional(CONF_CONTROL_PIN, description={"suggested_value": data.get(CONF_CONTROL_PIN, "")})
+            ] = str
             fields[vol.Optional(CONF_ENABLE_COMMANDS, default=data.get(CONF_ENABLE_COMMANDS, False))] = bool
         fields[vol.Optional(CONF_ENABLE_API_LOGGING, default=data.get(CONF_ENABLE_API_LOGGING, False))] = bool
         if live_mqtt:

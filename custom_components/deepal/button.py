@@ -69,6 +69,7 @@ class DeepalRefreshButton(DeepalEntity, ButtonEntity):
             try:
                 await self.async_execute_command(
                     lambda: client.control_condition_inquiry(vehicle_id=self.coordinator.vehicle_id),
+                    is_done=lambda: True,  # fresh data is all it asks for
                     timeout=30,
                 )
             except DeepalCommandAuthError as err:
