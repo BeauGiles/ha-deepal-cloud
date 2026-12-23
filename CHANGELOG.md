@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta14] - 2026-12-23
+
 ### Fixed
 
 - **A refused command is no longer reported as done.** For the horn, lights, charge limit and charging schedule, any new vehicle data ended the wait before the car's answer was checked, and on the S07 an old REST reading could count as new. These commands now wait for the car's answer, so they can take a little longer to finish.
