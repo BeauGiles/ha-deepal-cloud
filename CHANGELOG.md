@@ -12,6 +12,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 ### Changed
 
 - The diagnostic checks, errors and MQTT packet code have their own files instead of being part of `api.py`. Nothing works differently.
+- **Documentation:** new pages for the [S07 REST API](docs/s07-api.md) and [development](docs/development.md), all six services listed in [Entities and services](docs/entities.md#services), and shorter [testing](TESTING.md) and [to do](TODO.md) pages. The example automations use the entity IDs a new install gets, and the lost connection example now works.
 
 ### Fixed
 

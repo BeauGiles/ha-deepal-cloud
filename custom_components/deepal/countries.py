@@ -1,7 +1,7 @@
 """The countries the integration offers at login, and the cluster each is homed on.
 
 One table instead of the same facts repeated in several places. To add a country,
-add one line here (and its name to the README and its code to ``hacs.json``; a test
+add one line here (and its name to docs/regions.md and its code to ``hacs.json``; a test
 fails if they disagree).
 
 The full set below (and which cluster each country is on) was read directly from

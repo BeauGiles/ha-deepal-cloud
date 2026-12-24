@@ -33,17 +33,16 @@ E07, as long as the entities below exist for your vehicle.
   group](https://www.home-assistant.io/integrations/group/#notify-groups) if
   more than one person should see it.
 - Your vehicle's entities, with whatever prefix Home Assistant gave them
-  (shown here as `<car>`, for example `sensor.<car>_charge_status`). Find
+  (shown here as `<car>`, for example `sensor.<car>_charging_status`). Find
   yours under **Settings -> Devices & services -> Deepal -> Entities**.
-  Entity IDs come from the name when the entity was first created, so a newer
-  install may have `sensor.<car>_charging_status` instead of
-  `sensor.<car>_charge_status`.
+  An older install may have `sensor.<car>_charge_status` instead of
+  `sensor.<car>_charging_status`.
 
 ## Entities this automation reads
 
 | Role | Entity |
 |---|---|
-| Charge status | `sensor.<car>_charge_status` |
+| Charge status | `sensor.<car>_charging_status` |
 | Charging cable plugged in | `binary_sensor.<car>_charging_cable` |
 | State of charge | `sensor.<car>_state_of_charge` |
 | Remaining charge time | `sensor.<car>_remaining_charge_time` |
@@ -66,21 +65,21 @@ description: >-
   for 30 min, clears on unplug.
 triggers:
   - trigger: state
-    entity_id: sensor.<car>_charge_status
+    entity_id: sensor.<car>_charging_status
     to: Charging
     id: start
   - trigger: state
-    entity_id: sensor.<car>_charge_status
+    entity_id: sensor.<car>_charging_status
     to: Not Charging
     for: "00:02:00"
     id: stopped
   - trigger: state
-    entity_id: sensor.<car>_charge_status
+    entity_id: sensor.<car>_charging_status
     to: Charge Complete
     for: "00:02:00"
     id: finished
   - trigger: state
-    entity_id: sensor.<car>_charge_status
+    entity_id: sensor.<car>_charging_status
     to: Charge Complete
     for: "00:30:00"
     id: expire
@@ -113,7 +112,7 @@ actions:
           - condition: trigger
             id: finished
           - condition: state
-            entity_id: sensor.<car>_charge_status
+            entity_id: sensor.<car>_charging_status
             state: Charge Complete
           - condition: state
             entity_id: binary_sensor.<car>_charging_cable
@@ -142,7 +141,7 @@ actions:
           - condition: trigger
             id: stopped
           - condition: state
-            entity_id: sensor.<car>_charge_status
+            entity_id: sensor.<car>_charging_status
             state: Not Charging
           - condition: state
             entity_id: binary_sensor.<car>_charging_cable
@@ -177,7 +176,7 @@ actions:
         target: "{{ states('number.<car>_charge_limit') | float(100) | round(0) | int }}"
     - if:
         - condition: state
-          entity_id: sensor.<car>_charge_status
+          entity_id: sensor.<car>_charging_status
           state: Charging
       then:
         - action: notify.my_phone
@@ -201,7 +200,7 @@ actions:
     - alias: Refresh Charged when state-of-charge/ETA arrives late
       if:
         - condition: state
-          entity_id: sensor.<car>_charge_status
+          entity_id: sensor.<car>_charging_status
           state: Charge Complete
         - condition: state
           entity_id: binary_sensor.<car>_charging_cable

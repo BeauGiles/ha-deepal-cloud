@@ -140,7 +140,7 @@ These need **Enable remote commands** and your control PIN, set during setup or 
 > [!CAUTION]
 > Commands act on a real car. You are responsible for how you use them and for any automations you build on them.
 
-Entities by platform, and the two services, are listed in [Entities and services](docs/entities.md).
+Entities by platform, and the services, are listed in [Entities and services](docs/entities.md).
 
 ## Help and more documentation
 
@@ -152,7 +152,8 @@ Entities by platform, and the two services, are listed in [Entities and services
 - [Supported regions](docs/regions.md): every country and its cluster.
 - [Example automations](docs/example-automations.md) and [charging on your Lock Screen](docs/live-activities.md).
 - [Engineering menu code](docs/engineering-code.md): unofficial, at your own risk.
-- [Testing](TESTING.md) and [TODO](TODO.md); developer notes on [MQTT](docs/mqtt-app-findings.md) and [the E07 (SDA) interface](docs/sda-app-findings.md).
+- [Testing](TESTING.md): what has been checked on a real car, and what you can help check. [TODO](TODO.md): open work.
+- For developers: [Development](docs/development.md) (code layout and tests), [S07 REST API](docs/s07-api.md), [MQTT](docs/mqtt-app-findings.md) and [the E07 (SDA) interface](docs/sda-app-findings.md).
 
 ## Credits
 

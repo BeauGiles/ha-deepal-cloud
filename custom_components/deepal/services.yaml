@@ -169,9 +169,9 @@ send_test_mqtt_command:
     reveals the method names but not the parameters each expects, so this fires
     a candidate so the car's response can be read. Unconfirmed, never sent by
     the integration itself, and the car may reject or ignore it. Needs remote
-    commands enabled and a control PIN set. On the S07 it is untested whether
-    the car acts on MQTT commands at all; its normal commands go over REST. The
-    E07 (SDA) is not reachable this way.
+    commands enabled and a control PIN set. An S07 answered
+    none of the MQTT commands tried on it (2026-12-14); its normal commands go
+    over REST. The E07 (SDA) is not reachable this way.
   fields:
     method:
       name: Method
@@ -214,8 +214,8 @@ send_test_mqtt_command:
       name: Skip the control PIN check
       description: >-
         Skip the control-PIN check (security-code/get-status) before publishing.
-        The MQTT command is signed with the session key, not the PIN, so this
-        probes whether the S07 acts on MQTT when the PIN check fails. The car may
+        The MQTT command is signed with the session key, not the PIN. This was
+        added to test the S07, which doesn't act on MQTT commands. The car may
         still ignore a command sent without an unlocked session.
       required: false
       default: false

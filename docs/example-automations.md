@@ -10,18 +10,23 @@ Deepal -> Entities**) and `notify.my_phone` with your own notify target or a
 Not every entity below exists on every model; skip an automation if yours is
 missing.
 
-Entity IDs come from the entity's name when it was first created, so older
-installs can differ from the ones below: for example `_trunk` or `_boot`, `_charge_status` or `_charging_status`,
-`_total_mileage` or `_odometer`. Check yours on the Entities page.
+The IDs below are the ones a new install gets. An older install keeps the IDs
+it had, for example `_trunk` for `_boot`, `_charge_status` for
+`_charging_status`, `_total_mileage` for `_odometer`, or
+`_tire_front_left_warning` for `_front_left_tyre_pressure_warning`. Check
+yours on the Entities page.
 
 ## A reliable "parked" condition
 
 Two sensors tell you directly:
 
-- **Vehicle status** reads `Parked` or `In use`. It has only been decoded on
-  the S07, and it comes from the regular poll, so it can lag by a few minutes.
-- **Power status** reads `Off` or `On`. It updates live with MQTT on, but an
-  S07 can stay `On` for a while after you walk away.
+- **Vehicle status** reads `Parked` or `In use`. In use means being driven, not
+  just switched on. It has only been decoded on the S07.
+- **Power status** reads `Off` or `On`. An S07 can stay `On` for a while after
+  you walk away.
+
+Both update live on an S07 with **Keep a live MQTT connection** on. Otherwise
+they follow the regular poll.
 
 So treat the car as parked when either says so:
 
@@ -46,23 +51,27 @@ condition block.
 
 ## Lost cloud connection
 
+When Home Assistant can't reach Deepal's cloud, the car's entities become
+`unavailable`:
+
 ```yaml
-alias: Alert - car offline
+alias: Alert - Deepal cloud not answering
 triggers:
   - trigger: state
-    entity_id: binary_sensor.<car>_connect_status
-    to: "off"
+    entity_id: sensor.<car>_state_of_charge
+    to: unavailable
     for: "00:15:00"
 actions:
   - action: notify.my_phone
     data:
       title: Your car
-      message: Home Assistant has not heard from the cloud in 15 minutes.
+      message: Home Assistant has had no answer from Deepal's cloud for 15 minutes.
 mode: single
 ```
 
 A cloud hiccup of a few minutes is normal; the delay keeps this from firing on
-every blip.
+every blip. Don't use **Vehicle connected** for this: it shows what the cloud
+last said about the car, and a sleeping car can still read as connected.
 
 ## Door, window or boot left open
 
@@ -73,7 +82,7 @@ triggers:
     entity_id:
       - binary_sensor.<car>_any_door
       - binary_sensor.<car>_any_window
-      - binary_sensor.<car>_trunk
+      - binary_sensor.<car>_boot
     to: "on"
     for: "00:10:00"
 conditions:
@@ -151,54 +160,30 @@ mode: single
 > This one checks Power status alone, not the full parked condition above:
 > seat heating only matters once the car is actually switched off.
 
-## Tyre pressure warning
+## Low tyre pressure
 
-On an S05 reporting over MQTT, the car itself sends a per-wheel
-pressure-warning flag, exposed as four binary sensors:
-`binary_sensor.<car>_tire_front_left_warning`,
-`..._tire_front_right_warning`, `..._tire_rear_left_warning` and
-`..._tire_rear_right_warning`. If yours exist, use them directly instead of
-picking your own threshold:
+**Low tyre pressure** turns on when any tyre is below the threshold set under
+**Configure** (230 kPa by default). Set it to suit your car's placard:
 
 ```yaml
 alias: Alert - low tyre pressure
 triggers:
   - trigger: state
-    entity_id:
-      - binary_sensor.<car>_tire_front_left_warning
-      - binary_sensor.<car>_tire_front_right_warning
-      - binary_sensor.<car>_tire_rear_left_warning
-      - binary_sensor.<car>_tire_rear_right_warning
+    entity_id: binary_sensor.<car>_low_tyre_pressure
     to: "on"
+    for: "00:10:00"
 actions:
   - action: notify.my_phone
     data:
       title: Your car
-      message: "{{ trigger.to_state.name }} warning from the car."
-mode: queued
+      message: "Lowest tyre is {{ states('sensor.<car>_lowest_tyre_pressure') }} {{ state_attr('sensor.<car>_lowest_tyre_pressure', 'unit_of_measurement') }}."
+mode: single
 ```
 
-> [!NOTE]
-> S07 and E07 cars have no such flag (as far as this integration can tell), so
-> there's nothing to turn on for them yet. The workaround below, built on the
-> four raw pressure sensors with no custom code, is actually running on a
-> real S07:
-
-1. A **min/max helper** (type: minimum) over the four
-   `sensor.<car>_tire_*_pressure` entities, giving one "lowest tyre pressure"
-   sensor.
-2. A **threshold helper** on that sensor: below 230 kPa, with 10 kPa
-   hysteresis, so it only clears once pressure is back above 240 kPa. This is
-   the one real number in use, not a guess; your car's placard pressure will
-   differ.
-3. An automation on the threshold helper's resulting `binary_sensor`, firing
-   after it's stayed on for a while (10 minutes in the running example) and
-   naming the specific tyre or tyres currently below the limit.
-
-Set up under **Settings -> Devices & services -> Helpers -> Add helper**, no
-YAML needed for the first two. It gives you one on/off sensor instead of four
-numeric ones to watch, and it names the actual low tyre from the automation's
-own template rather than from the helper.
+The S05, and the S07 with **Keep a live MQTT connection** on, also have the
+car's own warning for each wheel, such as
+`binary_sensor.<car>_front_left_tyre_pressure_warning`. To use those as well,
+add them to the trigger's `entity_id` list. Nobody has seen one turn on yet.
 
 ## Low battery
 
@@ -234,12 +219,12 @@ don't want a Live Activity:
 alias: Alert - charging finished or stopped early
 triggers:
   - trigger: state
-    entity_id: sensor.<car>_charge_status
+    entity_id: sensor.<car>_charging_status
     to: Charge Complete
     for: "00:02:00"
     id: finished
   - trigger: state
-    entity_id: sensor.<car>_charge_status
+    entity_id: sensor.<car>_charging_status
     to: Not Charging
     for: "00:02:00"
     id: stopped
