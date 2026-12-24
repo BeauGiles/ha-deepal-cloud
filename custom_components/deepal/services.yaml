@@ -136,14 +136,15 @@ send_test_command:
       description: >-
         The command body as an object, e.g. {"command": "charge_max",
         "chargePercentageMax": 80}. Signing is applied automatically; "command" and
-        "rcToken" are excluded from the signature as usual.
+        "rcToken" are excluded from the signature as usual. This example is the
+        charge limit, which also needs serial type "2".
       required: false
       example: '{"command": "charge_max", "chargePercentageMax": 80}'
       selector:
         object:
     serial_type:
       name: Serial type
-      description: The serial-number type for signing. Leave as "1" unless testing.
+      description: The serial-number type for signing. Usually "1"; the charge limit uses "2".
       required: false
       default: "1"
       example: "1"

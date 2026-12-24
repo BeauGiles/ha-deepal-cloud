@@ -153,6 +153,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     #: The last real seat heat/vent gears, shown while the car sends -1 (no reading).
     _last_seat_gears: dict[str, dict[str, int]] | None = None
 
+    #: The task that keeps the live MQTT session open, once started.
+    _live_mqtt_task: asyncio.Task[None] | None = None
+
     #: S07: REST's front seat readings at the last poll, to spot when they change.
     _rest_seats: tuple[Any, ...] | None = None
 
@@ -205,7 +208,6 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_session_refresh: float | None = None
         self._wake_lock = asyncio.Lock()
         self.charge_plan_lock = asyncio.Lock()
-        self._live_mqtt_task: asyncio.Task[None] | None = None
         # S07 (TLV) only: the latest live MQTT overlay and when it arrived (ms),
         # re-applied over a REST poll that is older than it.
         self._live_overlay: dict[str, Any] | None = None
@@ -643,8 +645,13 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._rest_seats = reading
 
     def _keep_live_seats(self, condition: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
-        """Keep the live seat levels over a poll that repeats an old reading, while pushes are fresh."""
-        if not overlay.get("seat") or not self._live_pushes_are_fresh():
+        """Keep the live seat levels over a poll that repeats an old reading.
+
+        Also once pushes stop, if the live connection still works: the car is
+        asleep then, so nothing has changed since its last push.
+        """
+        quiet = self._live_session_running and not self.live_mqtt_status["consecutive_failures"]
+        if not overlay.get("seat") or not (quiet or self._live_pushes_are_fresh()):
             return condition
         return merge_condition(condition, {"seat": overlay["seat"]})
 

@@ -330,8 +330,18 @@ class TestLiveSeats:
         assert poll(3) == 3
         assert poll(3) == 3  # and the old live level stays away
 
-    def test_the_poll_decides_once_pushes_stop(self, monkeypatch):
+    def test_a_sleeping_car_keeps_the_last_live_level(self, monkeypatch):
+        # Set from Home Assistant, then turned off in the car before it slept.
         coordinator, _captured, clock, poll = self._coordinator(monkeypatch)
+        coordinator._live_mqtt_task = types.SimpleNamespace(done=lambda: False)
+        assert poll(2) == 2
+        self._push(coordinator, driverSeatHeatStatus=6)
+        clock.now += 3600
+        assert poll(2) == 0
+
+    def test_the_poll_decides_once_the_live_connection_is_gone(self, monkeypatch):
+        coordinator, _captured, clock, poll = self._coordinator(monkeypatch)
+        coordinator._live_mqtt_task = None
         self._push(coordinator, driverSeatHeatStatus=2)
         clock.now += 3600
         assert poll(0) == 0
