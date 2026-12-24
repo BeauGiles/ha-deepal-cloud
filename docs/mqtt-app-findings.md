@@ -50,9 +50,9 @@ Also used, with their own rules:
 
 - **Plug state** (`acChargeGunConnectionState`, `dcDhargeGunConnectionState`, beta12): 0 = empty, 1 = connected. Both empty clears a stale "charging" from the poll.
 - **Vehicle status** (`carStatus`, beta13): the same codes as REST (1 = in use, 2 = parked).
-- **Live only, nothing in REST:** speed (`vehicleSpeed`), charging power (`totalVoltage` x `totalCurrent`), bonnet (`hood`), front boot (`energytrunk`), fog lamps, tyre warnings, and cabin fan level (`frontReqWindLevel`).
+- **Live only, nothing in REST:** speed (`vehicleSpeed`), charging power (`totalVoltage` x `totalCurrent`), bonnet (`hood`), fog lamps, tyre warnings, and cabin fan level (`frontReqWindLevel`).
 
-**Signals that never change.** In every report so far, `airStatus`, `frontDefrostStatus`, `steeringWheelHeating` and `dcStatus` read 1, the seat heat and vent signals 6, and `environmentalTemp` 155, whatever the car was doing or the weather. They aren't used.
+**Signals that never change.** In every report so far, `airStatus`, `frontDefrostStatus`, `steeringWheelHeating` and `dcStatus` read 1, and `environmentalTemp` 155, whatever the car was doing or the weather. They aren't used. The seat heat and vent signals also looked fixed at 6, but that is off: with a seat on they read its level, 1 to 3 (2026-12-24).
 
 [Polling, calls and data sources](polling-and-data-sources.md) has the full list of which values come from the poll or from live MQTT. Every signal shows on the **MQTT data** diagnostic sensor and in the diagnostics download.
 

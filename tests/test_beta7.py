@@ -364,7 +364,7 @@ class TestS07LiveMappings:
 
     def test_body_and_fog_lamps(self):
         overlay = self._overlay()
-        assert overlay["door"]["hood"] == 0 and overlay["door"]["frontTrunk"] == 3
+        assert overlay["door"]["hood"] == 0 and "trunk" not in overlay["door"]
         assert overlay["lamp"]["frontFoglamp"] == 3 and overlay["lamp"]["rearFoglamp"] == 0
 
     def test_environmental_temp_is_not_the_outside_temperature(self):
@@ -407,9 +407,8 @@ class TestBodySensors:
         return description.value_fn(condition)
 
     @pytest.mark.parametrize(("value", "expected"), [(0, False), (1, True), (3, None), (None, None)])
-    def test_hood_and_front_boot(self, value, expected):
+    def test_hood(self, value, expected):
         assert self._value("hood", {"door": {"hood": value}}) is expected
-        assert self._value("front_trunk", {"door": {"frontTrunk": value}}) is expected
 
     def test_fog_lamps_treat_3_as_no_reading(self):
         assert self._value("front_fog_lamp", {"lamp": {"frontFoglamp": 3}}) is None

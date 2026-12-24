@@ -428,9 +428,6 @@
       "hood": {
         "name": "Bonnet"
       },
-      "front_trunk": {
-        "name": "Front boot"
-      },
       "driver_seat_heater_on": {
         "name": "Driver seat heater on"
       },

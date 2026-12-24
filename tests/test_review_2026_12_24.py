@@ -158,6 +158,34 @@ class TestClimateKeepsTheTarget:
         asyncio.run(entity._async_send(enabled=True, target_temperature=23.0))
         assert entity._target_temperature_c() == 19.0
 
+    def test_the_new_target_shows_while_the_car_is_starting(self):
+        """It went 22, 20, 22 on an AU S07: the car's old target showed until it answered."""
+        entity = self._entity(False)
+        shown = []
+
+        async def send(**kwargs):
+            shown.append(entity._target_temperature_c())
+
+        entity._async_send_command = send
+        asyncio.run(entity._async_send(enabled=True, target_temperature=22.0))
+        assert shown == [22.0]
+
+    def test_a_refused_change_while_running_shows_the_cars_target(self):
+        entity = self._entity(True)
+        entity._pending_target_c = None
+        entity.coordinator.data["condition"]["hvac"]["acStatus"] = 1
+        with pytest.raises(climate.HomeAssistantError):
+            asyncio.run(entity._async_send(enabled=True, target_temperature=25.0))
+        assert entity._target_temperature_c() == 19.0
+
+
+@pytest.mark.parametrize(("protocol", "step"), [("TLV", 1), ("MQTT", 0.5)])
+def test_only_the_s07_has_whole_degree_steps(protocol, step):
+    coordinator, _ = make_coordinator()
+    coordinator.data = {**(coordinator.data or {}), "vehicle": {"protocolType": protocol}}
+    coordinator.vehicle_id = "1"
+    assert climate.DeepalClimate(coordinator)._attr_target_temperature_step == step
+
 
 T0 = datetime(2026, 12, 17, 0, 24, 52, tzinfo=UTC)
 
@@ -225,3 +253,25 @@ def test_new_entities_have_names_and_icons():
     for name in ("strings.json", "translations/en.json", "icons.json"):
         entity = json.loads((base / name).read_text())["entity"]
         assert entity["sensor"]["charge_finish_time"] and entity["binary_sensor"]["awake"]
+
+
+class TestLiveBoot:
+    def _coordinator(self):
+        from custom_components.deepal.api import _tlv_condition_overlay
+
+        coordinator, captured = make_coordinator()
+
+        def push(**params):
+            coordinator._on_live_condition(_tlv_condition_overlay(params))
+            return captured["condition"]["door"]["trunk"]
+
+        return push
+
+    def test_boot_follows_the_live_signal(self):
+        push = self._coordinator()
+        assert push(energytrunk=1) == 1
+        assert push(energytrunk=3) == 1  # sent for a few seconds after closing
+        assert push(energytrunk=0) == 0
+
+    def test_the_constant_trunk_signal_is_ignored(self):
+        assert self._coordinator()(trunk=3, energytrunk=3) == 0  # REST's value

@@ -123,6 +123,7 @@ def async_remove_unused_entities(hass: Any, entry: Any, coordinator: Any) -> Non
 
     That is every control while they are off, and the Charge limit sensor once
     the number replaces it. They would otherwise stay listed as unavailable.
+    Front boot goes too: it was the rear boot, which Boot now shows.
     """
     controls = controls_available(coordinator)
     limit_sensor = f"{coordinator.vehicle_id}_charge_limit" if shows_charge_limit_number(coordinator) else None
@@ -133,7 +134,8 @@ def async_remove_unused_entities(hass: Any, entry: Any, coordinator: Any) -> Non
         unused_control = (
             not controls and item.domain in _CONTROL_PLATFORMS and not item.unique_id.endswith(_NOT_CONTROLS)
         )
-        if unused_control or (item.domain == "sensor" and item.unique_id == limit_sensor):
+        front_boot = item.domain == "binary_sensor" and item.unique_id == f"{coordinator.vehicle_id}_front_trunk"
+        if unused_control or front_boot or (item.domain == "sensor" and item.unique_id == limit_sensor):
             registry.async_remove(item.entity_id)
 
 

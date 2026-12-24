@@ -4,6 +4,19 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Changed
+
+- **S07: Cabin climate's target moves in whole degrees.** The car drops the half: 23.5 °C came back as 23 °C.
+- **S07: Boot updates live.** With live MQTT on, it changes as soon as the car reports it instead of at the next poll.
+
+### Removed
+
+- **S07: the Front boot sensor.** It was showing the rear boot, which **Boot** now covers. Anything that used Front boot should use Boot instead.
+
+### Fixed
+
+- **The target temperature no longer jumps back for a few seconds when the climate starts.** The car's old target showed until it answered.
+
 ## [0.5.1-beta18] - 2026-12-24
 
 ### Added
