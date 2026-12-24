@@ -306,7 +306,6 @@ async def async_get_config_entry_diagnostics(
             "read_at": getattr(coordinator, "feature_codes_read_at", None),
             "offered": capabilities_from(getattr(coordinator, "feature_codes", None)),
         },
-        # Last press of the S07 "Test MQTT condition request" button, if any.
         # Last press of the E07 "Test MQTT listen" button, if any.
         "sda_mqtt_probe": getattr(client, "last_sda_mqtt_probe", None),
         "refresh": {

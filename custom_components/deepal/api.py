@@ -4717,13 +4717,13 @@ class DeepalClient:
         """Experimental: send one raw signed command to any control endpoint.
 
         For probing undocumented REST commands from Home Assistant, without a
-        proxy. Unconfirmed, never sent by the integration on
-        its own, and the car may reject or ignore it. REST (S07) only; the MQTT
-        (S05) and SDA (E07) command shapes are unrelated.
+        proxy. Unconfirmed, never sent by the integration on its own, and the
+        car may reject or ignore it. REST (S07) only; the MQTT (S05) and SDA
+        (E07) command shapes are unrelated.
 
         ``path`` may be a full gateway path (starting with ``/``) or a suffix
-        relative to the car-control API base, e.g. ``charge/percentage``. ``sign_omit_keys`` defaults to the usual
-        ``{"command", "rcToken"}``.
+        relative to the car-control API base, e.g. ``charge/percentage``.
+        ``sign_omit_keys`` defaults to the usual ``{"command", "rcToken"}``.
         """
         if not path or not path.strip():
             raise DeepalApiError("send_test_command needs a control path")
