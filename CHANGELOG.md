@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **S07: tyre pressures and the odometer no longer swap between two versions of the same reading.** Live data has decimals (244.394 kPa) and the poll cuts them off (244), so the history filled with changes that weren't real. The decimals are now kept until the reading changes.
+
 ## [0.5.1-beta19] - 2026-12-24
 
 ### Changed
