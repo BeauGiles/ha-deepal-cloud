@@ -51,7 +51,7 @@ class FakeWriter:
 
 
 def _packet(first: int, body: bytes) -> bytes:
-    from custom_components.deepal.api import _mqtt_remaining_length
+    from custom_components.deepal.mqtt_packets import _mqtt_remaining_length
 
     return bytes([first]) + _mqtt_remaining_length(len(body)) + body
 

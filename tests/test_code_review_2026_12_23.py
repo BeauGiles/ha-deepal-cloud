@@ -10,7 +10,7 @@ from datetime import time as dt_time
 
 import pytest
 
-from custom_components.deepal import api as api_module
+from custom_components.deepal import api as api_module, mqtt_packets
 from custom_components.deepal import config_flow as config_flow_module
 from custom_components.deepal import coordinator as coordinator_module
 from custom_components.deepal import time as time_module
@@ -167,7 +167,7 @@ def test_a_packet_split_by_a_timeout_is_read_whole():
         with pytest.raises(TimeoutError):
             await packets.read(0.01)
         reader.feed_data(first[5:] + second)
-        got = [api_module._mqtt_try_parse_publish(*await packets.read(1))[1] for _ in range(2)]
+        got = [mqtt_packets._mqtt_try_parse_publish(*await packets.read(1))[1] for _ in range(2)]
         with pytest.raises(TimeoutError):
             await packets.read(0.01)
         waiting = packets._task

@@ -319,7 +319,8 @@ def test_e07_probes_report_function_list_but_only_shape_of_sensitive_ones(monkey
 
 
 def test_e07_probes_send_the_car_id_under_both_names():
-    from custom_components.deepal.api import SDA_SHAPE_ONLY_PROBES, DeepalClient
+    from custom_components.deepal.api import DeepalClient
+    from custom_components.deepal.probes import SDA_SHAPE_ONLY_PROBES
 
     client = object.__new__(DeepalClient)
     client.sda_base_url = "https://sda.example"
@@ -358,7 +359,7 @@ def test_failing_rest_probes_also_send_car_id(probe):
 
 
 def test_shape_of_hides_values():
-    from custom_components.deepal.api import shape_of
+    from custom_components.deepal.probes import shape_of
 
     assert shape_of({"a": [{"b": 1}, {"b": 2}], "c": None, "d": []}) == {"a": [{"b": "int"}], "c": "NoneType", "d": []}
 
@@ -389,7 +390,7 @@ def test_e07_ota_probes_report_values_trim_history_and_strip_url_queries(monkeyp
 
 
 def test_trim_lists_and_strip_url_queries():
-    from custom_components.deepal.api import strip_url_queries, trim_lists
+    from custom_components.deepal.probes import strip_url_queries, trim_lists
 
     assert trim_lists([1, 2, 3], limit=5) == [1, 2, 3]
     assert trim_lists({"a": [1, 2, 3, 4]}, limit=2) == {"a": [1, 2, "... 2 more not shown"]}

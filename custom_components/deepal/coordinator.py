@@ -779,7 +779,6 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if key not in stale and not (key in ("chargeConStatus", "dcChargeGunConnectStatus") and value == 0)
         }
 
-
     def _keep_live_plug_state(
         self, condition: dict[str, Any], overlay: dict[str, Any], rest_charge: tuple[Any, ...]
     ) -> dict[str, Any]:

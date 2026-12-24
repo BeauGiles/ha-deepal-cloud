@@ -5,12 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 
-from custom_components.deepal.api import (
-    DeepalApiError,
-    DeepalClient,
-    sda_mqtt_settings,
-    summarise_sda_mqtt_message,
-)
+from custom_components.deepal.api import DeepalApiError, DeepalClient
+from custom_components.deepal.probes import sda_mqtt_settings, summarise_sda_mqtt_message
 
 
 class TestSettings:
