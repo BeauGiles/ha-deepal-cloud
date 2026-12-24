@@ -44,6 +44,7 @@ from .const import (
     CONF_ACCESS_TOKEN,
     CONF_ACTIVE_REFRESH_INTERVAL,
     CONF_CA_TOKEN_KIND,
+    CONF_CAC_TOKEN,
     CONF_LONG_LIVE_SESSION,
     CONF_PARKED_REFRESH_MINUTES,
     CONF_REFRESH_TOKEN,
@@ -166,6 +167,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     _warning_registers_read_at: float = -math.inf
     #: S05 hybrid: a window chosen while the schedule is off, and the plan it was chosen over.
     planned_charge_window: tuple[tuple[str, str | None], dict[str, Any]] | None = None
+
+    #: True during the first poll, which Home Assistant's startup waits for.
+    starting: bool = False
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: DeepalClient, vehicle_id: str) -> None:
         super().__init__(
@@ -846,6 +850,10 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         new_data[CONF_ACCESS_TOKEN] = tokens.access_token
         if tokens.refresh_token:
             new_data[CONF_REFRESH_TOKEN] = tokens.refresh_token
+        # Some regions send a new cacToken as well, which goes with the new access token.
+        cac_token = getattr(self.client, "cac_token", None)
+        if cac_token:
+            new_data[CONF_CAC_TOKEN] = cac_token
         self.hass.config_entries.async_update_entry(self.entry, data=new_data)
 
     def save_ca_token_kind(self, kind: str) -> None:
@@ -937,23 +945,23 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         now = time.monotonic()
         if cached is not None and now - cached[0] < OTA_REFRESH_INTERVAL:
             return cached[1], cached[2], cached[3]
-        ota = firmware_version = ota_vota = None
         ok = True
-        try:
-            ota = await self.client.ota_status(self.vehicle_id)
-        except DeepalApiError as err:
-            _LOGGER.debug("Deepal: failed to fetch OTA status: %s", err)
-            ok = False
-        try:
-            firmware_version = await self.client.ota_current_version(self.vehicle_id)
-        except DeepalApiError as err:
-            _LOGGER.debug("Deepal: failed to fetch firmware version: %s", err)
-            ok = False
-        try:
-            ota_vota = await self.client.ota_vota(vehicle.get("vin"))
-        except DeepalApiError as err:
-            _LOGGER.debug("Deepal: failed to fetch vota OTA info: %s", err)
-            ok = False
+
+        async def _read(what: str, call: Awaitable[Any]) -> Any:
+            nonlocal ok
+            try:
+                return await call
+            except DeepalApiError as err:
+                _LOGGER.debug("Deepal: failed to fetch %s: %s", what, err)
+                ok = False
+                return None
+
+        # All at once: one after the other they took about 3 s of every start.
+        ota, firmware_version, ota_vota = await asyncio.gather(
+            _read("OTA status", self.client.ota_status(self.vehicle_id)),
+            _read("firmware version", self.client.ota_current_version(self.vehicle_id)),
+            _read("vota OTA info", self.client.ota_vota(vehicle.get("vin"))),
+        )
         partial = ota_vota is not None and any(name not in ota_vota for name in VOTA_READS)
         if partial and cached is not None:
             ota_vota = {**(cached[3] or {}), **ota_vota}
@@ -996,6 +1004,20 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not getattr(self, "_live_overlay", None):
             return False
         return time.time() * 1000 - self._live_overlay_at_ms < LIVE_PUSH_FRESH_SECONDS * 1000
+
+    @property
+    def car_awake(self) -> bool | None:
+        """Whether the S07 is awake, going by its live pushes: every 30 s awake, none asleep.
+
+        None while there is nothing to go by: a failing live connection, or no
+        push yet and no connection that has lasted long enough to notice one.
+        """
+        if self._live_pushes_are_fresh():
+            return True
+        status = self.live_mqtt_status
+        if not self._live_session_running or status["consecutive_failures"]:
+            return None
+        return False if self._live_overlay or status["sessions_completed"] else None
 
     async def async_authorize_qr_code(self, qr_code_or_url: str) -> dict[str, Any]:
         """Authorise a head-unit location QR code, then refresh vehicle data.
@@ -1337,6 +1359,10 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_maybe_active_condition_refresh(self) -> None:
         """Periodically ask the car/cloud for fresh condition data."""
         if not self.client.commands_enabled:
+            return
+        if self.starting:
+            # Home Assistant waits for the first poll, and this can take 30 s
+            # when the car doesn't answer. Setup polls again once it is done.
             return
 
         loop = asyncio.get_running_loop()

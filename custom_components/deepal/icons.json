@@ -10,6 +10,9 @@
       "remain_charge_time": {
         "default": "mdi:timer-sand"
       },
+      "charge_finish_time": {
+        "default": "mdi:battery-clock"
+      },
       "driver_seat_heater_level": {
         "default": "mdi:car-seat-heater"
       },
@@ -90,6 +93,12 @@
       }
     },
     "binary_sensor": {
+      "awake": {
+        "default": "mdi:sleep-off",
+        "state": {
+          "off": "mdi:sleep"
+        }
+      },
       "defrost_status": {
         "default": "mdi:car-defrost-front"
       },

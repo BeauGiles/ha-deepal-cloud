@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -682,6 +682,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
             )
             for description in SENSORS
             if not (description.key == "charge_limit" and has_charge_limit_number)
+        ]
+        + [
+            (
+                DeepalChargeFinishSensor(coordinator),
+                lambda data: _path_value(_condition(data), ("charge", "remainChargeTime")) is not None,
+            )
         ],
         "sensor",
     )
@@ -803,6 +809,49 @@ class DeepalSensor(DeepalEntity, SensorEntity):
                 "levels": {"0": "Off", "1": "Low", "2": "Medium", "3": "High"},
             }
         return None
+
+
+#: The car's estimate moves by a minute or two between reports; keep the shown
+#: finish time until it is out by this much, so it doesn't change every minute.
+FINISH_TIME_STEP = timedelta(minutes=3)
+
+
+class DeepalChargeFinishSensor(DeepalEntity, SensorEntity):
+    """When the car expects the running charge to end, from Remaining charge time.
+
+    Unknown while it isn't charging or has no estimate.
+    """
+
+    _attr_translation_key = "charge_finish_time"
+    _attr_name = "Charge finish time"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "charge_finish_time")
+        self._minutes: float | None = None
+        self._finish: datetime | None = None
+        self._update_finish(datetime.now(UTC))
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._update_finish(datetime.now(UTC))
+        super()._handle_coordinator_update()
+
+    def _update_finish(self, now: datetime) -> None:
+        minutes = _number(_remaining_charge_minutes(self.condition))
+        if minutes is None or not 0 < minutes < 8191:  # 8191: "no estimate"
+            self._minutes = self._finish = None
+            return
+        if minutes == self._minutes:
+            return  # the same report again: counting on from now would push it later
+        self._minutes = minutes
+        finish = (now + timedelta(minutes=minutes)).replace(second=0, microsecond=0)
+        if self._finish is None or abs(finish - self._finish) >= FINISH_TIME_STEP:
+            self._finish = finish
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self._finish
 
 
 class DeepalLastUpdatedSensor(DeepalEntity, SensorEntity):

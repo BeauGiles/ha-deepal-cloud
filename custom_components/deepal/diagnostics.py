@@ -9,6 +9,7 @@ Sunek0/ha-deepal-alternative (MIT).
 
 from __future__ import annotations
 
+import asyncio
 import math
 from typing import Any
 
@@ -69,6 +70,9 @@ TO_REDACT = {
     "authId",
     "account",
 }
+
+#: How many endpoint probes run at the same time.
+_PROBES_AT_ONCE = 4
 
 # Large raw blobs are reported separately, not duplicated in the mapped view.
 _RAW_KEYS = ("rawMqtt", "rawSda")
@@ -212,13 +216,17 @@ async def _run_probes(client: Any, vehicle_id: str, *, source: str, vin: str | N
         # Whether they answer for an S05 is unknown until a download shows it.
         probes["ota_upgrade_status"] = lambda: client.ota_status(vehicle_id)
         probes["ota_current_version"] = lambda: client.ota_current_version(vehicle_id)
-    results: dict[str, Any] = {}
-    for name, call in probes.items():
-        try:
-            results[name] = {"ok": True, "data": await call()}
-        except Exception as err:  # noqa: BLE001 - diagnostics must never fail
-            results[name] = {"ok": False, "error": f"{type(err).__name__}: {err}"}
-    return results
+    # A few at a time, so the download does not wait for each one in turn.
+    slots = asyncio.Semaphore(_PROBES_AT_ONCE)
+
+    async def _run(call: Any) -> dict[str, Any]:
+        async with slots:
+            try:
+                return {"ok": True, "data": await call()}
+            except Exception as err:  # noqa: BLE001 - diagnostics must never fail
+                return {"ok": False, "error": f"{type(err).__name__}: {err}"}
+
+    return dict(zip(probes, await asyncio.gather(*(_run(call) for call in probes.values())), strict=True))
 
 
 async def _run_sda_probes(client: Any, vehicle_id: str) -> dict[str, Any]:

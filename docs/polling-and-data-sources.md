@@ -34,7 +34,7 @@ Each poll is a fixed set of calls, and the set depends on the model. Changing wh
 | MQTT setup: broker config (`getConnConf`) | Only for live MQTT | Reused for 11 minutes | No |
 | MQTT setup: login token | Only for live MQTT | Reused for 5 minutes | No |
 
-The slower reads also happen at startup, so after a restart or a new login everything is read once straight away. A failed OTA read is retried at the next poll, keeping the last values on screen meanwhile. If only part of the firmware details fail, they are read again after 10 minutes.
+The slower reads also happen at startup, so after a restart or a new login everything is read once straight away. The first poll reads the cloud's copy, and an S07 with remote commands is asked for fresh data just after setup, so Home Assistant's startup doesn't wait for the car. A failed OTA read is retried at the next poll, keeping the last values on screen meanwhile. If only part of the firmware details fail, they are read again after 10 minutes.
 
 While an S07 sleeps (parked, off, unplugged, no push for 2 minutes) and its live connection works, it is polled every 5 minutes instead. The first push, or a failed live connection, brings the normal interval back and polls at once. In one overnight log about 60% of the one-minute polls brought nothing new.
 

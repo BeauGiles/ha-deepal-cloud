@@ -138,7 +138,8 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, RestoreEntity, Climate
     def supported_features(self) -> ClimateEntityFeature:
         if not controls_available(self.coordinator):
             return ClimateEntityFeature(0)
-        return ClimateEntityFeature.TARGET_TEMPERATURE
+        # Without the on and off flags, climate.turn_on and turn_off are refused.
+        return ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF
 
     @property
     def hvac_mode(self) -> HVACMode | None:
@@ -217,8 +218,17 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, RestoreEntity, Climate
             raise HomeAssistantError("Climate control needs remote commands, which are off or not supported for this car")
 
     async def _async_send(self, *, enabled: bool, target_temperature: float) -> None:
+        chosen = self._pending_target_c
         if enabled:
             self._pending_target_c = None
+        try:
+            await self._async_send_command(enabled=enabled, target_temperature=target_temperature)
+        except HomeAssistantError:
+            if self.hvac_mode == HVACMode.OFF:
+                self._pending_target_c = chosen  # it didn't start: keep the target for the next try
+            raise
+
+    async def _async_send_command(self, *, enabled: bool, target_temperature: float) -> None:
         try:
             if self.coordinator.vehicle_uses_mqtt:
                 await self.async_execute_command(

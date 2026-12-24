@@ -4,6 +4,24 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **Charge finish time.** The clock time the car expects the charge to end, worked out from Remaining charge time. It only moves when the estimate is out by 3 minutes or more, and is unknown when the car isn't charging or has no estimate.
+- **S07: Awake (diagnostic).** On while the car is sending live data, off at the first poll after 2 minutes without any. Needs live MQTT.
+
+### Changed
+
+- **S07: setup is faster.** The first poll no longer waits for the car to answer a refresh, which could take up to 30 seconds. The car is asked just after setup instead. The firmware details are also read together instead of one after the other.
+- **Download diagnostics is quicker:** the extra checks run four at a time.
+- **Live MQTT:** the TLS certificates are loaded once instead of at every reconnect.
+
+### Fixed
+
+- **`climate.turn_on` and `climate.turn_off` work on Cabin climate.** Home Assistant refused them because the entity didn't say it supports on and off. Setting the HVAC mode already worked.
+- **A temperature chosen while the climate is off is kept if turning it on fails.** It went back to the car's own target.
+- **Two parts of the integration can no longer renew the login at the same time,** which could send a refresh token that had just been used.
+- **A renewed `cacToken` is saved,** so a restart doesn't go back to the old one. Australian accounts aren't sent one.
+
 ## [0.5.1-beta17] - 2026-12-24
 
 ### Fixed

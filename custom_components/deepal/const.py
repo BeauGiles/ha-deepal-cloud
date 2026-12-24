@@ -221,10 +221,10 @@ EVENT_CAR = "deepal_car_event"
 CAR_EVENT_REPEAT_WINDOW = 60  # seconds a repeat of the same event is ignored
 
 # Live MQTT session (S05, literal "MQTT" only - see vehicle_uses_mqtt/_uses_sda).
-# Each connection cycle is bounded rather than kept open indefinitely, so no
-# PINGREQ keepalive is needed: the connect/login/subscribe sequence is the
-# same proven one-shot flow used elsewhere, just kept reading and pushing
-# updates until the duration elapses, then reconnected fresh.
+# Each connection cycle is bounded rather than kept open indefinitely: the
+# connect/login/subscribe sequence is the same proven one-shot flow used
+# elsewhere, just kept reading and pushing updates (with a PINGREQ every 30 s)
+# until the duration elapses, then reconnected fresh.
 MQTT_LIVE_SESSION_DURATION = 240  # seconds per connection cycle
 # S07 trial, behind the "Longer live connection" switch: fewer sign-in calls and
 # fewer gaps between connections. How long the broker allows is not known yet.
