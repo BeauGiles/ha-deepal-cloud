@@ -4,7 +4,7 @@ What has been checked on a real car, and what still needs checking. If you can c
 
 The automated tests (`pytest`) cover parsing, merging and every fix in the changelog, but they can only use values a real car has already sent. This page is about the real cars.
 
-Last updated for 0.4.7-beta21 (2026-12-11).
+Last updated for 0.5.1-beta18 (2026-12-24).
 
 ## Deepal S07 (`TLV`)
 
@@ -29,10 +29,17 @@ Tested on an Australian S07 and a UK S07.
 - **Vehicle status (poll):** 1 (In use) on every drive over a week, 2 (Parked) otherwise. With live MQTT on, the poll's value rarely changes, because the vehicle refresh is skipped while pushes arrive (see the live row below).
 - **Fewer cloud calls (beta11):** about 1 call a minute with the defaults.
 - **No outside temperature:** the live `environmentalTemp` read 155 in every download on 2026-12-11 while a weather station at the same place went from 16 to 35 °C, so it isn't mapped from beta16.
-- **No remote defrost:** the app has no defrost control, the feature list has no defrost entry, and the cloud rejects the command with `HW_1_1_01_001` (2026-12-11). Front defrost isn't created on the S07 from beta14.
+- **No remote defrost:** the app has no defrost control, the feature list has no defrost entry, and the cloud rejects both `defrost` (2026-12-11) and the 2.0 app's `FRONT_DEFROST` (2026-12-24) with `HW_1_1_01_001`. Front defrost isn't created on the S07 from beta14.
 - **2.0 endpoints on the AU cluster (beta27, 2026-12-14):** condition v2 works, with 451 signals of which 88 had values, nearly all ones the poll or live pushes already give; the `fetchType` variant returns the same. Feature list v1 and the OTA latest-version check work, and departure plans v1 works but is empty. Feature list v2 is a 404; app feature config, departure plans v2, car detail, vehicle model and car setting return `COMMON_1_1_01_005`; charge plans and messages fail. Every `/user-apigw/` probe (vota OTA, smart trips, cloud profile, health check, strategy list, OTA command result) is refused with `APIGW_-1_7_01_004 invalided token`. The tuid-keyed ones get past the token check: `condition/latest` returns a system error and `getStrategy` asks for a `strategyCode`.
-- **MQTT `properties/get` (beta27, beta12):** the car answers `get/res` within about a second with no signals. In beta27 a full 54-signal `properties/report` followed about 11 seconds later, but on 2026-12-18 (beta12, car awake) nothing followed within 18 seconds. The beta27 report was most likely the car's regular 30-second push, not a reply. See TODO.md for the test that settles it.
+- **MQTT `properties/get` does not make the car report (settled 2026-12-24, beta18):** on an awake car, a request sent 4 seconds after a regular push got an empty `get/res` after 0.63 s, and no report followed before the next push was due. beta12 gave the same result on 2026-12-18. The full report seen 11 seconds after a request in beta27 was the regular 30-second push.
 - **Climate signals arrive in bursts:** the 30-second live pushes carry the same 54 signals and no climate ones. Fan, set temperature, defrost, battery current and remaining time come in a burst right after any vehicle refresh or remote command, then the car pushes for about 4 minutes. After that it only sends a keep-alive (`latestDate` and `connectStatus`) about every 4 minutes, ignored from beta17.
+- **Controls from Home Assistant (0.5.1-beta18, 2026-12-24):** on a parked AU S07 with live MQTT on, `climate.turn_on` and `climate.turn_off`, a target set while off (the climate stayed off, then started with it), heating and ventilation on both front seats, steering wheel heating and the charge limit all worked, each confirmed by the car's own reading. No failed updates or live connection errors.
+- **Whole-degree climate targets:** 23.5 was reported back as 23 and 20.5 as 20, so the target moves in 1 °C steps after beta18.
+- **Live seat signals:** `driverSeatHeatStatus`, `driverSeatAirStatus` and `passengerSeatHeatStatus`, `passengerSeatAirStatus` each follow their own Home Assistant control. 1 to 3 is the level (heating seen at 1, 2 and 3, ventilation at 1 and 3) and 6 is off. All four read 0 for a moment as the climate started with the seats off. Not used yet.
+- **Charge Complete at the limit (2026-12-22):** the battery reached its 90% limit at 14:00, the status went from Charging to Charge Complete at 14:07 with the cable in, and to Not Charging when it was unplugged 47 seconds later.
+- **`energytrunk` is the rear boot:** all 9 times the poll showed the rear boot open (18 and 24 December), `energytrunk` had gone on at the same time or up to a minute earlier, and off before it. The field's own name (电动行李箱状态) means powered boot status. Up to beta18 it was shown as **Front boot**. After beta18 it feeds **Boot**, and Front boot is removed.
+- **Sleep (night of 2026-12-23 to 24):** polls were 5 minutes apart while the car slept, and the normal interval came back within a second of it waking. Home Assistant woke it about every 31 minutes, the default parked refresh. The battery stayed at 86% all night. With Longer live connection off there were about 260 connections in 17.7 hours, 242 seconds each, and no failures.
+- **Drives (2026-12-17 to 24):** about 30 drives had live speed and Battery power, from about -49 kW (regen) to +51 kW. From 22 December, when GPS came back, the tracker changed between Home and Away once per trip with no extra flips.
 
 ### Needs checking
 
@@ -40,27 +47,23 @@ Tested on an Australian S07 and a UK S07.
 | --- | --- | --- |
 | Low beam, high beam, turn signals at night | Drive at dusk with live MQTT on, then download diagnostics | The live value is 3 (no reading) in daylight, so these show unknown |
 | Fog lamps | Turn them on with live MQTT on | Never seen on |
-| Bonnet and front boot | Open each with live MQTT on | Only seen closed |
-| Boot (live) | Open and close the boot with live MQTT on | Live sends 3 while the poll says 0 (closed), so the live value isn't used yet |
+| Bonnet | Open it with live MQTT on | Only seen closed |
+| Boot (live) | On a version after beta18 with live MQTT on, open and close the rear boot and watch **Boot**. Then open only the bonnet (the frunk is under it) | Not yet run on the car. Boot should change within seconds and stay off for the bonnet |
 | Rear door locks (live) | Lock and unlock with live MQTT on | Live sends 3; not used yet |
 | DC fast charging | Charge at a DC charger with live MQTT on | Plug readings, charging status, charging current and charging power not seen on DC. Charging current should match the battery current, without the minus sign |
 | Longer live connection | Turn the switch on for a night and a drive, then download diagnostics and compare with a night off | Look at `longest_session_seconds` (about 1800 if the broker allows it), `failures`, and that pushes keep coming about every 30 seconds while driving |
-| Slower polling asleep | Leave the car parked over 10 minutes, then unlock it or switch it on | Values should update within a few seconds of the car waking. While asleep, polls should be 5 minutes apart in the API log |
 | Parked refresh interval | Set it to 0 or a few hours for a night | The car shouldn't be woken by Home Assistant; the Vehicle data timestamp stays old until it wakes by itself |
 | Windows (live) | Open one window with live MQTT on; its sensor should change within about 30 seconds | The sensors only followed the poll until the fix after beta13 |
-| Charge Complete | Let a charge reach the charge limit while plugged in | Not yet seen at the limit with a plug in |
 | Seat heating and ventilation, driver vs passenger | From beta19, set the driver's seat and check that seat is the one that runs | The driver command changed REST `leftFront` and live `driverSeatAirStatus`; the passenger command changed `rightFront` and `passengerSeatHeatStatus`. Which physical seat ran has not been checked |
 | Steering wheel heating (live) | From beta19, turn it on and off from Home Assistant; the switch should follow within seconds | Live 1 is off and 2 is on: it read 2 two seconds after the on command |
-| Seat heating and ventilation (live) | Turn them on from Home Assistant with live MQTT on, then download diagnostics | Live seats read 6 or 0 while the poll said off; not used |
 | Vehicle status (live) | Turn on redacted API logging, drive, then check Vehicle status history | `carStatus` read 1 at the end of a drive and 2 just after power-on; may mean driving rather than car on |
-| Waking from sleep (live) | With the car parked for over 30 minutes, switch it on or plug it in, then check how soon Vehicle status or Charging cable changes | The parked refresh now waits 30 minutes, so this relies on the car pushing as soon as it wakes. On 2026-12-23 power on came over live MQTT 29 minutes after the last refresh and about 15 seconds before the poll showed it. Longer sleeps and plugging in are not checked yet |
-| Battery power (live) | Drive, then check the Battery power graph | A drive read about +43 to -46 kW at 374 V; the sign follows totalCurrent |
+| Waking from sleep (live) | Plug the car in after it has been parked for over 30 minutes, then check how soon Charging cable changes | Power on and opening the boot showed within about a second of the car waking (2026-12-24). Plugging in is not checked. With the default refresh the car is woken every 30 minutes or so, so longer sleeps are not checked either |
 | Cabin fan level and climate mode (live) | Start and stop the climate from Home Assistant, one press each; drive with the A/C off | In remote climate the fan read 1 within 4 s of starting, ramped to 6, and read 0 one second after stopping. From beta19 climate follows it both ways, and climate commands wait for that state (tested in code only). `frontReqWindLevel` also read 5 then 7 after power-on and 0 at power-off on a drive. Not yet seen with the A/C off while driving. `airConditioningHairRatings` reads 7 and then 0 within seconds in the same burst, so it isn't the fan speed |
 | Tyre pressure warnings | Only if one happens | Never seen on; warnings wait 60 seconds before turning on |
 | Dashboard warning lights | Only if the car sends them | Not seen on an S07 yet |
 | Live MQTT token lifetime | Leave live MQTT on for several days | Recovers when the login expires; how long the token lasts is unknown |
 | Location jump source | Leave redacted API logging on for a day | Two jumps on 2026-12-11, each right after a vehicle refresh |
-| MQTT commands | With remote commands on, call `deepal.send_test_mqtt_command` with the S05 lock shape (`Cnr_RR_ObjDrv`, `Door_Lock`, `{"MotCtrl": 1}` to lock) while the car is locked, first encrypted, then with **Encrypted** off; watch the car and the log | Never tried. The broker config lists `commands/req` and `commands/res`, and the car answers an encrypted `properties/get/req` with an empty `get/res`; whether a report follows as a reply is still open (see TODO.md) |
+| MQTT commands | With remote commands on, call `deepal.send_test_mqtt_command` with the S05 lock shape (`Cnr_RR_ObjDrv`, `Door_Lock`, `{"MotCtrl": 1}` to lock) while the car is locked, first encrypted, then with **Encrypted** off; watch the car and the log | Never tried. The broker config lists `commands/req` and `commands/res`, and the car answers an encrypted `properties/get/req` with an empty `get/res`, with no report after it (settled 2026-12-24) |
 | Other regions | Any non-AU S07 with live MQTT on | The CA host for Latin America comes from Sunek0/ha-deepal-alternative and is untested; those for the Middle East, Saudi and CIS are unknown |
 
 ## Deepal S05 (`MQTT`)

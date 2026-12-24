@@ -119,7 +119,7 @@ danperks has `cover` entities named Windows and Boot. This fork replaced them in
 
 ## Entities only in this fork
 
-- **Binary sensors:** Any window, Bonnet, Front boot, Front fog lamps, Rear fog lamp, Low tyre pressure, and eleven dashboard warning lights (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering).
+- **Binary sensors:** Any window, Bonnet, Front fog lamps, Rear fog lamp, Low tyre pressure, and eleven dashboard warning lights (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering).
 - **Sensors:** Charging power, Battery power, Charging type, Lowest tyre pressure, Remaining charge time (H:MM), OTA status, Insulation resistance, Cabin fan level, and MQTT data (or SDA data on an E07).
 - **Other:** the Firmware update entity, the Vehicle image entity, the Front defrost switch (only on cars whose app offers defrost), and two diagnostic test buttons.
 

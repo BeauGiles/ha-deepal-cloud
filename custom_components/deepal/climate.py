@@ -21,7 +21,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
 from .capabilities import controls_available, filter_offered
-from .const import AC_MAX_TEMP_C, AC_MIN_TEMP_C
+from .const import AC_MAX_TEMP_C, AC_MIN_TEMP_C, vehicle_uses_tlv
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 
@@ -111,6 +111,10 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, RestoreEntity, Climate
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
         super().__init__(coordinator, "cabin_climate")
+        # The S07 drops half degrees: 23.5 came back as 23 and 20.5 as 20
+        # (AU car, 2026-12-24).
+        if vehicle_uses_tlv((coordinator.data or {}).get("vehicle") or {}):
+            self._attr_target_temperature_step = 1
         # A target set while the climate is off: kept here and sent with the
         # next turn-on, because the car only takes a temperature in an AC-on
         # command (sending one switches the AC on).
@@ -220,9 +224,13 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, RestoreEntity, Climate
     async def _async_send(self, *, enabled: bool, target_temperature: float) -> None:
         chosen = self._pending_target_c
         if enabled:
-            self._pending_target_c = None
+            # Starting: show the new target until the car reports it. Already
+            # running: the car's own target applies.
+            self._pending_target_c = target_temperature if self.hvac_mode == HVACMode.OFF else None
         try:
             await self._async_send_command(enabled=enabled, target_temperature=target_temperature)
+            if enabled:
+                self._pending_target_c = None
         except HomeAssistantError:
             if self.hvac_mode == HVACMode.OFF:
                 self._pending_target_c = chosen  # it didn't start: keep the target for the next try

@@ -97,7 +97,6 @@ Commands run one at a time in order (up to four queued). Open/closed buttons hav
 | Lights (beams, position, turn signals) | ✅ | ✅ | ✅ |
 | Fog lamps | 🧪³ | ◐ | ➖ |
 | Bonnet | 🧪³ | ◐ | ◐ |
-| Front boot | 🧪³ | ➖ | ➖ |
 | Speed | ✅³ | ➖ | ◐ |
 | Charging power (kW) | ✅³ | ➖ | ➖ |
 | Battery power (kW, driving and regen) | ✅³ | ➖ | ➖ |

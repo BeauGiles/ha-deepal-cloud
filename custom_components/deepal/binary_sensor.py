@@ -187,7 +187,6 @@ BINARY_SENSOR_NAMES = {
     "front_fog_lamp": "Front fog lamps",
     "rear_fog_lamp": "Rear fog lamp",
     "hood": "Bonnet",
-    "front_trunk": "Front boot",
     "driver_seat_heater_on": "Driver seat heater on",
     "front_passenger_seat_heater_on": "Front passenger seat heater on",
     "driver_seat_ventilation_on": "Driver seat ventilation on",
@@ -419,7 +418,7 @@ BINARY_SENSORS: tuple[DeepalBinarySensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: _lamp_on(data, "rightTurn"),
     ),
-    # Fog lamps and bonnet: S05 MQTT and S07 live MQTT (beta). Front boot: S07.
+    # Fog lamps and bonnet: S05 MQTT and S07 live MQTT (beta).
     DeepalBinarySensorDescription(
         key="front_fog_lamp",
         translation_key="front_fog_lamp",
@@ -440,14 +439,6 @@ BINARY_SENSORS: tuple[DeepalBinarySensorDescription, ...] = (
         icon="mdi:car",
         device_class=BinarySensorDeviceClass.OPENING,
         value_fn=lambda data: _open_unless_no_reading(data, ("door", "hood")),
-    ),
-    DeepalBinarySensorDescription(
-        key="front_trunk",
-        translation_key="front_trunk",
-        icon="mdi:car-back",
-        device_class=BinarySensorDeviceClass.OPENING,
-        # Created when the car reports it at all, even as 3 ("no reading").
-        value_fn=lambda data: _open_unless_no_reading(data, ("door", "frontTrunk")),
     ),
     DeepalBinarySensorDescription(
         key="driver_seat_heater_on",

@@ -1910,6 +1910,12 @@ def _lit(value: Any) -> int | None:
     return number if number in (0, 1) else None
 
 
+def _open_or_closed(value: Any) -> int | None:
+    """1 for open, 0 for closed, None for anything else (such as 3)."""
+    number = _as_int(value)
+    return number if number in (0, 1) else None
+
+
 def _live_charge_minutes(value: Any) -> int | None:
     """Minutes to full, or None for 0 and the 8191 "no estimate" placeholder."""
     minutes = _as_int(value)
@@ -2058,7 +2064,12 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             # Beta: 0 while closed on a parked AU S07; REST has neither.
             # "hood" is the key the S05 mapping already uses.
             "hood": _as_int(params.get("hood")),
-            "frontTrunk": _as_int(params.get("energytrunk")),
+            # The powered rear boot (its Chinese name says so): on an AU S07 it
+            # opened with REST's trunk 9 times out of 9 (2026-12-18 and 24), up
+            # to a minute sooner. The live "trunk" itself is always 3. Anything
+            # but 0 or 1, like the 3 sent for a few seconds after closing,
+            # keeps the last reading.
+            "trunk": _open_or_closed(params.get("energytrunk")),
         },
         "window": window,
         "lamp": {

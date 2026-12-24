@@ -80,8 +80,9 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Charging power | No | Yes | Voltage × current; live only |
 | Battery power | No | Yes | Voltage × current, + out of the battery, - into it; live only, 0 once parked and off |
 | Doors, front locks, windows | Yes | Yes | |
-| Boot, rear door locks | Yes | No | Live sends 3, "no reading" |
-| Bonnet, front boot | No | Yes | |
+| Boot | Yes | Yes | Live is `energytrunk`, the powered rear boot. `trunk` always sends 3, "no reading" |
+| Rear door locks | Yes | No | Live sends 3, "no reading" |
+| Bonnet | No | Yes | |
 | Lights, fog lamps | Yes | Yes | 3 means "no reading" on both |
 | Tyre pressures | Yes | Yes | |
 | Tyre warnings | Yes | Yes | |
@@ -99,7 +100,7 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Cabin fan level | No | Yes (beta) | Diagnostic; looks like the fan speed |
 | OTA updates, firmware version | Separate calls | No | |
 
-Live-only values (Speed, Charging power, Battery power, Cabin fan level) go unknown at the first poll after 5 minutes without a push, and come back with the next push. Bonnet, front boot and position keep their last value, since they can't change while the car is asleep.
+Live-only values (Speed, Charging power, Battery power, Cabin fan level) go unknown at the first poll after 5 minutes without a push, and come back with the next push. Bonnet and position keep their last value, since they can't change while the car is asleep.
 
 ## Call budget
 

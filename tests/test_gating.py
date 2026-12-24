@@ -30,7 +30,6 @@ S07_NEVER_REPORTED = {
     ("binary", "front_fog_lamp"),
     ("binary", "rear_fog_lamp"),
     ("binary", "hood"),
-    ("binary", "front_trunk"),
     # Lamps the car reports only as 3 ("no reading") while parked: not created
     # until a real on/off arrives. positionLamp reads 0 here, so it IS created.
     ("binary", "high_beam"),

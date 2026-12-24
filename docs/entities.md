@@ -5,7 +5,7 @@ Entities are only created once your car reports the data they need, so you will 
 | Platform | Examples |
 | --- | --- |
 | Sensor | State of charge, Estimated range, Odometer, Speed, Charging power, Battery power (S07 live: + driving, - regen or charging), Battery current, Charging status, Charging type (None, AC, DC), Charging current, Charge limit (E07, and the S07 while remote commands are off), Remaining charge time, Charge finish time, Tyre pressures, Lowest tyre pressure, Inside temperature, Outside temperature (S05), Sunroof position (S05, beta), Cabin humidity, Cabin climate mode, Power status, Vehicle status (In use, Parked), OTA status, Vehicle image URL. Diagnostic: MQTT data or SDA data, Cabin fan level (S05, and S07 live, beta), Raw condition data |
-| Binary sensor | Any door, Any window, individual doors/windows, Boot, Driver/Passenger door locked, Charging cable, DC charge gun, Charging, Charge flap and Air recirculation (S05, beta), Vehicle connected, lights, Seat heater/ventilation on, Tyre pressure warnings, Low tyre pressure, Bonnet, Front boot, Fog lamps, Dashboard warning lights (S05), Awake (S07 with live MQTT) |
+| Binary sensor | Any door, Any window, individual doors/windows, Boot, Driver/Passenger door locked, Charging cable, DC charge gun, Charging, Charge flap and Air recirculation (S05, beta), Vehicle connected, lights, Seat heater/ventilation on, Tyre pressure warnings, Low tyre pressure, Bonnet, Fog lamps, Dashboard warning lights (S05), Awake (S07 with live MQTT) |
 | Lock | Door lock (S07 and S05) |
 | Climate | Cabin climate (control on the S07 and S05, read-only on the E07 and while remote commands are off) |
 | Number | Charge limit (S07 only), Seat heater/ventilation level (S07 and S05) |
