@@ -1017,6 +1017,31 @@ def _front_pair(driver: Any, passenger: Any, drive_side: str | None, *, legacy_d
     return (driver, passenger) if legacy_driver_left else (passenger, driver)
 
 
+def place_front_doors_and_windows(condition: dict[str, Any], drive_side: str | None) -> dict[str, Any]:
+    """Put an S07's REST front doors and windows on the side they are really on.
+
+    REST lists the driver's first and the passenger's second whatever the drive
+    side, the same as its front seats: on an AU (RHD) S07 every poll taken with
+    the driver's door open read ``doors [1, 0, 0, 0]`` and ``windows [1, 0, 0, 0]``
+    while live driverDoor was 1, and the passenger's read ``[0, 1, 0, 0]``
+    (2026-12-16 to 23).
+    """
+    if (drive_side or "").upper() != "RHD":
+        return condition
+    placed = dict(condition)
+    for group, keys in (("door", ("doors",)), ("window", ("windows", "openDegree"))):
+        values = condition.get(group)
+        if not isinstance(values, dict):
+            continue
+        values = dict(values)
+        for key in keys:
+            items = values.get(key)
+            if isinstance(items, list) and len(items) >= 2:
+                values[key] = [items[1], items[0], *items[2:]]
+        placed[group] = values
+    return placed
+
+
 def add_seat_roles(condition: dict[str, Any], drive_side: str | None, *, by_role: bool = False) -> dict[str, Any]:
     """Add seat.driver / seat.passenger aliases to a positional condition.
 
@@ -1954,14 +1979,20 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
         drive_side,
         legacy_driver_left=True,
     )
+    # "left" is the driver's window and "right" the passenger's, whatever the
+    # drive side: on an AU (RHD) S07 leftAnterior moved with driverDoor and
+    # rightAnterior with passengerDoor every time (2026-12-14 to 23).
+    window_left, window_right = _front_pair(
+        _as_int(params.get("leftAnteriorWindowDegree")),
+        _as_int(params.get("rightAnteriorWindowDegree")),
+        drive_side,
+        legacy_driver_left=True,
+    )
     degrees = [
-        _as_int(params.get(key))
-        for key in (
-            "leftAnteriorWindowDegree",
-            "rightAnteriorWindowDegree",
-            "leftRearWindowDegree",
-            "rightRearWindowDegree",
-        )
+        window_left,
+        window_right,
+        _as_int(params.get("leftRearWindowDegree")),
+        _as_int(params.get("rightRearWindowDegree")),
     ]
     # The window sensors and buttons read ``windows`` (0 closed), which has the
     # same order as the degrees. Without this they waited for the REST poll.

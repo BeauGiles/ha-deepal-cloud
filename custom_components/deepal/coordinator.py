@@ -31,6 +31,7 @@ from .api import (
     add_seat_roles,
     is_transient_error,
     merge_condition,
+    place_front_doors_and_windows,
     s05_warning_registers,
     settle_charge_status,
 )
@@ -101,6 +102,11 @@ POWER_NOT_OFF_HINT = (
     " The car is powered on, so it refused this remote command. Switch the car off "
     "(or wait for it to power down) and try again."
 )
+
+
+#: How long after a door shuts its window is still settling. Usually under a second,
+#: but a rear one took 10 s (AU S07, 2026-12-14).
+WINDOW_SETTLE_SECONDS = 15
 
 
 def _parked_and_unplugged(condition: dict[str, Any]) -> bool:
@@ -201,6 +207,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The last live fan level, and whether it was seen going from running to
         # stopped (climate off) with nothing newer since.
         self._last_live_fan: float | None = None
+        # S07 doors seen open, by position: None while open, then when they shut.
+        self._door_shut_at: dict[int, float | None] = {}
         self._live_fan_stopped = False
         self._rest_charge_at_unplug: tuple[Any, ...] | None = None
         self._rest_charge_at_live_status: tuple[Any, ...] | None = None
@@ -489,9 +497,42 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _finish_condition(self, condition: dict[str, Any], vehicle: dict[str, Any]) -> dict[str, Any]:
         """Tidy a condition before it is shown: the same steps for a poll, a push and a refresh."""
         condition = self._hold_seat_gears(condition)
+        if vehicle_uses_tlv(vehicle):
+            condition = self._hold_windows_at_open_doors(condition)
         condition = add_seat_roles(condition, vehicle.get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle))
         condition = self._hold_odometer(self._settle_charge_status(self._hold_tyre_pressures(condition)))
         return self._without_location_if_off(condition)
+
+    def _hold_windows_at_open_doors(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Keep each S07 window's last reading while its own door is open.
+
+        The frameless glass drops to 10 as a door opens and goes back up as it
+        closes, and the driver's flashes 100 for under a second after that (AU
+        S07, 2026-12-14 to 23), so opening a door also "opened" its window. A
+        window really moved meanwhile shows at the first update after the door
+        has been shut for WINDOW_SETTLE_SECONDS.
+        """
+        door, window = condition.get("door"), condition.get("window")
+        doors = door.get("doors") if isinstance(door, dict) else None
+        if not isinstance(doors, list) or not isinstance(window, dict):
+            return condition
+        now = time.monotonic()
+        shut = self._door_shut_at = getattr(self, "_door_shut_at", None) or {}
+        for index, state in enumerate(doors):
+            if state == 1:
+                shut[index] = None  # open now
+            elif shut.get(index, now) is None:
+                shut[index] = now
+        held = {i for i, shut_at in shut.items() if shut_at is None or now - shut_at < WINDOW_SETTLE_SECONDS}
+        shown = ((self.data or {}).get("condition") or {}).get("window")
+        if not held or not isinstance(shown, dict):
+            return condition
+        kept = dict(window)
+        for key in ("windows", "openDegree"):
+            new, old = window.get(key), shown.get(key)
+            if isinstance(new, list) and isinstance(old, list) and len(new) == len(old):
+                kept[key] = [old[i] if i in held and old[i] is not None else value for i, value in enumerate(new)]
+        return {**condition, "window": kept}
 
     def _settle_charge_status(self, condition: dict[str, Any]) -> dict[str, Any]:
         """S05 only: a "charging" state with no current is not charging (see settle_charge_status)."""
@@ -566,6 +607,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _merge_live_into_rest(self, condition: dict[str, Any]) -> dict[str, Any]:
         """Combine a fresh S07 REST condition with the latest live push."""
+        condition = place_front_doors_and_windows(
+            condition, getattr(getattr(self, "client", None), "drive_side", None)
+        )
         self.rest_location = condition.get("locationGeo") if self.location_enabled else None
         rest_charge = _charge_fingerprint(condition.get("charge"))
         return self._hold_saved_unplug(self._combine_live_and_rest(condition), rest_charge)
