@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta18] - 2026-12-24
+
 ### Added
 
 - **Charge finish time.** The clock time the car expects the charge to end, worked out from Remaining charge time. It only moves when the estimate is out by 3 minutes or more, and is unknown when the car isn't charging or has no estimate.
