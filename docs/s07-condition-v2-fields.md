@@ -1,8 +1,8 @@
 # S07 `condition_v2` field inventory
 
-Every field the 2.0 `getCarConditionByCarId` probe (`condition_v2` in Download diagnostics) returned on an Australian S07, beta32 download (2026-12-14). 451 fields across 9 service blocks, 103 populated in that one snapshot.
+Every field the 2.0 `getCarConditionByCarId` probe (`condition_v2` in Download diagnostics) returned on an Australian S07, 0.4.7-beta32 download (2026-12-14). 451 fields across 9 service blocks, 103 populated in that one snapshot.
 
-This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.md): no live values, because they are one car's telemetry at one moment. The decode work needs the values from a real download read against a known car state. The encodings match the **live MQTT** signals, not the REST poll (all 65 shared populated fields were identical in the beta32 snapshot), and a populated field is not always real: `environmentalTemp` sits at a constant `155` sentinel, not a usable outside temperature. See the `condition_v2` note in [diagnostics.md](diagnostics.md), and [Behaviour over time](#behaviour-over-time) for the fields with footnotes.
+This is a **names-only** reference, like [sda-app-findings.md](sda-app-findings.md): no live values, because they are one car's telemetry at one moment. The decode work needs the values from a real download read against a known car state. The encodings match the **live MQTT** signals, not the REST poll (all 65 shared populated fields were identical in that snapshot), and a populated field is not always real: `environmentalTemp` sits at a constant `155` sentinel, not a usable outside temperature. See the `condition_v2` note in [diagnostics.md](diagnostics.md), and [Behaviour over time](#behaviour-over-time) for the fields with footnotes.
 
 - **●** populated in the beta32 snapshot (had a value); blank means it came back empty then.
 - **R** the same name already arrives in the live MQTT / raw signals the integration reads, so it is not new.
@@ -533,6 +533,6 @@ The footnoted fields above were watched across one hour of live MQTT pushes (eve
 
 [^twoenc]: Two encodings for the same state. MQTT sent `trunk` 3 and `chargeStatus` 2 or 3, while the REST condition endpoint sent `trunk` 0 and `chargeStatus` 1 at the same moments. Decode the MQTT copy separately from the REST one.
 
-[^seat]: Read 6 in MQTT and 0 from other sources at the same moments (for example a 6, 0, 6 flip within a second at 06:59:44). Seats were not used, so 6 and 0 both look like "off" in different encodings rather than a real change.
+[^seat]: 6 is off and 1 to 3 is the level (confirmed 2026-12-24). REST uses 0 for off, which explains the 6, 0, 6 flips in this capture.
 
-[^varies]: Changed (0, 2 and 7), so it does track the fan level. Values seen only; the scale is not decoded.
+[^varies]: Changed (0, 2 and 7), but it isn't the fan speed: in a later remote climate run it read 7 and then 0 within seconds, while `frontReqWindLevel` followed the fan.

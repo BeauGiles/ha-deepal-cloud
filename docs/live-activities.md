@@ -33,17 +33,16 @@ E07, as long as the entities below exist for your vehicle.
   group](https://www.home-assistant.io/integrations/group/#notify-groups) if
   more than one person should see it.
 - Your vehicle's entities, with whatever prefix Home Assistant gave them
-  (shown here as `<car>`, for example `sensor.<car>_charge_status`). Find
+  (shown here as `<car>`, for example `sensor.<car>_charging_status`). Find
   yours under **Settings -> Devices & services -> Deepal -> Entities**.
-  Entity IDs come from the name when the entity was first created, so a newer
-  install may have `sensor.<car>_charging_status` instead of
-  `sensor.<car>_charge_status`.
+  An older install may have `sensor.<car>_charge_status` instead of
+  `sensor.<car>_charging_status`.
 
 ## Entities this automation reads
 
 | Role | Entity |
 |---|---|
-| Charge status | `sensor.<car>_charge_status` |
+| Charge status | `sensor.<car>_charging_status` |
 | Charging cable plugged in | `binary_sensor.<car>_charging_cable` |
 | State of charge | `sensor.<car>_state_of_charge` |
 | Remaining charge time | `sensor.<car>_remaining_charge_time` |
@@ -66,21 +65,21 @@ description: >-
   for 30 min, clears on unplug.
 triggers:
   - trigger: state
-    entity_id: sensor.<car>_charge_status
+    entity_id: sensor.<car>_charging_status
     to: Charging
     id: start
   - trigger: state
-    entity_id: sensor.<car>_charge_status
+    entity_id: sensor.<car>_charging_status
     to: Not Charging
     for: "00:02:00"
     id: stopped
   - trigger: state
-    entity_id: sensor.<car>_charge_status
+    entity_id: sensor.<car>_charging_status
     to: Charge Complete
     for: "00:02:00"
     id: finished
   - trigger: state
-    entity_id: sensor.<car>_charge_status
+    entity_id: sensor.<car>_charging_status
     to: Charge Complete
     for: "00:30:00"
     id: expire
@@ -113,7 +112,7 @@ actions:
           - condition: trigger
             id: finished
           - condition: state
-            entity_id: sensor.<car>_charge_status
+            entity_id: sensor.<car>_charging_status
             state: Charge Complete
           - condition: state
             entity_id: binary_sensor.<car>_charging_cable
@@ -142,7 +141,7 @@ actions:
           - condition: trigger
             id: stopped
           - condition: state
-            entity_id: sensor.<car>_charge_status
+            entity_id: sensor.<car>_charging_status
             state: Not Charging
           - condition: state
             entity_id: binary_sensor.<car>_charging_cable
@@ -167,63 +166,63 @@ actions:
                 color: "#ECECE7"
                 silent: false
                 alert_once: false
-  default:
-    - alias: Let state-of-charge, ETA and status sensors settle together
-      delay: "00:00:05"
-    - variables:
-        soc: "{{ states('sensor.<car>_state_of_charge') | float(0) | round(0) | int }}"
-        mins: "{{ states('sensor.<car>_remaining_charge_time') | float(0) | round(0) | int }}"
-        finish: "{{ ((now().timestamp() + mins * 60) | int) if mins > 0 else 0 }}"
-        target: "{{ states('number.<car>_charge_limit') | float(100) | round(0) | int }}"
-    - if:
-        - condition: state
-          entity_id: sensor.<car>_charge_status
-          state: Charging
-      then:
-        - action: notify.my_phone
-          data:
-            title: Your car
-            message: "Charging · target {{ target }}%"
+    default:
+      - alias: Let state-of-charge, ETA and status sensors settle together
+        delay: "00:00:05"
+      - variables:
+          soc: "{{ states('sensor.<car>_state_of_charge') | float(0) | round(0) | int }}"
+          mins: "{{ states('sensor.<car>_remaining_charge_time') | float(0) | round(0) | int }}"
+          finish: "{{ ((now().timestamp() + mins * 60) | int) if mins > 0 else 0 }}"
+          target: "{{ states('number.<car>_charge_limit') | float(100) | round(0) | int }}"
+      - if:
+          - condition: state
+            entity_id: sensor.<car>_charging_status
+            state: Charging
+        then:
+          - action: notify.my_phone
             data:
-              tag: car-charging
-              live_update: true
-              critical_text: "{{ soc }}%"
-              progress: "{{ soc }}"
-              progress_max: 100
-              chronometer: "{{ mins > 0 }}"
-              when: "{{ finish }}"
-              when_relative: false
-              notification_icon: mdi:ev-station
-              notification_icon_color: "#4CAF50"
-              color: "#4CAF50"
-              silent: true
-              alert_once: true
-    - alias: Refresh Charged when state-of-charge/ETA arrives late
-      if:
-        - condition: state
-          entity_id: sensor.<car>_charge_status
-          state: Charge Complete
-        - condition: state
-          entity_id: binary_sensor.<car>_charging_cable
-          state: "on"
-        - condition: trigger
-          id: soc
-      then:
-        - action: notify.my_phone
-          data:
-            title: Your car
-            message: "Charged · {{ soc }}%"
+              title: Your car
+              message: "Charging · target {{ target }}%"
+              data:
+                tag: car-charging
+                live_update: true
+                critical_text: "{{ soc }}%"
+                progress: "{{ soc }}"
+                progress_max: 100
+                chronometer: "{{ mins > 0 }}"
+                when: "{{ finish }}"
+                when_relative: false
+                notification_icon: mdi:ev-station
+                notification_icon_color: "#4CAF50"
+                color: "#4CAF50"
+                silent: true
+                alert_once: true
+      - alias: Refresh Charged when state-of-charge/ETA arrives late
+        if:
+          - condition: state
+            entity_id: sensor.<car>_charging_status
+            state: Charge Complete
+          - condition: state
+            entity_id: binary_sensor.<car>_charging_cable
+            state: "on"
+          - condition: trigger
+            id: soc
+        then:
+          - action: notify.my_phone
             data:
-              tag: car-charging
-              live_update: true
-              critical_text: "{{ soc }}%"
-              progress: "{{ soc }}"
-              progress_max: 100
-              notification_icon: mdi:battery-check
-              notification_icon_color: "#4CAF50"
-              color: "#4CAF50"
-              silent: true
-              alert_once: true
+              title: Your car
+              message: "Charged · {{ soc }}%"
+              data:
+                tag: car-charging
+                live_update: true
+                critical_text: "{{ soc }}%"
+                progress: "{{ soc }}"
+                progress_max: 100
+                notification_icon: mdi:battery-check
+                notification_icon_color: "#4CAF50"
+                color: "#4CAF50"
+                silent: true
+                alert_once: true
 mode: restart
 ```
 

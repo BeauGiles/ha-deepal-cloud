@@ -121,7 +121,7 @@ danperks has `cover` entities named Windows and Boot. This fork replaced them in
 
 - **Binary sensors:** Any window, Bonnet, Front fog lamps, Rear fog lamp, Low tyre pressure, and eleven dashboard warning lights (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering).
 - **Sensors:** Charging power, Battery power, Charging type, Lowest tyre pressure, Remaining charge time (H:MM), OTA status, Insulation resistance, Cabin fan level, and MQTT data (or SDA data on an E07).
-- **Other:** the Firmware update entity, the Vehicle image entity, and a diagnostic test button (E07).
+- **Other:** the Firmware entity, the Vehicle image entity, and a diagnostic test button (E07).
 
 See [entities](entities.md) for which cars get each one.
 
@@ -131,7 +131,7 @@ Beyond names, a few things work differently after switching:
 
 - **Vehicle status** reads In use or Parked, not 1 or 2.
 - **Location is opt-in for new setups.** Turn on **Vehicle location** in Configure to get the tracker.
-- **Live MQTT on the S07 is opt-in.** Turn on **Keep a live MQTT connection** in Configure.
+- **Live MQTT is on by default on the S07.** Untick **Keep a live MQTT connection** in Configure to turn it off. On the S05 it is off until you tick it.
 - **Reconfigure** in the integration's menu logs in again without losing entities or settings.
 
 The [changelog](../CHANGELOG.md) has the full list.
