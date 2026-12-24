@@ -486,7 +486,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         REST truncates the odometer, live reports carry a fraction. Without this
         the reading steps back (18498.4 to 18498) whenever a poll follows a live
         report, which a total-increasing sensor would record as a reset. A lower
-        reading within the same kilometre keeps the last value; anything else
+        or equal reading within the same kilometre keeps the last value (equal
+        too, or 18640 and 18640.0 take turns in the history); anything else
         passes through. Idea from RaiAnsar/my-deepal (MIT).
         """
         status = condition.get("vehicleStatus")
@@ -494,7 +495,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not isinstance(value, int | float):
             return condition
         last = getattr(self, "_last_odometer", None)
-        if isinstance(last, int | float) and value < last and math.floor(last) == math.floor(value):
+        if isinstance(last, int | float) and value <= last and math.floor(last) == math.floor(value):
             return {**condition, "vehicleStatus": {**status, "totalMileage": last}}
         self._last_odometer = value
         return condition
@@ -703,7 +704,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         condition = self._keep_live_car_status(condition, overlay)
         condition = self._keep_live_seats(condition, overlay)
         condition = self._apply_live_climate(condition)
-        return _keep_precise_odometer(condition, overlay)
+        return _keep_precise_tyres(_keep_precise_odometer(condition, overlay), overlay)
 
     def _track_live_fan(self, push: dict[str, Any]) -> None:
         """Note the fan level in an S07 push, and whether the fan has just stopped."""
@@ -1693,3 +1694,23 @@ def _keep_precise_odometer(condition: dict[str, Any], overlay: dict[str, Any]) -
     if rest == int(live) and live != rest:
         return {**condition, "vehicleStatus": {**status, "totalMileage": live}}
     return condition
+
+
+def _keep_precise_tyres(condition: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+    """Keep each live tyre pressure when REST only has the same reading cut to whole kPa.
+
+    An AU S07 sends 249.886 live and 249 over REST, so the sensors swapped
+    between the two each time it woke and slept (seen 2026-12-25).
+    """
+    tyres, live_tyres = condition.get("tire"), overlay.get("tire")
+    if not isinstance(tyres, dict) or not isinstance(live_tyres, dict):
+        return condition
+    kept = {}
+    for wheel, tyre in tyres.items():
+        live_tyre = live_tyres.get(wheel)
+        if not isinstance(tyre, dict) or not isinstance(live_tyre, dict):
+            continue
+        rest, live = tyre.get("pressure"), live_tyre.get("pressure")
+        if isinstance(rest, int | float) and isinstance(live, int | float) and rest != live and rest == int(live):
+            kept[wheel] = {**tyre, "pressure": live}
+    return {**condition, "tire": {**tyres, **kept}} if kept else condition

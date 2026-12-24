@@ -59,7 +59,7 @@ The same follow-up (steps 3 and 4) runs after every command you send, such as lo
 
 With **Keep a live MQTT connection** on, the integration keeps one connection open for 4 minutes at a time, then reconnects. Each reconnect may fetch a login token (cached for 5 minutes since 0.5.1-beta1, up from 60 seconds, so a 4-minute session can often reuse the last one) and, every 11 minutes, the broker config. That was **about 20 calls an hour** with the 60-second cache, and should be fewer now, whether or not the car is awake. The pushes themselves don't cost any calls. An overnight log on beta13 showed about 12 calls an hour.
 
-**Longer live connection** (S07 only, off by default, a trial since 0.5.1-beta15) keeps each connection open for 30 minutes, for about 4 calls an hour. It isn't known yet whether the broker allows that, or keeps sending pushes that long. The switch takes effect within a few seconds. Its attributes, and `live_mqtt` in the diagnostics download, show the last and longest connection, completed connections, failures and the last error. With it on, a connection that stops answering pings is replaced after about 100 seconds. The S05 always uses 4 minutes, because its poll takes over the connection every minute.
+**Longer live connection** (S07 only, off by default, a trial since 0.5.1-beta15) keeps each connection open for 30 minutes, for about 4 calls an hour. On a parked AU S07 it held for a whole night, 20 connections of 30 minutes with no failures. It hasn't been tried on a drive yet. The switch takes effect within a few seconds. Its attributes, and `live_mqtt` in the diagnostics download, show the last and longest connection, completed connections, failures and the last error. With it on, a connection that stops answering pings is replaced after about 100 seconds. The S05 always uses 4 minutes, because its poll takes over the connection every minute.
 
 ## What's live and what's polled (S07)
 
@@ -84,7 +84,7 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Rear door locks | Yes | No | Live sends 3, "no reading" |
 | Bonnet | No | Yes | |
 | Lights, fog lamps | Yes | Yes | 3 means "no reading" on both |
-| Tyre pressures | Yes | Yes | |
+| Tyre pressures | Yes, whole kPa | Yes, with decimals | The decimals are kept |
 | Tyre warnings | Yes | Yes | |
 | Cabin temperature, humidity | Yes | Yes | |
 | Climate set temperature | Yes | Yes | |
