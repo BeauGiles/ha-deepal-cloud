@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta19] - 2026-12-24
+
 ### Changed
 
 - **S07: Cabin climate's target moves in whole degrees.** The car drops the half: 23.5 °C came back as 23 °C.
