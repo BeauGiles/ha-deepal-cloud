@@ -61,3 +61,11 @@ def test_the_api_page_matches_the_requests_in_the_code():
     assert {path for path in documented if f"/{path}" not in code} == set()
     commands = set(re.findall(r'/intl-app-car-control/api/((?:control|charge)/[\w/-]+)"', code)) - {"charge/plans"}
     assert {path for path in commands if path not in page} == set()
+
+
+def test_a_choose_default_sits_inside_its_choose():
+    """At the list's own indent, ``default:`` makes the whole automation invalid YAML."""
+    for page in PAGES:
+        for block in re.findall(r"```yaml.*?```", page.read_text(encoding="utf-8"), flags=re.S):
+            for indent in re.findall(r"^( *)default:$", block, flags=re.M):
+                assert re.search(rf"^{indent[:-2]}- choose:$", block, flags=re.M), page.name

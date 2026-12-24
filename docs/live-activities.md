@@ -166,63 +166,63 @@ actions:
                 color: "#ECECE7"
                 silent: false
                 alert_once: false
-  default:
-    - alias: Let state-of-charge, ETA and status sensors settle together
-      delay: "00:00:05"
-    - variables:
-        soc: "{{ states('sensor.<car>_state_of_charge') | float(0) | round(0) | int }}"
-        mins: "{{ states('sensor.<car>_remaining_charge_time') | float(0) | round(0) | int }}"
-        finish: "{{ ((now().timestamp() + mins * 60) | int) if mins > 0 else 0 }}"
-        target: "{{ states('number.<car>_charge_limit') | float(100) | round(0) | int }}"
-    - if:
-        - condition: state
-          entity_id: sensor.<car>_charging_status
-          state: Charging
-      then:
-        - action: notify.my_phone
-          data:
-            title: Your car
-            message: "Charging · target {{ target }}%"
+    default:
+      - alias: Let state-of-charge, ETA and status sensors settle together
+        delay: "00:00:05"
+      - variables:
+          soc: "{{ states('sensor.<car>_state_of_charge') | float(0) | round(0) | int }}"
+          mins: "{{ states('sensor.<car>_remaining_charge_time') | float(0) | round(0) | int }}"
+          finish: "{{ ((now().timestamp() + mins * 60) | int) if mins > 0 else 0 }}"
+          target: "{{ states('number.<car>_charge_limit') | float(100) | round(0) | int }}"
+      - if:
+          - condition: state
+            entity_id: sensor.<car>_charging_status
+            state: Charging
+        then:
+          - action: notify.my_phone
             data:
-              tag: car-charging
-              live_update: true
-              critical_text: "{{ soc }}%"
-              progress: "{{ soc }}"
-              progress_max: 100
-              chronometer: "{{ mins > 0 }}"
-              when: "{{ finish }}"
-              when_relative: false
-              notification_icon: mdi:ev-station
-              notification_icon_color: "#4CAF50"
-              color: "#4CAF50"
-              silent: true
-              alert_once: true
-    - alias: Refresh Charged when state-of-charge/ETA arrives late
-      if:
-        - condition: state
-          entity_id: sensor.<car>_charging_status
-          state: Charge Complete
-        - condition: state
-          entity_id: binary_sensor.<car>_charging_cable
-          state: "on"
-        - condition: trigger
-          id: soc
-      then:
-        - action: notify.my_phone
-          data:
-            title: Your car
-            message: "Charged · {{ soc }}%"
+              title: Your car
+              message: "Charging · target {{ target }}%"
+              data:
+                tag: car-charging
+                live_update: true
+                critical_text: "{{ soc }}%"
+                progress: "{{ soc }}"
+                progress_max: 100
+                chronometer: "{{ mins > 0 }}"
+                when: "{{ finish }}"
+                when_relative: false
+                notification_icon: mdi:ev-station
+                notification_icon_color: "#4CAF50"
+                color: "#4CAF50"
+                silent: true
+                alert_once: true
+      - alias: Refresh Charged when state-of-charge/ETA arrives late
+        if:
+          - condition: state
+            entity_id: sensor.<car>_charging_status
+            state: Charge Complete
+          - condition: state
+            entity_id: binary_sensor.<car>_charging_cable
+            state: "on"
+          - condition: trigger
+            id: soc
+        then:
+          - action: notify.my_phone
             data:
-              tag: car-charging
-              live_update: true
-              critical_text: "{{ soc }}%"
-              progress: "{{ soc }}"
-              progress_max: 100
-              notification_icon: mdi:battery-check
-              notification_icon_color: "#4CAF50"
-              color: "#4CAF50"
-              silent: true
-              alert_once: true
+              title: Your car
+              message: "Charged · {{ soc }}%"
+              data:
+                tag: car-charging
+                live_update: true
+                critical_text: "{{ soc }}%"
+                progress: "{{ soc }}"
+                progress_max: 100
+                notification_icon: mdi:battery-check
+                notification_icon_color: "#4CAF50"
+                color: "#4CAF50"
+                silent: true
+                alert_once: true
 mode: restart
 ```
 
