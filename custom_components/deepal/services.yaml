@@ -115,9 +115,9 @@ send_test_command:
   description: >-
     Sends one raw, signed command to any car-control endpoint, for probing
     undocumented REST commands from Home Assistant without a proxy (for example
-    the corrected front defrost, command "FRONT_DEFROST", on path
-    "control/defrost"). Unconfirmed, never sent by the integration itself, and
-    the car may reject or ignore it. REST (S07) only - the S05 (MQTT) and E07
+    "charge/percentage"). Front defrost is refused by the cloud on an S07.
+    Unconfirmed, never sent by the integration itself, and the car may reject
+    or ignore it. REST (S07) only - the S05 (MQTT) and E07
     (SDA) command paths are unrelated and are not reachable this way (features
     such as Power Saving Mode, Stop at Charge Limit, camp mode and discharge
     limit are MQTT/SDA command codes with no S07 REST endpoint).
@@ -126,20 +126,19 @@ send_test_command:
       name: Path
       description: >-
         The control endpoint. Either a full gateway path starting with "/", or a
-        suffix relative to the car-control API base, e.g. "control/defrost" or
-        "charge/percentage".
+        suffix relative to the car-control API base, e.g. "charge/percentage".
       required: true
-      example: "control/defrost"
+      example: "charge/percentage"
       selector:
         text:
     payload:
       name: Payload
       description: >-
-        The command body as an object, e.g. {"command": "FRONT_DEFROST",
-        "enabled": true}. Signing is applied automatically; "command" and
+        The command body as an object, e.g. {"command": "charge_max",
+        "chargePercentageMax": 80}. Signing is applied automatically; "command" and
         "rcToken" are excluded from the signature as usual.
       required: false
-      example: '{"command": "FRONT_DEFROST", "enabled": true}'
+      example: '{"command": "charge_max", "chargePercentageMax": 80}'
       selector:
         object:
     serial_type:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.binary_sensor import (
@@ -13,9 +14,10 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntityDescription,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 
 from .api import POWER_READY, door_locked
 from .const import (
@@ -33,6 +35,8 @@ from .gating import async_add_supported
 #: warnings that clear on their own; without this, every wake could fire a
 #: "tyre warning" automation. A cleared flag turns the sensor off at once.
 WARNING_SETTLE_SECONDS = 60
+#: The S07 blinks its position lamps for up to 6 seconds as it powers on.
+LAMP_START_SECONDS = 10
 _SETTLED_WARNING_KEYS = frozenset(
     {
         "tire_front_left_warning",
@@ -641,6 +645,28 @@ class DeepalBinarySensor(DeepalEntity, BinarySensorEntity):
         self.entity_description = description
         self._attr_name = BINARY_SENSOR_NAMES.get(description.key)
         self._fault_since: float | None = None
+        self._last_power: int | None = None
+        self._lamp_held_until = 0.0
+        self._steady_lamp: bool | None = None
+        self._cancel_lamp_update: CALLBACK_TYPE | None = None
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        super()._handle_coordinator_update()
+        wait = self._lamp_held_until - time.monotonic()
+        if wait > 0 and self._cancel_lamp_update is None:
+            self._cancel_lamp_update = async_call_later(self.hass, wait, self._show_steady_lamp)
+
+    @callback
+    def _show_steady_lamp(self, _now: datetime) -> None:
+        self._cancel_lamp_update = None
+        self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._cancel_lamp_update is not None:
+            self._cancel_lamp_update()
+            self._cancel_lamp_update = None
+        await super().async_will_remove_from_hass()
 
     @property
     def is_on(self) -> bool | None:
@@ -655,6 +681,21 @@ class DeepalBinarySensor(DeepalEntity, BinarySensorEntity):
         value = self.entity_description.value_fn(self.condition)
         if self.entity_description.key in _SETTLED_WARNING_KEYS:
             return self._settled(value)
+        if self.entity_description.key == "position_lamp":
+            return self._without_start_blinks(value)
+        return value
+
+    def _without_start_blinks(self, value: bool | None) -> bool | None:
+        """Keep the lamp's last reading for the first seconds after power on."""
+        now = time.monotonic()
+        power = _path_value(self.condition, ("vehicleStatus", "powerStatus"))
+        if power == POWER_READY and self._last_power not in (None, POWER_READY):
+            self._lamp_held_until = now + LAMP_START_SECONDS
+        if power is not None:
+            self._last_power = power
+        if now < self._lamp_held_until:
+            return self._steady_lamp
+        self._steady_lamp = value
         return value
 
     def _settled(self, value: bool | None) -> bool | None:

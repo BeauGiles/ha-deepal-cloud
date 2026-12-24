@@ -59,7 +59,6 @@ def capabilities_from(codes: Any) -> dict[str, bool] | None:
         "steering_heat": any("STEER" in code for code in normalized),
         "charge_schedule": has("BatteryChargingPlan", "#chargingScheduleStartTime"),
         "charge_limit": has("BatteryMaxSoc", "#chargeSet"),
-        "defrost": any("DEFROST" in code for code in normalized),
     }
 
 
@@ -83,8 +82,7 @@ async def async_refresh_feature_codes(coordinator: Any, now: float) -> None:
     """Re-read the feature list when due, keeping the last good list on failure.
 
     Controls are still only created when the integration loads, so a list that
-    changes takes effect at the next reload; diagnostics and the defrost check
-    see it straight away.
+    changes takes effect at the next reload; diagnostics see it straight away.
     """
     known = getattr(coordinator, "feature_codes", None) is not None
     last = getattr(coordinator, "feature_codes_read_at", None)
@@ -109,7 +107,14 @@ def controls_available(coordinator: Any) -> bool:
 
 
 #: Entities on the control platforms that send the car no signed command.
-_NOT_CONTROLS = ("long_live_connection", "refresh", "mqtt_request_test", "sda_mqtt_listen")
+_NOT_CONTROLS = ("long_live_connection", "refresh", "sda_mqtt_listen")
+#: Entities earlier versions created. Front boot was the rear boot, which Boot now
+#: shows; the car refuses front defrost and doesn't answer the MQTT request.
+_RETIRED = (
+    ("binary_sensor", "front_trunk"),
+    ("switch", "front_defrost_control"),
+    ("button", "mqtt_request_test"),
+)
 _CONTROL_PLATFORMS = ("button", "lock", "number", "switch", "time")
 
 
@@ -123,19 +128,20 @@ def async_remove_unused_entities(hass: Any, entry: Any, coordinator: Any) -> Non
 
     That is every control while they are off, and the Charge limit sensor once
     the number replaces it. They would otherwise stay listed as unavailable.
-    Front boot goes too: it was the rear boot, which Boot now shows.
+    Retired entities go too (see _RETIRED).
     """
     controls = controls_available(coordinator)
     limit_sensor = f"{coordinator.vehicle_id}_charge_limit" if shows_charge_limit_number(coordinator) else None
     from homeassistant.helpers import entity_registry as er
 
     registry = er.async_get(hass)
+    gone = {(domain, f"{coordinator.vehicle_id}_{key}") for domain, key in _RETIRED}
     for item in er.async_entries_for_config_entry(registry, entry.entry_id):
         unused_control = (
             not controls and item.domain in _CONTROL_PLATFORMS and not item.unique_id.endswith(_NOT_CONTROLS)
         )
-        front_boot = item.domain == "binary_sensor" and item.unique_id == f"{coordinator.vehicle_id}_front_trunk"
-        if unused_control or front_boot or (item.domain == "sensor" and item.unique_id == limit_sensor):
+        retired = (item.domain, item.unique_id) in gone
+        if unused_control or retired or (item.domain == "sensor" and item.unique_id == limit_sensor):
             registry.async_remove(item.entity_id)
 
 

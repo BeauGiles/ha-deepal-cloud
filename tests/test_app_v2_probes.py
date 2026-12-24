@@ -118,46 +118,6 @@ def test_app_apigw_probes_use_the_app_apigw_prefix():
     assert all(path.startswith("/app-apigw/") for path, _, _ in client.calls)
 
 
-def _mqtt_client(read):
-    client = make_client({})
-    client.user_id = "U1"
-    client._mqtt_config_cache = {}
-    client._mqtt_token_cache = None
-
-    async def fake_token(*, force=False):
-        return "TOKEN"
-
-    client._mqtt_token = fake_token
-    client._mqtt_read_condition = read
-    return client
-
-
-def test_mqtt_request_test_reports_a_reply():
-    async def read(config, token, *, trace=None):
-        trace.update(connected=True, request_sent_after_s=0.4, get_res_after_s=1.2, get_res_signals=["soc"])
-        return {"soc": 83}
-
-    client = _mqtt_client(read)
-    trace = run(client.probe_mqtt_condition_request("CAR1"))
-    assert trace["result"] == "reply" and trace["get_res_after_s"] == 1.2
-    assert client.last_mqtt_request_test is trace
-
-
-def test_mqtt_request_test_never_raises():
-    async def read(config, token, *, trace=None):
-        raise DeepalApiError("MQTT broker rejected connection: rc=5")
-
-    trace = run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))
-    assert trace["result"] == "error" and "rc=5" in trace["error"]
-
-
-def test_mqtt_request_test_without_a_reply_says_so():
-    async def read(config, token, *, trace=None):
-        return {"soc": 83}
-
-    assert run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))["result"] == "pushes only"
-
-
 def test_cma_app_reads_are_reads_only_and_trimmed():
     def answer(path):
         if "get-my-tag" in path:
@@ -172,32 +132,3 @@ def test_cma_app_reads_are_reads_only_and_trimmed():
     assert set(out) == {"vehicle_model", "vehicle_manual", "message_tags"}
     assert out["message_tags"]["error"].startswith("DeepalApiError")
     assert len(out["vehicle_model"]["rows"]) < 10  # lists trimmed
-
-
-
-def test_mqtt_request_test_listen_ending_is_not_an_error():
-    # The S07 answers get/res with no signals and then nothing comes before the
-    # listen window ends: the read times out, which is the end of the test.
-    async def read(config, token, *, trace=None):
-        trace.update(connected=True, request_sent_after_s=0.65, get_res_after_s=1.01, get_res_signals=[])
-        raise TimeoutError
-
-    trace = run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))
-    assert trace["result"] == "empty reply, no report" and "error" not in trace
-
-
-def test_mqtt_request_test_no_reply_before_the_window_ends():
-    async def read(config, token, *, trace=None):
-        trace.update(connected=True, request_sent_after_s=0.65)
-        raise TimeoutError
-
-    trace = run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))
-    assert trace["result"] == "no reply" and "error" not in trace
-
-
-def test_mqtt_request_test_timeout_before_the_request_is_an_error():
-    async def read(config, token, *, trace=None):
-        raise TimeoutError
-
-    trace = run(_mqtt_client(read).probe_mqtt_condition_request("CAR1"))
-    assert trace["result"] == "error" and trace["error"].startswith("TimeoutError")

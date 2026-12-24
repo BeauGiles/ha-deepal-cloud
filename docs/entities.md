@@ -9,7 +9,7 @@ Entities are only created once your car reports the data they need, so you will 
 | Lock | Door lock (S07 and S05) |
 | Climate | Cabin climate (control on the S07 and S05, read-only on the E07 and while remote commands are off) |
 | Number | Charge limit (S07 only), Seat heater/ventilation level (S07 and S05) |
-| Switch | Charging schedule (S07 and S05), Charging schedule until full (S05 PHEV), Steering wheel heating (S07 and S05), Front defrost (experimental, only when the car's app offers defrost; not the S07), Longer live connection (S07 with live MQTT; a setting for Home Assistant, not the car) |
+| Switch | Charging schedule (S07 and S05), Charging schedule until full (S05 PHEV), Steering wheel heating (S07 and S05), Longer live connection (S07 with live MQTT; a setting for Home Assistant, not the car) |
 | Time | Charging schedule start/end (S07 and S05) |
 | Button | Refresh vehicle data (all cars), Flash lights and Honk horn (S07), Lower/Raise windows and Open/Close boot (S07 and S05) |
 | Image | Vehicle image (falls back to the Deepal logo when the picture is unavailable) |
@@ -44,9 +44,8 @@ Controls follow the car's feature list, the same list (`function-config`, `confL
 | Steering wheel heater | any code containing "steer" |
 | Charging schedule | `BatteryChargingPlan`, `#chargingScheduleStartTime` |
 | Charge limit | `BatteryMaxSoc`, `#chargeSet` |
-| Front defrost | any code containing "defrost" |
 
-An Australian S07 (2026-12-16) lists every control here except defrost.
+An Australian S07 (2026-12-16) lists every control here.
 
 The services below don't check the feature list. The one exception is `deepal.set_charge_window`: it acts on the Charging schedule switch, so it's only registered when that switch is created.
 

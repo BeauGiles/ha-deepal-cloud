@@ -488,9 +488,6 @@
       "boot_close": {
         "name": "Close boot"
       },
-      "mqtt_request_test": {
-        "name": "Test MQTT condition request"
-      },
       "sda_mqtt_listen": {
         "name": "Test MQTT listen"
       }
@@ -523,9 +520,6 @@
       },
       "steering_wheel_heating_control": {
         "name": "Steering wheel heating"
-      },
-      "front_defrost_control": {
-        "name": "Front defrost"
       },
       "charge_until_full": {
         "name": "Charging schedule until full"

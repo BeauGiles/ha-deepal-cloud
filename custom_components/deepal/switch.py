@@ -16,7 +16,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
-from .capabilities import capabilities_from, controls_available, filter_offered
+from .capabilities import controls_available, filter_offered
 from .charge_schedule import (
     async_change_phev_schedule,
     async_wait_for_schedule,
@@ -45,11 +45,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         # The S05 takes a different (MQTT) command, ported from
         # danperks/ha-deepal: "limited live use" there, not verified here.
         entities.extend(filter_offered(hass, coordinator, "switch", [(DeepalSteeringWheelHeatSwitch(coordinator), "steering_heat")]))
-    # Front defrost: REST only (no known MQTT command), and only when the car's
-    # feature list offers it. The S07's list has no defrost entry, its app has
-    # no defrost control, and the cloud rejects the command (HW_1_1_01_001).
-    if controls and not coordinator.vehicle_uses_mqtt and _offers_defrost(coordinator):
-        entities.append(DeepalFrontDefrostSwitch(coordinator))
     # A hybrid is only recognised once its MQTT data has given its model code.
     if uses_phev_plans(coordinator):
         entities.extend(filter_offered(hass, coordinator, "switch", [(DeepalChargeUntilFullSwitch(coordinator), "charge_schedule")]))
@@ -57,15 +52,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     if vehicle_uses_tlv(vehicle) and live_mqtt_enabled(entry.data | entry.options, vehicle):
         entities.append(DeepalLongLiveConnectionSwitch(coordinator))
     async_add_entities(entities)
-
-
-def _offers_defrost(coordinator: DeepalDataUpdateCoordinator) -> bool:
-    """Return whether the car's app feature list includes a defrost control.
-
-    Unlike the other controls, an unknown list means no defrost switch.
-    """
-    caps = capabilities_from(getattr(coordinator, "feature_codes", None))
-    return bool(caps and caps["defrost"])
 
 
 def _async_register_set_charge_window() -> None:
@@ -333,44 +319,3 @@ class DeepalSteeringWheelHeatSwitch(DeepalEntity, SwitchEntity):
             self.raise_command_reauth_required(err)
         except (DeepalApiError, DeepalCommandNotReady) as err:
             raise HomeAssistantError(f"Deepal steering wheel heating command failed: {err}") from err
-
-
-class DeepalFrontDefrostSwitch(DeepalEntity, SwitchEntity):
-    """Turn the front windshield defrost on or off (experimental, REST/S07 only).
-
-    Request shape ported from Sunek0/ha-deepal-alternative (MIT) - unconfirmed
-    end-to-end on a real car, same as that fork's own note, but built on the
-    same signed-command pattern already proven for doors/windows/trunk.
-    """
-
-    _attr_translation_key = "front_defrost_control"
-    _attr_name = "Front defrost"
-    _attr_icon = "mdi:car-defrost-front"
-
-    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
-        super().__init__(coordinator, "front_defrost_control")
-
-    @property
-    def is_on(self) -> bool | None:
-        value = (self.condition.get("hvac") or {}).get("defrostStatus")
-        return bool(value) if value is not None else None
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._async_control(enabled=True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._async_control(enabled=False)
-
-    async def _async_control(self, *, enabled: bool) -> None:
-        try:
-            await self.async_execute_command(
-                lambda: self.coordinator.client.control_defrost(
-                    vehicle_id=self.coordinator.vehicle_id,
-                    enabled=enabled,
-                ),
-                is_done=lambda: self.is_on is enabled,
-            )
-        except DeepalCommandAuthError as err:
-            self.raise_command_reauth_required(err)
-        except (DeepalApiError, DeepalCommandNotReady) as err:
-            raise HomeAssistantError(f"Deepal front defrost command failed: {err}") from err

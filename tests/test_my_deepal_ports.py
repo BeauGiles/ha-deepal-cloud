@@ -38,9 +38,9 @@ S07_CONF_LIST = [
 
 
 class TestCapabilities:
-    def test_s07_list_offers_every_control_but_defrost(self):
+    def test_s07_list_offers_every_control(self):
         caps = capabilities_from(S07_CONF_LIST)
-        assert {key for key, offered in caps.items() if not offered} == {"defrost"}
+        assert all(caps.values())
 
     def test_unknown_list_offers_everything(self):
         for codes in (None, [], {"confList": []}):

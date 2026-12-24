@@ -89,14 +89,14 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Cabin temperature, humidity | Yes | Yes | |
 | Climate set temperature | Yes | Yes | |
 | Climate on/off, defrost | Yes | Partly | Live `airStatus` and `frontDefrostStatus` read 1 in every report, so they aren't used. While pushes are fresh, a live `frontReqWindLevel` above 0 shows the climate on |
-| Seat heating and ventilation | Yes | No | Live sends 6 while REST says off |
+| Front seat heating and ventilation | Yes | Yes | Live 6 is off, 1 to 3 the level. A poll that repeats its old reading doesn't replace a live one |
 | Steering wheel heating | Yes | Yes | Live 1 is off and 2 is on |
 | Outside temperature | No | No | Live `environmentalTemp` reads 155 whatever the weather, so it isn't used |
 | Speed | No | Yes (beta) | Unknown 5 minutes after pushes stop |
 | Position (tracker) | Yes | Yes | Needs Vehicle location on |
 | Location sharing on/off | Yes | No | |
 | Power status | Yes | Yes | |
-| Vehicle status (In use, Parked) | Yes, at a vehicle refresh | Yes (beta) | Live `carStatus`; the refresh is skipped while pushes arrive |
+| Vehicle status (In use, Parked) | Yes, at a vehicle refresh | Yes (beta) | Live `carStatus`. In use means being driven: it comes with the first movement, not at power on. Use Power status for "switched on" |
 | Cabin fan level | No | Yes (beta) | Diagnostic; looks like the fan speed |
 | OTA updates, firmware version | Separate calls | No | |
 

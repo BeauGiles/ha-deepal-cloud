@@ -524,7 +524,9 @@ SENSORS: tuple[DeepalSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         # Undecoded upstream. On an AU S07 (2026-12-04 to 11) it read 1 for
         # every drive and 2 while parked, in step with the cabin climate.
-        # It only comes from the poll, so it lags the live Power status.
+        # "In use" means being driven, not switched on: over 57 drives (2026-12-15
+        # to 24) it came with the first movement or in a live report before it,
+        # 17 s to 4 min after Power status went on.
         path=("vehicleStatus", "status"),
         value_map={1: "In use", 2: "Parked"},
     ),

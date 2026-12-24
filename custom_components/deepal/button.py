@@ -32,8 +32,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
                 (DeepalHonkHornButton(coordinator), "flash_horn"),
             ]
         entities.extend(filter_offered(hass, coordinator, "button", controls))
-    if getattr(coordinator, "_live_session_is_tlv", False):
-        entities.append(DeepalMqttRequestTestButton(coordinator))
     if vehicle_uses_sda((coordinator.data or {}).get("vehicle") or {}):
         entities.append(DeepalSdaMqttListenButton(coordinator))
     async_add_entities(entities)
@@ -66,34 +64,6 @@ class DeepalRefreshButton(DeepalEntity, ButtonEntity):
                 return
             return
         await self.coordinator.async_refresh_vehicle()
-
-
-class DeepalMqttRequestTestButton(DeepalEntity, ButtonEntity):
-    """Diagnostics: ask the S07 for its condition once over MQTT and keep the result.
-
-    Sends one ``properties/get/req`` (which the S07 path otherwise never sends)
-    and records whether the car replied, how fast and with which signals. Only
-    on a press; it changes no setting, so there is nothing to switch back. The
-    result is on this button's attributes and in the diagnostics download.
-    """
-
-    _attr_translation_key = "mqtt_request_test"
-    _attr_name = "Test MQTT condition request"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
-        super().__init__(coordinator, "mqtt_request_test")
-
-    @property
-    def extra_state_attributes(self) -> dict | None:
-        trace = getattr(self.coordinator.client, "last_mqtt_request_test", None)
-        if not trace:
-            return None
-        return {key: trace.get(key) for key in ("started_at", "result", "request_sent_after_s", "get_res_after_s", "error")}
-
-    async def async_press(self) -> None:
-        await self.coordinator.client.probe_mqtt_condition_request(self.coordinator.vehicle_id)
-        self.async_write_ha_state()
 
 
 class DeepalSdaMqttListenButton(DeepalEntity, ButtonEntity):

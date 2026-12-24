@@ -71,7 +71,7 @@ Or go to **Settings -> Devices & services -> Add integration** and search for **
 - **Download diagnostics** on the device page: protocol detection, mapped and raw signals, and which signals no entity reads yet. With *Enable redacted API logging* on, it also holds the last 2000 cloud and MQTT exchanges (about 4 hours of charging or driving). VIN, plate, location and tokens are redacted.
 - Manual *Refresh vehicle data* button. On MQTT vehicles it wakes a car whose last report is stale, at most once per 5 minutes; the periodic poll never wakes the car.
 
-Commands run one at a time in order (up to four queued). Open/closed buttons have no confirmation prompt at integration level; if you want one, set a confirmation on the dashboard card's tap action.
+Commands run one at a time in order (up to eight at once). Open/closed buttons have no confirmation prompt at integration level; if you want one, set a confirmation on the dashboard card's tap action.
 
 ✅ supported · 🧪 experimental (inferred from one car's report) · ◐ only on cars that report it · ➖ not available
 
@@ -131,13 +131,11 @@ These need **Enable remote commands** and your control PIN, set during setup or 
 | Charge limit | ✅ | ➖ | ➖ |
 | Charging schedule | ✅ | 🧪¹ ² | ➖ |
 | Seat heating/ventilation level, steering wheel heater | ✅ | 🧪¹ | ➖ |
-| Front defrost | ➖⁴ | ➖ | ➖ |
 | Manual refresh (wakes a stale car) | ✅ | ✅ | ➖³ |
 
 ¹ Opt-in, and untested on a real S05.
 ² A schedule set in the Deepal app or on an S05 PHEV can only be changed there. See [Known limitations](docs/troubleshooting.md#known-limitations).
 ³ The E07 uses a REST endpoint, which doesn't need a wake request.
-⁴ The S07 has no remote defrost: its app has no control for it and Changan's cloud rejects the command. An experimental switch (request shape from [Sunek0/ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative), MIT) is still created for any REST car whose app feature list includes defrost.
 
 > [!CAUTION]
 > Commands act on a real car. You are responsible for how you use them and for any automations you build on them.

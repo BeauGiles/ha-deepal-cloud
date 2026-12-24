@@ -8,14 +8,19 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 - **S07: Cabin climate's target moves in whole degrees.** The car drops the half: 23.5 °C came back as 23 °C.
 - **S07: Boot updates live.** With live MQTT on, it changes as soon as the car reports it instead of at the next poll.
+- **S07: seat heating and ventilation update live.** They used to wait for the next poll.
+- **Up to eight commands can wait their turn**, up from four, so a scene can set the climate, seats and steering wheel together.
 
 ### Removed
 
 - **S07: the Front boot sensor.** It was showing the rear boot, which **Boot** now covers. Anything that used Front boot should use Boot instead.
+- **The Front defrost switch.** Changan's cloud refuses both known versions of the command on an S07, and no car is known to accept it. The S07 has not had the switch since 0.4.7-beta14.
+- **S07: the Test MQTT condition request button.** The car answers the request with nothing, so there is nothing left to test.
 
 ### Fixed
 
 - **The target temperature no longer jumps back for a few seconds when the climate starts.** The car's old target showed until it answered.
+- **S07: Position lamp no longer flicks on and off when the car is switched on.** The car blinks the lamps as it starts, so the sensor waits 10 seconds.
 
 ## [0.5.1-beta18] - 2026-12-24
 
