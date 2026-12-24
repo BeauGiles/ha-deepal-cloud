@@ -151,7 +151,9 @@ class TestClimateMqttRouting:
         # non-comparable fake object, so swap in real, comparable values to
         # test supported_features' own branching rather than the stub.
         class _FakeFeature:
-            TARGET_TEMPERATURE = "target_temperature"
+            TARGET_TEMPERATURE = 1
+            TURN_OFF = 128
+            TURN_ON = 256
 
             def __new__(cls, value):
                 return "none" if value == 0 else value
@@ -162,7 +164,7 @@ class TestClimateMqttRouting:
         assert unsupported.supported_features == "none"
 
         supported = self._entity(_FakeCoordinator(mqtt=True, mqtt_commands_supported=True, commands_enabled=True))
-        assert supported.supported_features == "target_temperature"
+        assert supported.supported_features == 1 | 128 | 256  # climate.turn_on needs its own flag
 
     def test_raise_if_read_only_only_blocks_unsupported_mqtt(self):
         unsupported = self._entity(_FakeCoordinator(mqtt=True, mqtt_commands_supported=False))

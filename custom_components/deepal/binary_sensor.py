@@ -18,7 +18,12 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import POWER_READY, door_locked
-from .const import CONF_LOW_TYRE_PRESSURE_KPA, DEFAULT_LOW_TYRE_PRESSURE_KPA
+from .const import (
+    CONF_LOW_TYRE_PRESSURE_KPA,
+    DEFAULT_LOW_TYRE_PRESSURE_KPA,
+    live_mqtt_enabled,
+    vehicle_uses_tlv,
+)
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 from .gating import async_add_supported
@@ -611,6 +616,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         [(DeepalBinarySensor(coordinator, description), _binary_supported(description)) for description in BINARY_SENSORS],
         "binary_sensor",
     )
+    vehicle = (coordinator.data or {}).get("vehicle") or {}
+    if vehicle_uses_tlv(vehicle) and live_mqtt_enabled(entry.data | entry.options, vehicle):
+        async_add_entities([DeepalAwakeBinarySensor(coordinator)])
+
+
+class DeepalAwakeBinarySensor(DeepalEntity, BinarySensorEntity):
+    """S07: whether the car is awake and sending live data.
+
+    Turns on at the first live message and off at the first poll after two
+    minutes without one.
+    """
+
+    _attr_translation_key = "awake"
+    _attr_name = "Awake"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
+        super().__init__(coordinator, "awake")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.car_awake
 
 
 class DeepalBinarySensor(DeepalEntity, BinarySensorEntity):

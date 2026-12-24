@@ -2242,6 +2242,8 @@ class DeepalClient:
     absolute_humidity: bool = False
     #: How many polls and commands hold or want the one MQTT connection.
     _mqtt_exclusive_users: int = 0
+    #: The broker's TLS settings, once loaded (see _mqtt_tls_context).
+    _tls_context: ssl.SSLContext | None = None
     #: Set to end the current live connection early (see end_live_session).
     _mqtt_live_stop: bool = False
 
@@ -2612,25 +2614,36 @@ class DeepalClient:
     async def _refresh_bearer_token(self, stale_access_token: str | None) -> bool:
         """Refresh the bearer token for the _post expired-token retry.
 
-        Coalesces concurrent refreshes behind a lock: if another task already
-        refreshed while this one waited (the stored token no longer matches the
-        one the failed request used), skip the refresh and let the caller retry
-        with the fresh token. Returns whether a usable token is now in place; a
+        If another task has already refreshed (the stored token no longer matches
+        the one the failed request used), skip the refresh and let the caller
+        retry with the fresh token. Returns whether a usable token is now in place; a
         failed refresh returns False so the caller raises the original auth error.
         """
-        async with self._token_refresh_lock:
-            if (self.tokens.access_token or "") != (stale_access_token or ""):
-                return True
-            try:
-                await self.refresh_tokens()
-            except DeepalApiError:
-                return False
-            if self.on_tokens_refreshed is not None:
-                self.on_tokens_refreshed()
+        if (self.tokens.access_token or "") != (stale_access_token or ""):
             return True
+        try:
+            await self.refresh_tokens()
+        except DeepalApiError:
+            return False
+        if self.on_tokens_refreshed is not None:
+            self.on_tokens_refreshed()
+        return True
 
     async def refresh_tokens(self) -> DeepalTokens:
-        """Refresh the bearer token using the captured app endpoint."""
+        """Refresh the bearer token using the captured app endpoint.
+
+        One at a time: the poll, a command and the live session can all find
+        the token expired at once, and a second refresh would send a refresh
+        token the first one has already used. A caller that waited while
+        another one refreshed uses that result.
+        """
+        before = self.tokens.access_token
+        async with self._token_refresh_lock:
+            if self.tokens.access_token != before:
+                return self.tokens
+            return await self._refresh_tokens_locked()
+
+    async def _refresh_tokens_locked(self) -> DeepalTokens:
         if not self.tokens.refresh_token:
             raise DeepalAuthError("No refresh token is available")
         data = await self._post(
@@ -2915,13 +2928,8 @@ class DeepalClient:
         if not vin:
             raise DeepalApiError("No VIN available for the vota OTA service")
         base = "/app-apigw/ota-service/api/vota/v1/firmware/changan"
-        reads = {
-            "current_version": "current-version",
-            "latest_version": "latest-version",
-            "upgrade_status": "get-upgrade-status",
-        }
         out: dict[str, Any] = {}
-        for name, leaf in reads.items():
+        for name, leaf in VOTA_READS.items():
             try:
                 out[name] = await self._probe_app_apigw(f"{base}/{leaf}", method="GET", query={"vin": vin})
             except Exception as err:  # noqa: BLE001 - diagnostics must never fail
@@ -3236,11 +3244,17 @@ class DeepalClient:
         base = "/app-apigw/ota-service/api/vota/v1/firmware/changan"
         out: dict[str, Any] = {}
         failures = 0
-        for name, leaf in VOTA_READS.items():
-            try:
-                out[name] = await self._probe_app_apigw(f"{base}/{leaf}", method="GET", query={"vin": vin})
-            except DeepalApiError:
+        answers = await asyncio.gather(
+            *(self._probe_app_apigw(f"{base}/{leaf}", method="GET", query={"vin": vin}) for leaf in VOTA_READS.values()),
+            return_exceptions=True,
+        )
+        for name, answer in zip(VOTA_READS, answers, strict=True):
+            if isinstance(answer, DeepalApiError):
                 failures += 1
+            elif isinstance(answer, BaseException):
+                raise answer
+            else:
+                out[name] = answer
         if failures == len(VOTA_READS):
             raise DeepalApiError("vota OTA service returned no data")
         return out
@@ -3363,7 +3377,7 @@ class DeepalClient:
             client_id = settings.get("client_id") or str(self.user_id or "")
             username = settings.get("username") or client_id
 
-            context = await asyncio.to_thread(ssl.create_default_context) if use_tls else None
+            context = await self._mqtt_tls_context() if use_tls else None
             reader, writer = await asyncio.wait_for(
                 asyncio.open_connection(host, port, ssl=context, server_hostname=host if use_tls else None),
                 timeout=15,
@@ -4209,6 +4223,13 @@ class DeepalClient:
         self.last_mqtt_topics = self._mqtt_topic_summary(((config.get("mqttConnectionInfos") or [None])[0]) or {})
         return route
 
+    async def _mqtt_tls_context(self) -> ssl.SSLContext:
+        """The TLS settings for the broker, loaded once: the live session reconnects every few minutes."""
+        if self._tls_context is None:
+            # Loading the system trust store is blocking I/O; keep it off the event loop.
+            self._tls_context = await asyncio.to_thread(ssl.create_default_context)
+        return self._tls_context
+
     @asynccontextmanager
     async def _mqtt_session(
         self, route: _MqttRoute, token: str, *, trace: dict[str, Any] | None = None
@@ -4218,8 +4239,7 @@ class DeepalClient:
         The broker allows one connection per account, so hold the connection
         lock around this.
         """
-        # Loading the system trust store is blocking I/O; keep it off the event loop.
-        context = await asyncio.to_thread(ssl.create_default_context)
+        context = await self._mqtt_tls_context()
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(route.host, route.port, ssl=context, server_hostname=route.host),
             timeout=15,
