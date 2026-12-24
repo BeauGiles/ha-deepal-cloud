@@ -36,9 +36,11 @@ from .const import (
     APP_ID_DEEPAL,
     CA_BASE_URL,
     DEFAULT_GATEWAY,
+    LIVE_VALUES_STALE_SECONDS,
     MQTT_CONFIG_TTL,
     MQTT_LIVE_SESSION_DURATION,
     MQTT_LIVE_SILENCE_LIMIT,
+    MQTT_LIVE_STEADY_SECONDS,
     MQTT_LIVE_YIELD_CHECK_SECONDS,
     MQTT_TOKEN_TTL,
     REQUEST_ENCRYPTION_PUBLIC_KEY,
@@ -2560,6 +2562,7 @@ class DeepalClient(DiagnosticProbes):
         duration: float = MQTT_LIVE_SESSION_DURATION,
         tlv: bool = False,
         on_event: Callable[[dict[str, Any]], None] | None = None,
+        on_steady: Callable[[], None] | None = None,
     ) -> None:
         """Keep one MQTT connection open and push every condition update.
 
@@ -2572,7 +2575,8 @@ class DeepalClient(DiagnosticProbes):
         Literal ``MQTT`` vehicles (S05), and with ``tlv`` the S07: then it only
         listens (no condition request is published) and ``on_condition`` gets
         a partial overlay for the REST condition (see _tlv_condition_overlay)
-        rather than a full condition. Not meant for an SDA-MQTT (E07) vehicle,
+        rather than a full condition. ``on_steady`` is called once the
+        connection has held for MQTT_LIVE_STEADY_SECONDS. Not meant for an SDA-MQTT (E07) vehicle,
         which this integration has no evidence supports it.
         """
         self._mqtt_live_stop = False
@@ -2582,7 +2586,7 @@ class DeepalClient(DiagnosticProbes):
             config = await self._mqtt_config(vehicle_id)
             token = await self._mqtt_token()
             await self._mqtt_read_condition_stream(
-                config, token, on_condition, duration, tlv=tlv, on_event=on_event
+                config, token, on_condition, duration, tlv=tlv, on_event=on_event, on_steady=on_steady
             )
         except DeepalApiError:
             self._invalidate_mqtt_caches()
@@ -3079,6 +3083,7 @@ class DeepalClient(DiagnosticProbes):
         *,
         tlv: bool = False,
         on_event: Callable[[dict[str, Any]], None] | None = None,
+        on_steady: Callable[[], None] | None = None,
     ) -> None:
         """Connect/login/subscribe once (same flow as _mqtt_read_condition),
         then keep reading for ``duration`` seconds, pushing a merged condition
@@ -3112,9 +3117,12 @@ class DeepalClient(DiagnosticProbes):
                 secret_key: str | None = None
                 accumulated: dict[str, Any] = {}
                 deadline = time.monotonic() + duration
-                last_ping = last_heard = time.monotonic()
+                started = last_ping = last_heard = last_push = time.monotonic()
 
                 while time.monotonic() < deadline:
+                    if on_steady is not None and time.monotonic() - started >= MQTT_LIVE_STEADY_SECONDS:
+                        on_steady()
+                        on_steady = None
                     if time.monotonic() - last_ping >= _MQTT_PING_INTERVAL_SECONDS:
                         # Without this the broker drops the session after about
                         # 90 s of client silence, long before the cycle ends.
@@ -3174,6 +3182,12 @@ class DeepalClient(DiagnosticProbes):
                                 # No telemetry: passing it on would restamp the
                                 # last values as live, so they'd never expire.
                                 continue
+                            if time.monotonic() - last_push >= LIVE_VALUES_STALE_SECONDS:
+                                # Start afresh, as a new connection does: the speed or
+                                # pack power from before the car went quiet is no
+                                # longer true, and this push may not replace it.
+                                accumulated.clear()
+                            last_push = time.monotonic()
                             drop_stale_warning_lights(accumulated, params)
                             accumulated.update(params)
                             overlay = _tlv_condition_overlay(accumulated, self.drive_side)

@@ -10,9 +10,10 @@ from datetime import time as dt_time
 
 import pytest
 
-from custom_components.deepal import api as api_module, mqtt_packets
+from custom_components.deepal import api as api_module
 from custom_components.deepal import config_flow as config_flow_module
 from custom_components.deepal import coordinator as coordinator_module
+from custom_components.deepal import mqtt_packets
 from custom_components.deepal import time as time_module
 from custom_components.deepal.api import DeepalApiError, DeepalClient, is_transient_error
 from custom_components.deepal.coordinator import DeepalDataUpdateCoordinator

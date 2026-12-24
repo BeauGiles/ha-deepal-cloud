@@ -74,6 +74,13 @@
           "start_over": "Ga terug om de code opnieuw te verzenden of het mobiele nummer te wijzigen. Je kunt de code leeg laten."
         }
       },
+      "vehicle": {
+        "title": "Kies een auto",
+        "description": "Dit account heeft meer dan één auto die nog niet in Home Assistant staat. Kies welke je wilt toevoegen. Voer deze configuratie opnieuw uit om er nog een toe te voegen.",
+        "data": {
+          "vehicle_id": "Auto"
+        }
+      },
       "commands": {
         "title": "Opdrachten op afstand",
         "description": "Met opdrachten op afstand kan Home Assistant dingen bedienen zoals de klimaatregeling, het laden, de sloten en de ramen. Laat ze uitgeschakeld als je alleen voertuiggegevens wilt lezen. De bedieningspincode is dezelfde pincode die je voor de bediening op afstand in de Deepal-app gebruikt.",
@@ -100,7 +107,8 @@
     },
     "abort": {
       "reauth_successful": "Deepal is weer verbonden. Home Assistant gaat de gegevens van je voertuig weer verversen.",
-      "reconfigure_successful": "Opnieuw ingelogd. Home Assistant heeft de integratie herladen met de nieuwe sessie en ondertekeningssleutel voor opdrachten."
+      "reconfigure_successful": "Opnieuw ingelogd. Home Assistant heeft de integratie herladen met de nieuwe sessie en ondertekeningssleutel voor opdrachten.",
+      "already_configured": "Alle auto's van dit account zijn al ingesteld in Home Assistant."
     }
   },
   "options": {
@@ -138,7 +146,8 @@
       "qr_auth_failed": "Deze QR-code kon niet worden geautoriseerd. Open het scherm voor locatietoestemming op de auto opnieuw en plak de nieuwe URL.",
       "pin_required": "Voer je bedieningspincode in of laat opdrachten op afstand uitgeschakeld.",
       "pin_invalid": "Changan heeft deze pincode niet geaccepteerd. Controleer of deze overeenkomt met de bedieningspincode in de Deepal-app voor dit account.",
-      "pin_check_failed": "Kon Changan niet bereiken om deze pincode te controleren (netwerk, server of limiet). Er is niets opgeslagen; probeer het over een minuut opnieuw."
+      "pin_check_failed": "Kon Changan niet bereiken om deze pincode te controleren (netwerk, server of limiet). Er is niets opgeslagen; probeer het over een minuut opnieuw.",
+      "qr_unreachable": "Changan is niet bereikbaar om de QR-code te autoriseren (netwerk, server of aanvraaglimiet). Probeer het over een minuut opnieuw."
     }
   },
   "issues": {
@@ -157,7 +166,8 @@
       "title": "Deepal-locatietoestemming staat uit",
       "fix_flow": {
         "error": {
-          "qr_auth_failed": "Deze QR-code kon niet worden geautoriseerd. Open het scherm voor locatietoestemming op de auto opnieuw en plak de nieuwe URL."
+          "qr_auth_failed": "Deze QR-code kon niet worden geautoriseerd. Open het scherm voor locatietoestemming op de auto opnieuw en plak de nieuwe URL.",
+          "qr_unreachable": "Changan is niet bereikbaar om de QR-code te autoriseren (netwerk, server of aanvraaglimiet). Probeer het over een minuut opnieuw."
         },
         "step": {
           "authorize": {
@@ -187,6 +197,23 @@
       "options": {
         "ca": "Deepal-app",
         "changan": "Changan Connect-app (experimenteel)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "ac_status": {
+        "state": {
+          "off": "Uit",
+          "heat_cool": "Aan"
+        }
+      },
+      "charging_type": {
+        "state": {
+          "none": "Geen",
+          "ac": "AC",
+          "dc": "DC"
+        }
       }
     }
   }

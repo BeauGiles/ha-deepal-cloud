@@ -56,7 +56,7 @@ Or in HACS, open the three-dot menu, choose **Custom repositories**, add `https:
 
 [![Open your Home Assistant instance and start setting up Changan Deepal Cloud.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=deepal)
 
-Or go to **Settings -> Devices & services -> Add integration** and search for **Changan Deepal Cloud**. Log in with an email code, SMS code or password (experimental), using the same account as the official Deepal app. Remote commands are optional and need the app's control PIN.
+Or go to **Settings -> Devices & services -> Add integration** and search for **Changan Deepal Cloud**. Log in with an email code, SMS code or password (experimental), using the same account as the official Deepal app. Remote commands are optional and need the app's control PIN. If the account has more than one car, choose which to add, then run it again for the next one.
 
 > [!TIP]
 > **Use a separate Deepal account for Home Assistant**, with the car shared to it from your main account. Changan allows one session per account, so sharing one account between the app and Home Assistant keeps logging one of them out. [Here's how to set it up](docs/troubleshooting.md#a-separate-account-for-home-assistant).

@@ -145,10 +145,15 @@ class DeepalVehicleImage(DeepalEntity, ImageEntity):
         )
 
     async def _async_fetch_api_image(self) -> bytes | None:
-        """Download and validate the API image; any failure leaves the fallback."""
-        url = self._source_url
-        if not url:
-            return None
+        """Download the API image, again if its address changed meanwhile."""
+        while url := self._source_url:
+            data = await self._async_download(url)
+            if self._source_url == url:
+                return data
+        return None
+
+    async def _async_download(self, url: str) -> bytes | None:
+        """Download and validate one image; any failure leaves the fallback."""
         try:
             async with self._session.get(
                 url, timeout=aiohttp.ClientTimeout(total=API_IMAGE_FETCH_TIMEOUT)

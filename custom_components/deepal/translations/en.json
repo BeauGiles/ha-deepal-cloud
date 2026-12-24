@@ -74,6 +74,13 @@
           "start_over": "Go back to resend the code or change the mobile number. You can leave the code blank."
         }
       },
+      "vehicle": {
+        "title": "Choose a car",
+        "description": "This account has more than one car that isn't in Home Assistant yet. Choose one to add. To add another, run this setup again.",
+        "data": {
+          "vehicle_id": "Car"
+        }
+      },
       "commands": {
         "title": "Remote commands",
         "description": "Remote commands let Home Assistant control things like climate, charging, locks, and windows. Leave them disabled if you only want read-only vehicle data. The control PIN is the same PIN used for remote controls in the Deepal app.",
@@ -100,7 +107,8 @@
     },
     "abort": {
       "reauth_successful": "Deepal is connected again. Home Assistant will resume refreshing your vehicle data.",
-      "reconfigure_successful": "Logged in again. Home Assistant has reloaded the integration with the fresh session and command-signing key."
+      "reconfigure_successful": "Logged in again. Home Assistant has reloaded the integration with the fresh session and command-signing key.",
+      "already_configured": "Every car on this account is already set up in Home Assistant."
     }
   },
   "options": {
@@ -138,7 +146,8 @@
       "qr_auth_failed": "Could not authorise that QR code. Open the location permission screen on the car again and paste the new URL.",
       "pin_required": "Enter your control PIN, or leave remote commands disabled.",
       "pin_invalid": "Changan didn't accept this PIN. Check it matches the control PIN set in the Deepal app for this account.",
-      "pin_check_failed": "Couldn't reach Changan to check this PIN (network, server or rate limit). Nothing was saved; try again in a minute."
+      "pin_check_failed": "Couldn't reach Changan to check this PIN (network, server or rate limit). Nothing was saved; try again in a minute.",
+      "qr_unreachable": "Couldn't reach Changan to authorise the QR code (network, server or rate limit). Try again in a minute."
     }
   },
   "entity": {
@@ -568,7 +577,8 @@
       "title": "Deepal location permission is off",
       "fix_flow": {
         "error": {
-          "qr_auth_failed": "Could not authorise that QR code. Open the location permission screen on the car again and paste the new URL."
+          "qr_auth_failed": "Could not authorise that QR code. Open the location permission screen on the car again and paste the new URL.",
+          "qr_unreachable": "Couldn't reach Changan to authorise the QR code (network, server or rate limit). Try again in a minute."
         },
         "step": {
           "authorize": {

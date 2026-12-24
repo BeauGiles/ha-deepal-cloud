@@ -79,6 +79,14 @@ LOGIN_METHOD_OPTIONS = {
 }
 
 
+def _vehicle_label(vehicle: dict[str, Any]) -> str:
+    """Name a car well enough to tell two of the same model apart."""
+    names = [vehicle.get("carName"), vehicle.get("modelName") or vehicle.get("modelCode")]
+    name = " ".join(dict.fromkeys(str(part) for part in names if part)) or "Deepal"
+    vin = str(vehicle.get("vin") or "")
+    return f"{name} (VIN …{vin[-6:]})" if vin else name
+
+
 class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Deepal."""
 
@@ -448,9 +456,31 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Carry on after a successful login: update the entry, or set up a new one."""
         if self._reauth_entry is not None:
             return await self._async_finish_reauth(login, vehicles, info, code_step=code_step)
-        self._login_result = {"login": login, "vehicles": vehicles, "info": info}
-        if vehicle_uses_mqtt(vehicles[0]) and not vehicle_supports_mqtt_commands(vehicles[0]):
-            return await self._async_create_login_entry(login, vehicles, info, enable_commands=False, control_pin="")
+        configured = self._async_current_ids()
+        new = [vehicle for vehicle in vehicles if str(vehicle["carId"]) not in configured]
+        if not new:
+            return self.async_abort(reason="already_configured")
+        self._login_result = {"login": login, "vehicles": new, "info": info}
+        if len(new) > 1:
+            return await self.async_step_vehicle()
+        return await self._async_vehicle_chosen(new[0])
+
+    async def async_step_vehicle(self, user_input: dict[str, Any] | None = None):
+        """Choose which of the account's cars to add; each one is its own entry."""
+        cars = {str(vehicle["carId"]): vehicle for vehicle in self._login_result["vehicles"]}
+        if user_input is not None:
+            return await self._async_vehicle_chosen(cars[user_input[CONF_VEHICLE_ID]])
+        labels = {car_id: _vehicle_label(vehicle) for car_id, vehicle in cars.items()}
+        schema = vol.Schema({vol.Required(CONF_VEHICLE_ID, default=next(iter(labels))): vol.In(labels)})
+        return self.async_show_form(step_id="vehicle", data_schema=schema)
+
+    async def _async_vehicle_chosen(self, vehicle: dict[str, Any]):
+        """Ask about remote commands, or finish when this car has none."""
+        self._login_result["vehicle"] = vehicle
+        if not vehicle_supports_commands(vehicle):
+            return await self._async_create_login_entry(
+                self._login_result["login"], vehicle, self._login_result["info"], enable_commands=False, control_pin=""
+            )
         return await self.async_step_commands()
 
     async def async_step_commands(self, user_input: dict[str, Any] | None = None):
@@ -463,11 +493,11 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors[CONF_CONTROL_PIN] = "pin_required"
             else:
                 login = self._login_result["login"]
-                vehicles = self._login_result["vehicles"]
+                vehicle = self._login_result["vehicle"]
                 info = self._login_result["info"]
                 return await self._async_create_login_entry(
                     login,
-                    vehicles,
+                    vehicle,
                     info,
                     enable_commands=enable_commands,
                     control_pin=control_pin,
@@ -484,18 +514,17 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def _async_create_login_entry(
         self,
         login: dict[str, Any],
-        vehicles: list[dict[str, Any]],
+        vehicle: dict[str, Any],
         info: dict[str, Any],
         *,
         enable_commands: bool,
         control_pin: str,
     ):
         """Create a config entry from a successful app login."""
-        vehicle = vehicles[0]
         vehicle_id = str(vehicle["carId"])
         await self.async_set_unique_id(vehicle_id)
         self._abort_if_unique_id_configured()
-        commands_ok = not vehicle_uses_mqtt(vehicle) or vehicle_supports_mqtt_commands(vehicle)
+        commands_ok = vehicle_supports_commands(vehicle)
         data = {
             CONF_VEHICLE_ID: vehicle_id,
             CONF_ACCESS_TOKEN: login["token"],
@@ -561,11 +590,11 @@ class DeepalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             new_data.pop(CONF_CONTROL_PIN, None)
         # rcToken is session-derived. A stored control PIN can mint a fresh rcToken later.
         new_data.pop(CONF_RC_TOKEN, None)
-        return self.async_update_reload_and_abort(
-            self._reauth_entry,
-            data_updates=new_data,
-            reason="reconfigure_successful" if self._reconfiguring else "reauth_successful",
-        )
+        # Not async_update_reload_and_abort: Home Assistant logs a warning when an
+        # entry with an update listener uses it, and it can't remove old keys.
+        self.hass.config_entries.async_update_entry(self._reauth_entry, data=new_data)
+        self.hass.config_entries.async_schedule_reload(self._reauth_entry.entry_id)
+        return self.async_abort(reason="reconfigure_successful" if self._reconfiguring else "reauth_successful")
 
     @staticmethod
     @callback
@@ -647,8 +676,8 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
                     if coordinator is None:
                         raise DeepalApiError("Deepal entry is not loaded")
                     await coordinator.async_authorize_qr_code(qr_auth_url)
-                except (DeepalApiError, HomeAssistantError):
-                    errors[CONF_QR_AUTH_URL] = "qr_auth_failed"
+                except (DeepalApiError, HomeAssistantError) as err:
+                    errors[CONF_QR_AUTH_URL] = "qr_unreachable" if is_transient_error(err) else "qr_auth_failed"
                 else:
                     return self.async_create_entry(title="", data=options)
             else:

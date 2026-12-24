@@ -29,7 +29,8 @@ def test_expected_languages_present():
 def test_same_keys_as_english(language):
     # Entity names are deliberately left in English (Home Assistant falls back
     # to en.json) so entity IDs and documented cards stay the same everywhere.
-    english = {k for k, _ in flatten(load("en")) if not k.startswith("entity.")}
+    # Their states don't affect either, so those are translated.
+    english = {k for k, _ in flatten(load("en")) if not (k.startswith("entity.") and k.endswith(".name"))}
     translated = {k for k, _ in flatten(load(language))}
     assert translated == english
 
