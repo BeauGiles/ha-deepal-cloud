@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta17] - 2026-12-24
+
 ### Fixed
 
 - **S07: the front door and window sensors are on the correct side in right-hand-drive cars.** The car lists the driver's side first, which was read as the left. The windows were always swapped, and the doors swapped whenever the poll was newer than the live data. If an automation or dashboard uses a front left or front right sensor, check that it still names the side you want.
