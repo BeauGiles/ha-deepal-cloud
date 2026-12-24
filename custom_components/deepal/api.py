@@ -1589,8 +1589,8 @@ def _relative_humidity(raw: Any, cabin_c: float | None) -> float | None:
     return round(min(100.0, 100 * absolute / saturation), 1)
 
 
-def _s05_seat_level(value: Any) -> int | None:
-    """S05 seat gear over MQTT: 0-3, with 6 also meaning off. Anything else is no reading."""
+def _live_seat_level(value: Any) -> int | None:
+    """S05 and S07 seat gear over MQTT: 0-3, with 6 also meaning off. Anything else is no reading."""
     level = _as_int(value)
     if level == 6:
         return 0
@@ -1636,14 +1636,14 @@ def _mqtt_condition_from_params(
     )
     seat_left, seat_right = _front_pair(
         {
-            "level": _s05_seat_level(params.get("driverSeatHeatStatus")),
-            "heatStatus": _s05_seat_level(params.get("driverSeatHeatStatus")),
-            "ventStatus": _s05_seat_level(params.get("driverSeatAirStatus")),
+            "level": _live_seat_level(params.get("driverSeatHeatStatus")),
+            "heatStatus": _live_seat_level(params.get("driverSeatHeatStatus")),
+            "ventStatus": _live_seat_level(params.get("driverSeatAirStatus")),
         },
         {
-            "level": _s05_seat_level(params.get("passengerSeatHeatStatus")),
-            "heatStatus": _s05_seat_level(params.get("passengerSeatHeatStatus")),
-            "ventStatus": _s05_seat_level(params.get("passengerSeatAirStatus")),
+            "level": _live_seat_level(params.get("passengerSeatHeatStatus")),
+            "heatStatus": _live_seat_level(params.get("passengerSeatHeatStatus")),
+            "ventStatus": _live_seat_level(params.get("passengerSeatAirStatus")),
         },
         drive_side,
         legacy_driver_left=False,
@@ -1900,6 +1900,10 @@ _TLV_MAPPED_KEYS = frozenset(
         "totalVoltage",
         "frontReqWindLevel",
         "steeringWheelHeating",
+        "driverSeatHeatStatus",
+        "driverSeatAirStatus",
+        "passengerSeatHeatStatus",
+        "passengerSeatAirStatus",
     }
 )
 
@@ -1969,8 +1973,7 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
     Only fields whose MQTT value was checked against the REST condition on a
     real AU S07 (2026-12) are mapped; everything else keeps coming from the
     REST poll. Deliberately left out because the encodings differ from REST:
-    ``trunk`` (MQTT 3 while REST said 0), the seat heat/vent levels (6 vs 0),
-    the rear door locks (3) and
+    ``trunk`` (MQTT 3 while REST said 0), the rear door locks (3) and
     ``chargeStatus`` (1 while REST said 6). The gun states are translated (see
     ``_live_plug_state``): on an AU S07 (2026-12-11) REST still said charging,
     gun connected and 89 minutes left after unplugging and driving off, while
@@ -2072,6 +2075,16 @@ def _tlv_condition_overlay(params: dict[str, Any], drive_side: str | None = None
             "trunk": _open_or_closed(params.get("energytrunk")),
         },
         "window": window,
+        # Checked on an AU S07 (2026-12-24): each signal followed its own
+        # control, 1 to 3 is the level and 6 is off. REST keeps the driver under
+        # leftFront whatever the drive side (see add_seat_roles).
+        "seat": {
+            position: {
+                "heatStatus": _live_seat_level(params.get(f"{role}SeatHeatStatus")),
+                "ventStatus": _live_seat_level(params.get(f"{role}SeatAirStatus")),
+            }
+            for position, role in (("leftFront", "driver"), ("rightFront", "passenger"))
+        },
         "lamp": {
             "highBeam": _as_int(params.get("highBeam")),
             "lowBeam": _as_int(params.get("lowBeam")),
@@ -2303,7 +2316,6 @@ class DeepalClient:
         self.cac_token = cac_token
         self.user_id = user_id
         self.last_mqtt_topics: list[dict[str, Any]] | None = None
-        self.last_mqtt_request_test: dict[str, Any] | None = None
         self.last_sda_mqtt_probe: dict[str, Any] | None = None
         self.last_mqtt_model_code: str | None = None
         # The broker only accepts one connection per client id (the device's
@@ -2849,10 +2861,8 @@ class DeepalClient:
         The official app (v1.12.0) calls ``vehicle/function-config`` and a ``/v2``
         variant, which list the functions a car supports. Confirmed on an S07:
         v1 takes ``{"vehicleId"}`` and returns the feature codes under ``confList``;
-        v2 is a 404. The result is reported in the diagnostics download, and the
-        front defrost switch (``switch.py``) is only created when a ``confList``
-        code contains "defrost". Code names differ between cars (``FrontDefrostSW``,
-        ``#frontDefrost``), so match loosely.
+        v2 is a 404. The result is reported in the diagnostics download, and
+        ``capabilities.py`` uses it to leave out controls a car doesn't have.
         """
         path = "/intl-app-gw/intl-app-user/api/vehicle/function-config" + ("/v2" if v2 else "")
         return await self._post(path, {"vehicleId": vehicle_id})
@@ -3518,48 +3528,6 @@ class DeepalClient:
             raise DeepalApiError(f"MQTT telemetry got no answer: {type(err).__name__}: {err}") from err
         return condition
 
-    async def probe_mqtt_condition_request(self, vehicle_id: str) -> dict[str, Any]:
-        """Ask the car for its condition once over MQTT and report what happened.
-
-        Diagnostics only, started by a button, never on a schedule. Sends the same
-        ``properties/get/req`` the S05 poll uses, which the S07 path otherwise
-        never sends, then listens for up to about 18 seconds. Takes the one MQTT
-        connection, so a live session cycle pauses meanwhile. Reports timings,
-        topics without device IDs and signal names only, no values. Never raises.
-        """
-        trace: dict[str, Any] = {"started_at": datetime.now(UTC).isoformat(timespec="seconds")}
-        try:
-            if not self.user_id:
-                raise DeepalApiError("MQTT requires user id; reauthenticate the integration")
-            config = await self._mqtt_config(vehicle_id)
-            token = await self._mqtt_token()
-            condition = await self._mqtt_read_condition(config, token, trace=trace)
-            if "get_res_after_s" in trace:
-                trace["result"] = "reply"
-            else:
-                trace["result"] = "pushes only" if condition else "no data"
-        except TimeoutError as err:
-            if "request_sent_after_s" in trace:
-                # The listen window ran out with nothing more to read: that is
-                # the end of the test, not a failure. Only a timeout before the
-                # request went out (connecting or logging in) is an error.
-                if "get_res_after_s" in trace:
-                    trace["result"] = "reply" if trace.get("get_res_signals") else "empty reply, no report"
-                else:
-                    trace["result"] = "no reply"
-            else:
-                self._invalidate_mqtt_caches()
-                trace["result"] = "error"
-                trace["error"] = f"{type(err).__name__}: {err}"
-        except Exception as err:  # noqa: BLE001 - diagnostics must never fail
-            self._invalidate_mqtt_caches()
-            trace["result"] = "error"
-            trace["error"] = f"{type(err).__name__}: {err}"
-        if "messages" in trace:
-            trace["messages"] = trace["messages"][:20]
-        self.last_mqtt_request_test = trace
-        return trace
-
     async def mqtt_wake(self, vehicle_id: str) -> str:
         """Wake an MQTT vehicle so it publishes a fresh report.
 
@@ -3946,7 +3914,7 @@ class DeepalClient:
                 ) from err
 
     async def _mqtt_read_condition(
-        self, config: dict[str, Any], token: str, *, trace: dict[str, Any] | None = None
+        self, config: dict[str, Any], token: str
     ) -> dict[str, Any]:
         route = self._mqtt_condition_route(config)
         login_did, device_did, properties_get_topic = route.login_did, route.device_did, route.request_topic
@@ -3962,9 +3930,8 @@ class DeepalClient:
 
         async with (
             self._mqtt_exclusive_connection(),
-            self._mqtt_session(route, token, trace=trace) as (reader, writer),
+            self._mqtt_session(route, token) as (reader, writer),
         ):
-            started = time.monotonic()
             secret_key: str | None = None
             partial_params: dict[str, Any] = {}
             deadline = time.monotonic() + 18
@@ -3977,7 +3944,7 @@ class DeepalClient:
                         timeout=max(1, deadline - time.monotonic()),
                     )
                 except TimeoutError:
-                    if partial_params and trace is None:
+                    if partial_params:
                         break  # the car sent part of its data: use it
                     raise
                 message = await _mqtt_receive(writer, first, body)
@@ -4001,22 +3968,9 @@ class DeepalClient:
                         )
                         await writer.drain()
                         requested_condition = True
-                        if trace is not None:
-                            trace["request_sent_after_s"] = round(time.monotonic() - started, 2)
                     continue
 
                 params = self._mqtt_condition_params_from_payload(payload, secret_key)
-                if trace is not None:
-                    trace.setdefault("messages", []).append(
-                        {
-                            "topic": "/".join(topic.split("/")[2:]),
-                            "after_s": round(time.monotonic() - started, 2),
-                            "param_count": len(params),
-                        }
-                    )
-                    if topic.endswith("/properties/get/res") and "get_res_after_s" not in trace:
-                        trace["get_res_after_s"] = round(time.monotonic() - started, 2)
-                        trace["get_res_signals"] = sorted(params)
                 if self.enable_api_logging:
                     _LOGGER.debug(
                         "Deepal MQTT debug topic=%s payload_keys=%s decoded_params=%s",
@@ -4243,7 +4197,7 @@ class DeepalClient:
 
     @asynccontextmanager
     async def _mqtt_session(
-        self, route: _MqttRoute, token: str, *, trace: dict[str, Any] | None = None
+        self, route: _MqttRoute, token: str
     ) -> AsyncIterator[tuple[asyncio.StreamReader, asyncio.StreamWriter]]:
         """Connect to the broker, subscribe and log in; close the connection on exit.
 
@@ -4262,8 +4216,6 @@ class DeepalClient:
             rc = body[1] if first == 0x20 and len(body) >= 2 else None
             if rc != 0:
                 raise DeepalApiError(f"MQTT broker rejected connection: rc={rc}")
-            if trace is not None:
-                trace["connected"] = True
 
             writer.write(_mqtt_subscribe_packet(1, sorted(set(route.subscribe))))
             await writer.drain()
@@ -4753,24 +4705,6 @@ class DeepalClient:
             sign_omit_keys={"command", "rcToken"},
         )
 
-    async def control_defrost(self, *, vehicle_id: str, enabled: bool) -> str:
-        """Turn the front defrost on or off.
-
-        Request shape ported from [Sunek0/ha-deepal-alternative](MIT), which
-        defines it but has not confirmed it end-to-end on a real car either -
-        same signed-command pattern already proven for doors/windows/trunk,
-        with only the ``command``/field names being a guess. ``control/defrost``
-        itself is a real path in the official app (v1.12.0)'s API, next to a
-        real ``frontDefrostWithIsOn:`` toggle method in its UI layer - not
-        confirmed dormant the way ``control/fota-plan`` was.
-        """
-        return await self._signed_command(
-            path="/intl-app-gw/intl-app-car-control/api/control/defrost",
-            vehicle_id=vehicle_id,
-            payload={"command": "defrost", "enabled": enabled},
-            sign_omit_keys={"command", "rcToken"},
-        )
-
     async def send_test_command(
         self,
         *,
@@ -4782,15 +4716,13 @@ class DeepalClient:
     ) -> str:
         """Experimental: send one raw signed command to any control endpoint.
 
-        For probing undocumented REST commands (e.g. the corrected
-        ``control/defrost`` with ``{"command": "FRONT_DEFROST"}``) from Home
-        Assistant, without a proxy. Unconfirmed, never sent by the integration on
+        For probing undocumented REST commands from Home Assistant, without a
+        proxy. Unconfirmed, never sent by the integration on
         its own, and the car may reject or ignore it. REST (S07) only; the MQTT
         (S05) and SDA (E07) command shapes are unrelated.
 
         ``path`` may be a full gateway path (starting with ``/``) or a suffix
-        relative to the car-control API base, e.g. ``control/defrost`` or
-        ``charge/percentage``. ``sign_omit_keys`` defaults to the usual
+        relative to the car-control API base, e.g. ``charge/percentage``. ``sign_omit_keys`` defaults to the usual
         ``{"command", "rcToken"}``.
         """
         if not path or not path.strip():

@@ -108,6 +108,8 @@ POWER_NOT_OFF_HINT = (
 #: How long after a door shuts its window is still settling. Usually under a second,
 #: but a rear one took 10 s (AU S07, 2026-12-14).
 WINDOW_SETTLE_SECONDS = 15
+#: The seats the S07 reports live, by their REST position.
+_LIVE_SEATS = ("leftFront", "rightFront")
 
 
 def _parked_and_unplugged(condition: dict[str, Any]) -> bool:
@@ -150,6 +152,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     #: The last real seat heat/vent gears, shown while the car sends -1 (no reading).
     _last_seat_gears: dict[str, dict[str, int]] | None = None
+
+    #: S07: REST's front seat readings at the last poll, to spot when they change.
+    _rest_seats: tuple[Any, ...] | None = None
 
     #: S07: what REST's charge data said while the live gun states showed nothing
     #: plugged in. Saved, so a restart doesn't bring a stale "Charging" back.
@@ -616,7 +621,32 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.rest_location = condition.get("locationGeo") if self.location_enabled else None
         rest_charge = _charge_fingerprint(condition.get("charge"))
+        self._note_rest_seats(condition)
         return self._hold_saved_unplug(self._combine_live_and_rest(condition), rest_charge)
+
+    def _note_rest_seats(self, condition: dict[str, Any]) -> None:
+        """Forget the live seat levels once REST reports different ones than before.
+
+        REST may only change at a vehicle refresh or a command, so an unchanged
+        reading is older than the live one. A -1 is no reading.
+        """
+        seats = condition.get("seat")
+        if not isinstance(seats, dict):
+            return
+        reading = tuple(
+            (seats.get(position) or {}).get(key) for position in _LIVE_SEATS for key in ("heatStatus", "ventStatus")
+        )
+        if any(value is None or value < 0 for value in reading):
+            return
+        if reading != self._rest_seats and not self._overlay_is_newer(condition):
+            (self._live_overlay or {}).pop("seat", None)
+        self._rest_seats = reading
+
+    def _keep_live_seats(self, condition: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+        """Keep the live seat levels over a poll that repeats an old reading, while pushes are fresh."""
+        if not overlay.get("seat") or not self._live_pushes_are_fresh():
+            return condition
+        return merge_condition(condition, {"seat": overlay["seat"]})
 
     def _hold_saved_unplug(self, condition: dict[str, Any], rest_charge: tuple[Any, ...]) -> dict[str, Any]:
         """Keep the S07 unplugged after a restart, until live data or a REST change says otherwise.
@@ -664,6 +694,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         condition = merge_condition(overlay, condition)
         condition = self._keep_live_plug_state(condition, overlay, rest_charge)
         condition = self._keep_live_car_status(condition, overlay)
+        condition = self._keep_live_seats(condition, overlay)
         condition = self._apply_live_climate(condition)
         return _keep_precise_odometer(condition, overlay)
 

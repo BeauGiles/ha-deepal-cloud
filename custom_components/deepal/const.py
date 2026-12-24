@@ -201,7 +201,9 @@ DEFAULT_LOW_TYRE_PRESSURE_KPA = 230
 # Command handling. Commands are queued (one runs at a time); a command whose
 # cloud result says "success" stops waiting for the vehicle data after a short
 # grace period, because the cloud snapshot can lag behind or omit the change.
-MAX_QUEUED_COMMANDS = 4  # running + waiting
+# Running + waiting. Room for a scene that sets the climate, both seats' heating
+# and ventilation, the steering wheel, the charge limit and the lock.
+MAX_QUEUED_COMMANDS = 8
 COMMAND_SUCCESS_GRACE = 8  # seconds to wait for the data after a success result
 COMMAND_INQUIRY_WAIT = 6  # seconds to wait after the final condition inquiry
 

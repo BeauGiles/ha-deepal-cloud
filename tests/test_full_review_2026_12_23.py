@@ -374,7 +374,6 @@ class Registry:
 
 KEPT = [
     ("button", "refresh"),
-    ("button", "mqtt_request_test"),
     ("switch", "long_live_connection"),
     ("climate", "cabin_climate"),
     ("binary_sensor", "driver_lock"),
@@ -390,7 +389,7 @@ KEPT = [
             [("lock", "doors_lock"), ("number", "charge_limit_control"), ("switch", "charge_schedule_control")],
             ("sensor", "charge_limit"),
         ),
-        (True, [("sensor", "charge_limit"), ("binary_sensor", "front_trunk")], ("lock", "doors_lock")),
+        (True, [("sensor", "charge_limit"), *capabilities._RETIRED], ("lock", "doors_lock")),
     ],
 )
 def test_entities_left_over_by_the_remote_commands_option_are_removed(monkeypatch, commands, removed, stays):

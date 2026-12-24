@@ -11,8 +11,7 @@ Findings from work already done live in the docs, not here:
 
 ## S07
 
-- [ ] Map the live front seat heating and ventilation: 1 to 3 is the level and 6 is off (AU S07, 2026-12-24). 0 also appears for a moment with the seats off.
-- [ ] Use the live rear lock values once their encoding is known (see TESTING.md). The S07's live-MQTT seat gears use a different encoding from REST, so they are not mapped yet; the REST seat values are, with a parked car's `-1` (no reading) now held at the last real value (beta31/32).
+- [ ] Use the live rear lock values once their encoding is known (see TESTING.md). The REST seat values are mapped, with a parked car's `-1` (no reading) now held at the last real value (beta31/32).
 - [ ] Find the CA hosts for the Middle Eastern, Saudi and CIS clusters. Latin America's now comes from Sunek0/ha-deepal-alternative (untested).
 - [x] MQTT `properties/get` as the vehicle refresh: dropped. It does not make the car report (clean test 2026-12-24, see TESTING.md), so the REST `condition-inquiry` wake stays.
 - [x] End-of-charge check: done 2026-12-17 on beta11. REST polled every minute and agreed with live; resuming and unplugging showed at once; the solar pauses showed late until the `batteryChargeStatus` 3 fix.

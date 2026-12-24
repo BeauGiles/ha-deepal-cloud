@@ -49,7 +49,7 @@ The broker set-up is the same for both. Only the S07 rows marked APAC were check
 Also used, with their own rules:
 
 - **Plug state** (`acChargeGunConnectionState`, `dcDhargeGunConnectionState`, beta12): 0 = empty, 1 = connected. Both empty clears a stale "charging" from the poll.
-- **Vehicle status** (`carStatus`, beta13): the same codes as REST (1 = in use, 2 = parked).
+- **Vehicle status** (`carStatus`, beta13): the same codes as REST (1 = in use, 2 = parked). In use starts when the car is driven, not at power on.
 - **Live only, nothing in REST:** speed (`vehicleSpeed`), charging power (`totalVoltage` x `totalCurrent`), bonnet (`hood`), fog lamps, tyre warnings, and cabin fan level (`frontReqWindLevel`).
 
 **Signals that never change.** In every report so far, `airStatus`, `frontDefrostStatus`, `steeringWheelHeating` and `dcStatus` read 1, and `environmentalTemp` 155, whatever the car was doing or the weather. They aren't used. The seat heat and vent signals also looked fixed at 6, but that is off: with a seat on they read its level, 1 to 3 (2026-12-24).

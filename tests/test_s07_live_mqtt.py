@@ -45,10 +45,11 @@ S07_PARAMS = {
     "remainedPowerMile": 351,
     "totalOdometer": 18333.3,
     "powerStatusFeedBack": 0,
-    # Different encodings from REST: must not be mapped.
-    "trunk": 3,
+    # 6 is off, where REST says 0.
     "driverSeatHeatStatus": 6,
     "driverSeatAirStatus": 6,
+    # Different encodings from REST: must not be mapped.
+    "trunk": 3,
     "steeringWheelHeating": 1,
     "leftRearDoorLock": 3,
     "chargeStatus": 3,
@@ -80,7 +81,8 @@ class TestOverlayMapping:
         assert overlay["lamp"] == {"highBeam": 3, "lowBeam": 3, "leftTurn": 3, "rightTurn": 3}
         assert overlay["tire"]["leftFront"] == {"pressure": 255.378}
         assert overlay["charge"] == {"maxSocPercent": 90}  # chargeSoc, the charge limit (beta10)
-        assert set(overlay) == {"vehicleStatus", "door", "window", "lamp", "tire", "charge", "rawMqtt"}
+        assert overlay["seat"] == {"leftFront": {"heatStatus": 0, "ventStatus": 0}}
+        assert set(overlay) == {"vehicleStatus", "door", "seat", "window", "lamp", "tire", "charge", "rawMqtt"}
         assert overlay["rawMqtt"] == S07_PARAMS
 
     def test_right_hand_drive_puts_the_driver_door_on_the_right(self):
@@ -90,7 +92,6 @@ class TestOverlayMapping:
     def test_signals_with_other_encodings_are_left_to_rest(self):
         overlay = _tlv_condition_overlay(S07_PARAMS, "LHD")
         assert "trunk" not in overlay["door"]
-        assert "seat" not in overlay
         assert "chargeStatus" not in overlay.get("charge", {})
 
     def test_a_partial_delta_never_blanks_anything(self):
