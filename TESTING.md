@@ -58,11 +58,11 @@ Keep a live MQTT connection on for all of these.
 | Fog lamps | Turn them on | The sensors turn on |
 | Climate, live | Start and stop it from Home Assistant, then drive with the A/C off | Climate follows within seconds, and is off on the drive |
 | Climate started in the Deepal app | Start it in the app, then get in | Climate shows on. Power status turns on when you switch the car on |
-| Target after a restart (after beta19) | With the climate off, restart Home Assistant | The target is the car's own, unless you had chosen one |
+| Target after a restart (from beta20) | With the climate off, restart Home Assistant | The target is the car's own, unless you had chosen one |
 | Charging cable after a long sleep | Plug in after more than 30 minutes parked | Charging cable changes soon after |
 | DC fast charging | Charge at a DC charger, then download diagnostics | DC charge gun, status, current and power look right. None of these have been seen |
 | Parked refresh interval | Set it to 0 for a night | Home Assistant doesn't wake the car |
-| Two cars on one account (after beta19) | Add both cars | Both keep updating. Changan may not allow two connections |
+| Two cars on one account (from beta20) | Add both cars | Both keep updating. Changan may not allow two connections |
 | Warning lights and tyre warnings | Only if one comes on | The matching sensor turns on |
 | Regions other than Australia | Use live MQTT, then download diagnostics | `live_mqtt` shows pushes |
 

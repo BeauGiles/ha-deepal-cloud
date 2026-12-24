@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta20] - 2026-12-25
+
 ### Added
 
 - **More than one car on an account can be set up.** Setup asks which car to add, and skips cars that are already in Home Assistant. It used to always pick the first. Not tested on an account with two cars.
