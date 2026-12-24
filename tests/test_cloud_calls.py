@@ -18,11 +18,11 @@ from custom_components.deepal.api import (
     DeepalSessionInvalidated,
     _exception_for_http_error,
     _mqtt_command_result_error,
-    _mqtt_try_parse_publish,
     _session_invalid_message,
     parse_retry_after,
 )
 from custom_components.deepal.coordinator import DeepalDataUpdateCoordinator
+from custom_components.deepal.mqtt_packets import _mqtt_try_parse_publish
 
 HomeAssistantError = coordinator_module.HomeAssistantError
 UpdateFailed = coordinator_module.UpdateFailed

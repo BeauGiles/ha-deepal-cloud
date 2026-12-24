@@ -17,7 +17,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 
 from .api import DeepalApiError, DeepalCommandAuthError, DeepalCommandNotReady
 from .capabilities import controls_available, filter_offered
@@ -123,12 +123,17 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, RestoreEntity, Climate
     async def async_added_to_hass(self) -> None:
         """Bring back a target chosen while the climate was off, after a restart."""
         await super().async_added_to_hass()
-        last = await self.async_get_last_state()
-        if last is None or last.state != HVACMode.OFF:
+        last = await self.async_get_last_extra_data()
+        if last is None:
             return
-        self._pending_target_c = restored_target_c(last.attributes.get("temperature"))
+        self._pending_target_c = restored_target_c(last.as_dict().get("pending_target"))
         if self._pending_target_c is not None and self.hvac_mode == HVACMode.HEAT_COOL:
             self._pending_target_c = None  # switched on meanwhile: the car's target applies
+
+    @property
+    def extra_restore_state_data(self) -> RestoredExtraData:
+        """Save only a target chosen here: the shown one is usually the car's own."""
+        return RestoredExtraData({"pending_target": self._pending_target_c})
 
     def _current_temperature_c(self) -> float | None:
         return _tenths_c((self.condition.get("hvac") or {}).get("insideTemp"))
@@ -187,8 +192,8 @@ class DeepalClimate(_TemperatureProperties, DeepalEntity, RestoreEntity, Climate
             self._pending_target_c = float(temperature)
             await self.async_turn_off()
             return
-        if hvac_mode is None and self.hvac_mode == HVACMode.OFF:
-            # Don't start the AC just because the temperature changed.
+        if hvac_mode is None and self.hvac_mode != HVACMode.HEAT_COOL:
+            # Off or unknown: don't start the AC just because the temperature changed.
             self._pending_target_c = float(temperature)
             self.async_write_ha_state()
             return

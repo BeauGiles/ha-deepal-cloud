@@ -4,8 +4,25 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **More than one car on an account can be set up.** Setup asks which car to add, and skips cars that are already in Home Assistant. It used to always pick the first. Not tested on an account with two cars.
+- **Spanish, Italian, Dutch and Portuguese: Cabin climate mode and Charging type show translated states.** Entity names stay in English on purpose, so entity IDs are the same in every language.
+
+### Changed
+
+- The diagnostic checks, errors and MQTT packet code have their own files instead of being part of `api.py`. Nothing works differently.
+
 ### Fixed
 
+- **No more needless "sign in again".** When the login expired and was renewed, an ordinary server error on the next read still asked you to sign in.
+- **S07: a dropped live connection counts as working again soon after it reconnects.** With Longer live connection on it could take 30 minutes, during which Awake could show unknown and slower parked polling stayed off.
+- **S07: an old speed or battery power no longer comes back** when the car wakes after going quiet during a long live connection.
+- **Changing the temperature no longer starts the climate while its state is unknown.** It is kept for the next start, as it already was while off.
+- **The target temperature no longer sticks after a restart.** Only a target you chose while the climate was off is kept; otherwise the car's own shows.
+- **A new car picture is no longer missed** when its address changes during a download.
+- **Location QR code: a network or server problem says so** instead of looking like a failed login or a bad code.
+- **Signing in again no longer logs a Home Assistant warning** about how the integration reloads.
 - **S07: tyre pressures and the odometer no longer swap between two versions of the same reading.** Live data has decimals (244.394 kPa) and the poll cuts them off (244), so the history filled with changes that weren't real. The decimals are now kept until the reading changes.
 
 ## [0.5.1-beta19] - 2026-12-24

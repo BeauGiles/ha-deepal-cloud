@@ -50,7 +50,6 @@ def short_firmware_version(value: str | None) -> str | None:
     return trimmed or value
 
 
-
 def vehicle_uses_mqtt(vehicle: dict[str, Any]) -> bool:
     """Return whether the cloud declares this vehicle as MQTT-backed.
 
@@ -234,6 +233,11 @@ MQTT_LONG_LIVE_SESSION_DURATION = 1800  # seconds per connection cycle
 # The broker must answer every ping (sent every 30 s), so this much silence means
 # the connection is dead even if the network hasn't said so.
 MQTT_LIVE_SILENCE_LIMIT = 100  # seconds
+# A reconnected S07 session with no push counts as working again after this long;
+# an awake car would have pushed within 30 s.
+MQTT_LIVE_STEADY_SECONDS = 60
+# Speed, pack power and fan readings are dropped once pushes have stopped for this long.
+LIVE_VALUES_STALE_SECONDS = 300
 MQTT_LIVE_RECONNECT_DELAY = 2  # seconds before starting the next cycle after a clean one
 # The broker only accepts one connection per client id, shared with the
 # periodic poll and with commands (see DeepalClient._mqtt_exclusive_connection).
@@ -378,3 +382,13 @@ def region_for_country(country: str | None) -> dict[str, str]:
 REQUEST_ENCRYPTION_PUBLIC_KEY = (
     "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkyhr43cBPTJ3jLiYsmbUwUp74cMJIOju5vqVzgtuK63Q99qV6iVT8wN5cXlyMtWI2mfOmhIao/fUN821im69MfOHsWXdqQEo5e9v654GPw+bju0pCphEPtD1I0VcyS34QkAu04urSun2U1q3Dr2OICLVWSnLa+01ioKxkaB0D209zXcls2eFQpvRAWm7xxVsoqzSwqp+neu5quOpn+eO/bW0TxcSQ8VZcDEUvadRTLSR0eOWgRuHIBiD2RGqPIPzKCm5A14q1qhxUZ8U0pmYe0Sx7eMy4RVe2iW7fnjc6pxTUMBkercSL26mevYouuCKqyie+LVQAtGa29RMl/lyiwIDAQAB"
 )
+
+#: Shown in logs and diagnostics in place of private values.
+REDACTED = "[redacted]"
+
+#: The vota firmware reads, by the name they are kept under.
+VOTA_READS = {
+    "current_version": "current-version",
+    "latest_version": "latest-version",
+    "upgrade_status": "get-upgrade-status",
+}

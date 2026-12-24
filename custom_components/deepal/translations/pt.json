@@ -74,6 +74,13 @@
           "start_over": "Volte atrás para reenviar o código ou alterar o número de telemóvel. Pode deixar o código em branco."
         }
       },
+      "vehicle": {
+        "title": "Escolha um carro",
+        "description": "Esta conta tem mais do que um carro que ainda não está no Home Assistant. Escolha qual adicionar. Para adicionar outro, execute novamente esta configuração.",
+        "data": {
+          "vehicle_id": "Carro"
+        }
+      },
       "commands": {
         "title": "Comandos remotos",
         "description": "Os comandos remotos permitem ao Home Assistant controlar coisas como o clima, o carregamento, as fechaduras e os vidros. Deixe-os desativados se quiser apenas dados do veículo só de leitura. O PIN de controlo é o mesmo PIN usado para os controlos remotos na app da Deepal.",
@@ -100,7 +107,8 @@
     },
     "abort": {
       "reauth_successful": "A Deepal está ligada novamente. O Home Assistant vai retomar a atualização dos dados do seu veículo.",
-      "reconfigure_successful": "Sessão iniciada novamente. O Home Assistant recarregou a integração com a nova sessão e a nova chave de assinatura de comandos."
+      "reconfigure_successful": "Sessão iniciada novamente. O Home Assistant recarregou a integração com a nova sessão e a nova chave de assinatura de comandos.",
+      "already_configured": "Todos os carros desta conta já estão configurados no Home Assistant."
     }
   },
   "options": {
@@ -138,7 +146,8 @@
       "qr_auth_failed": "Não foi possível autorizar esse código QR. Abra novamente o ecrã de permissão de localização no carro e cole o novo URL.",
       "pin_required": "Introduza o seu PIN de controlo ou deixe os comandos remotos desativados.",
       "pin_invalid": "A Changan não aceitou este PIN. Verifique se corresponde ao PIN de controlo definido na app Deepal para esta conta.",
-      "pin_check_failed": "Não foi possível contactar a Changan para verificar este PIN (rede, servidor ou limite de pedidos). Nada foi guardado; tente novamente dentro de um minuto."
+      "pin_check_failed": "Não foi possível contactar a Changan para verificar este PIN (rede, servidor ou limite de pedidos). Nada foi guardado; tente novamente dentro de um minuto.",
+      "qr_unreachable": "Não foi possível contactar a Changan para autorizar o código QR (rede, servidor ou limite de pedidos). Tente novamente dentro de um minuto."
     }
   },
   "issues": {
@@ -157,7 +166,8 @@
       "title": "A permissão de localização da Deepal está desativada",
       "fix_flow": {
         "error": {
-          "qr_auth_failed": "Não foi possível autorizar esse código QR. Abra novamente o ecrã de permissão de localização no carro e cole o novo URL."
+          "qr_auth_failed": "Não foi possível autorizar esse código QR. Abra novamente o ecrã de permissão de localização no carro e cole o novo URL.",
+          "qr_unreachable": "Não foi possível contactar a Changan para autorizar o código QR (rede, servidor ou limite de pedidos). Tente novamente dentro de um minuto."
         },
         "step": {
           "authorize": {
@@ -187,6 +197,23 @@
       "options": {
         "ca": "Aplicação Deepal",
         "changan": "Aplicação Changan Connect (experimental)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "ac_status": {
+        "state": {
+          "off": "Desligado",
+          "heat_cool": "Ligado"
+        }
+      },
+      "charging_type": {
+        "state": {
+          "none": "Nenhum",
+          "ac": "AC",
+          "dc": "DC"
+        }
       }
     }
   }

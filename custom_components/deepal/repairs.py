@@ -8,7 +8,7 @@ from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from .api import DeepalApiError
+from .api import DeepalApiError, is_transient_error
 from .const import CONF_QR_AUTH_URL
 
 _COMMAND_REAUTH_SUFFIX = "_command_reauth"
@@ -55,8 +55,8 @@ class DeepalLocationPermissionRepairFlow(RepairsFlow):
                 if coordinator is None:
                     raise DeepalApiError("Deepal entry is not loaded")
                 await coordinator.async_authorize_qr_code(user_input[CONF_QR_AUTH_URL])
-            except (DeepalApiError, HomeAssistantError):
-                errors["base"] = "qr_auth_failed"
+            except (DeepalApiError, HomeAssistantError) as err:
+                errors["base"] = "qr_unreachable" if is_transient_error(err) else "qr_auth_failed"
             else:
                 return self.async_create_entry(data={})
         return self.async_show_form(

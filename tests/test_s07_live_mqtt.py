@@ -288,7 +288,9 @@ class TestCoordinatorOverlay:
         coordinator.client = types.SimpleNamespace(mqtt_live_condition_stream=fake_stream)
         with pytest.raises(asyncio.CancelledError):
             asyncio.run(coordinator._async_live_mqtt_loop())
-        assert calls == [{"tlv": True, "on_event": coordinator._on_live_event}]
+        assert calls == [
+            {"tlv": True, "on_event": coordinator._on_live_event, "on_steady": coordinator._note_live_session_works}
+        ]
 
     def test_stopping_the_session_drops_the_overlay(self):
         coordinator, _ = make_coordinator()

@@ -7,7 +7,8 @@ import json
 
 import pytest
 
-from custom_components.deepal.api import DeepalApiError, DeepalClient, _vot_condition_summary
+from custom_components.deepal.api import DeepalApiError, DeepalClient
+from custom_components.deepal.probes import _vot_condition_summary
 
 CONDITION = "/user-apigw/vot-vrtm-car-condition/api/car/condition/latest/get"
 STRATEGY = "/user-apigw/vot-api-server/api/strategy/getStrategy"

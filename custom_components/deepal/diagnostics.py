@@ -18,17 +18,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 
-from .api import (
-    SDA_PROBE_PATHS,
-    SDA_SHAPE_ONLY_PROBES,
-    SDA_TRIMMED_PROBES,
-    _redact_for_log,
-    _redact_signals,
-    shape_of,
-    strip_url_queries,
-    trim_lists,
-    unmapped_signal_keys,
-)
+from .api import _redact_for_log, _redact_signals, unmapped_signal_keys
 from .capabilities import capabilities_from
 from .const import (
     CONF_ACCESS_TOKEN,
@@ -50,6 +40,14 @@ from .const import (
     vehicle_uses_tlv,
 )
 from .device_tracker import _gps_seconds
+from .probes import (
+    SDA_PROBE_PATHS,
+    SDA_SHAPE_ONLY_PROBES,
+    SDA_TRIMMED_PROBES,
+    shape_of,
+    strip_url_queries,
+    trim_lists,
+)
 
 TO_REDACT = {
     CONF_ACCESS_TOKEN,

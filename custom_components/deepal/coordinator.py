@@ -54,6 +54,7 @@ from .const import (
     DOMAIN,
     EVENT_CAR,
     LIVE_PUSH_FRESH_SECONDS,
+    LIVE_VALUES_STALE_SECONDS,
     MAX_QUEUED_COMMANDS,
     MQTT_BACKOFF_BASE,
     MQTT_BACKOFF_MAX,
@@ -85,10 +86,9 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-#: Live-only values are forgotten this long after the last push (see
+#: Live-only values, forgotten LIVE_VALUES_STALE_SECONDS after the last push (see
 #: _expire_volatile_live_values). The S07 sends a snapshot every 30 s while
 #: awake, so five minutes of silence means the session or the car has stopped.
-LIVE_VALUES_STALE_SECONDS = 300
 _VOLATILE_SIGNALS = frozenset({"vehicleSpeed", "totalVoltage", "totalCurrent", "frontReqWindLevel", "airConditioningHairRatings"})
 
 #: Raw MQTT signals that describe where the car is, dropped with locationGeo
@@ -322,6 +322,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             extra = {"on_event": self._on_live_event}
             if self._live_session_is_tlv:
                 extra["tlv"] = True
+                extra["on_steady"] = self._note_live_session_works
             # Only the S07: an S05's poll takes the connection every minute.
             long = extra.get("tlv") and self.long_live_session
             duration = MQTT_LONG_LIVE_SESSION_DURATION if long else MQTT_LIVE_SESSION_DURATION
@@ -360,6 +361,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 status["sessions_completed"] += 1
                 status["consecutive_failures"] = 0
             await asyncio.sleep(delay)
+
+    def _note_live_session_works(self) -> None:
+        """Stop counting an earlier failure against a connection that now works.
+
+        A long connection only completes after 30 minutes. Until then the count
+        kept Awake unknown and slow parked polling off.
+        """
+        self.live_mqtt_status["consecutive_failures"] = 0
 
     @property
     def _live_session_is_tlv(self) -> bool:
@@ -417,12 +426,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         status = self.live_mqtt_status
         status["pushes"] += 1
         status["last_push_at"] = datetime.now(UTC).isoformat()
+        self._note_live_session_works()
         if self._live_session_is_tlv:
             # An S07 push is a partial overlay of verified fields: merge it
             # into the REST condition rather than replacing it. The car sends
             # a full snapshot every 30 s and small change-only deltas in
             # between (seen 2026-12-11), so accumulate pushes: a delta must not
             # drop the fields or raw signals the previous snapshot set.
+            self._expire_volatile_live_values()
             self._forget_unplugged_state(condition)
             self._live_overlay = merge_condition(self._live_overlay or {}, condition)
             self._live_overlay_at_ms = int(time.time() * 1000)
@@ -779,7 +790,6 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if key not in stale and not (key in ("chargeConStatus", "dcChargeGunConnectStatus") and value == 0)
         }
 
-
     def _keep_live_plug_state(
         self, condition: dict[str, Any], overlay: dict[str, Any], rest_charge: tuple[Any, ...]
     ) -> dict[str, Any]:
@@ -926,28 +936,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             vehicles, condition = await self._async_fetch()
         except DeepalAuthError:
-            try:
-                await self._async_refresh_and_persist_tokens()
-                vehicles, condition = await self._async_fetch()
-            except DeepalRateLimitError as limited:
-                # A rate limit is not an authentication failure: never start a re-login flow for it.
-                self._start_rate_limit_backoff(limited)
-                self._record_refresh_failure(limited)
-                raise UpdateFailed(str(limited)) from limited
-            except (DeepalApiError, DeepalAuthError) as refresh_err:
-                self._record_refresh_failure(refresh_err)
-                if is_transient_error(refresh_err):
-                    # A network or server failure while renewing the session
-                    # is not a bad login: retry at the next poll instead of
-                    # asking the user to sign in again (Sunek0/ha-deepal-
-                    # alternative v1.9.2-b7).
-                    raise UpdateFailed(f"Couldn't renew the Deepal session: {refresh_err}") from refresh_err
-                raise ConfigEntryAuthFailed(f"Authentication failed: {refresh_err}") from refresh_err
+            vehicles, condition = await self._async_renew_and_fetch()
         except DeepalApiError as err:
-            if isinstance(err, DeepalRateLimitError):
-                self._start_rate_limit_backoff(err)
-            self._record_refresh_failure(err)
-            raise UpdateFailed(str(err)) from err
+            raise self._update_failed(err) from err
 
         self.last_refresh_failure = None
         vehicle = self._vehicle_from_list(vehicles)
@@ -966,6 +957,38 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "firmware_version": firmware_version,
             "ota_vota": ota_vota,
         }
+
+    def _update_failed(self, err: DeepalApiError) -> UpdateFailed:
+        """Note a failed poll and return the error that makes Home Assistant retry it."""
+        if isinstance(err, DeepalRateLimitError):
+            self._start_rate_limit_backoff(err)
+        self._record_refresh_failure(err)
+        return UpdateFailed(str(err))
+
+    async def _async_renew_and_fetch(self) -> tuple[Any, Any]:
+        """Renew an expired session and read the car again.
+
+        Only a refused renewal, or a renewed session that is refused as well,
+        asks the user to sign in again. Any other error is retried at the next poll.
+        """
+        try:
+            await self._async_refresh_and_persist_tokens()
+        except DeepalRateLimitError as limited:
+            raise self._update_failed(limited) from limited
+        except DeepalApiError as err:
+            self._record_refresh_failure(err)
+            if is_transient_error(err):
+                # A network or server failure while renewing the session is
+                # not a bad login (Sunek0/ha-deepal-alternative v1.9.2-b7).
+                raise UpdateFailed(f"Couldn't renew the Deepal session: {err}") from err
+            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
+        try:
+            return await self._async_fetch()
+        except DeepalAuthError as err:
+            self._record_refresh_failure(err)
+            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
+        except DeepalApiError as err:
+            raise self._update_failed(err) from err
 
     async def _async_ota_info(self, vehicle: dict[str, Any]) -> tuple[Any, Any, Any]:
         """Return OTA status, firmware version and the vota OTA block.
@@ -1063,16 +1086,22 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         Token refresh matches ``_async_update_data``: one refresh and config-entry
         update on ``DeepalAuthError``, then a single retry. Ported from
-        danperks/ha-deepal.
+        danperks/ha-deepal. Only a refused session is reported as a failed
+        login; other errors are passed on as they are.
         """
         try:
             result = await self.client.authorize_qr_code(qr_code_or_url)
         except DeepalAuthError:
             try:
                 await self._async_refresh_and_persist_tokens()
+            except DeepalApiError as err:
+                if is_transient_error(err):
+                    raise
+                raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
+            try:
                 result = await self.client.authorize_qr_code(qr_code_or_url)
-            except (DeepalApiError, DeepalAuthError) as refresh_err:
-                raise ConfigEntryAuthFailed(f"Authentication failed: {refresh_err}") from refresh_err
+            except DeepalAuthError as err:
+                raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
         ir.async_delete_issue(self.hass, DOMAIN, f"{self.entry.entry_id}_location_permission")
         await self.async_request_refresh()
         return result
