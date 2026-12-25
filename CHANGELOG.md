@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta21] - 2026-12-25
+
 ### Fixed
 
 - **S07: Charging cable no longer drops out for a moment when the charger starts again.** The car briefly reports no cable, which happened 17 times in one day on a car sitting at its charge limit. The cable now has to be out for 5 seconds before Charging cable, DC charge gun and Charging type show it. Charging still stops straight away.
