@@ -16,7 +16,7 @@ A **Download diagnostics** file from any of these cars would settle several item
 - [ ] **Charge schedule validity** ([#74](https://github.com/BeauGiles/ha-deepal-cloud/issues/74)). The plan always reads `isValid: 0`, and the integration never sends the app's `charge/validity` command. First check whether turning the schedule on in the app changes `isValid`.
 - [ ] **Live rear door locks.** The car sends 3, "no reading", so they come from the poll.
 - [ ] **More from `condition_v2`.** It has fields nothing else gives, such as the defrost state and air direction. Each needs a download with the feature on, then off. See the [field list](docs/s07-condition-v2-fields.md).
-- [ ] **Live charging codes 2 and 4** (`batteryChargeStatus`). 0 is not charging, 1 is charging and 3 is just stopped. Another Changan integration says 2 is complete and 4 is waiting for the schedule.
+- [ ] **Live charging code 4** (`batteryChargeStatus`). 0 is not charging, 1 is charging, 2 is complete and 3 is just stopped. Another Changan integration says 4 is waiting for the schedule.
 - [ ] **Strategy list.** `vot_strategy_list` is refused (`illegal parameter userId`). It needs a copy of the app's own request.
 
 ## S05

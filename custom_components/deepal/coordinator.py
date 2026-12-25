@@ -12,10 +12,11 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -108,6 +109,9 @@ POWER_NOT_OFF_HINT = (
 #: How long after a door shuts its window is still settling. Usually under a second,
 #: but a rear one took 10 s (AU S07, 2026-12-14).
 WINDOW_SETTLE_SECONDS = 15
+#: How long the S07 must report no cable before it counts as unplugged. It says so
+#: for up to 0.6 s when the charger starts again (AU S07, 2026-12-25).
+UNPLUG_SETTLE_SECONDS = 5
 #: The seats the S07 reports live, by their REST position.
 _LIVE_SEATS = ("leftFront", "rightFront")
 
@@ -163,6 +167,9 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     #: plugged in. Saved, so a restart doesn't bring a stale "Charging" back.
     _saved_unplug: tuple[Any, ...] | None = None
     _unplug_store: Store[dict[str, Any]] | None = None
+
+    #: S07: cancels the wait before a live unplug counts, while one is running.
+    _cancel_unplug: CALLBACK_TYPE | None = None
 
     #: S07: the user's poll interval while polling is slowed for a sleeping car, else None.
     _normal_interval: timedelta | None = None
@@ -296,6 +303,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def stop_live_mqtt_session(self) -> None:
         """Cancel the live MQTT session and wait for it to actually stop."""
         task, self._live_mqtt_task = self._live_mqtt_task, None
+        self._stop_waiting_to_unplug()
         self._live_overlay = None
         self._last_live_fan = None
         self._live_fan_stopped = False
@@ -434,6 +442,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # between (seen 2026-12-11), so accumulate pushes: a delta must not
             # drop the fields or raw signals the previous snapshot set.
             self._expire_volatile_live_values()
+            condition = self._wait_to_unplug(condition)
             self._forget_unplugged_state(condition)
             self._live_overlay = merge_condition(self._live_overlay or {}, condition)
             self._live_overlay_at_ms = int(time.time() * 1000)
@@ -445,6 +454,46 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         condition = self._finish_condition(condition, current.get("vehicle") or {})
         self._async_set_live_data({**current, "condition": condition})
         self._resume_normal_polling()  # the car is awake
+
+    def _wait_to_unplug(self, push: dict[str, Any]) -> dict[str, Any]:
+        """Keep the cable connected until the S07 has reported it out for a few seconds.
+
+        With the cable in all day, an AU S07 reported both guns out 17 times for
+        0.05 to 0.6 s as its wallbox started again, while the wallbox itself never
+        saw it leave (2026-12-25). Only the cable waits: "not charging" in the
+        same push applies at once.
+        """
+        charge = push.get("charge")
+        if not isinstance(charge, dict):
+            return push
+        guns = (charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus"))
+        if 3 in guns:
+            self._stop_waiting_to_unplug()
+        live = (self._live_overlay or {}).get("charge") or {}
+        if guns != (0, 0) or 3 not in (live.get("chargeConStatus"), live.get("dcChargeGunConnectStatus")):
+            return push
+        if self._cancel_unplug is None:
+            self._cancel_unplug = async_call_later(self.hass, UNPLUG_SETTLE_SECONDS, self._unplug_now)
+        kept = {k: v for k, v in charge.items() if k not in ("chargeConStatus", "dcChargeGunConnectStatus")}
+        return {**push, "charge": kept}
+
+    def _stop_waiting_to_unplug(self) -> None:
+        if self._cancel_unplug is not None:
+            self._cancel_unplug()
+            self._cancel_unplug = None
+
+    @callback
+    def _unplug_now(self, _now: datetime) -> None:
+        """Show the cable as out: no push has said it's back since the wait began."""
+        self._cancel_unplug = None
+        if not self._live_overlay:
+            return
+        unplugged = {"charge": dict(_UNPLUGGED_VALUES)}
+        self._live_overlay = merge_condition(self._live_overlay, unplugged)
+        current = self.data or {}
+        self._async_set_live_data(
+            {**current, "condition": merge_condition(current.get("condition") or {}, unplugged)}
+        )
 
     @callback
     def _async_set_live_data(self, data: dict[str, Any]) -> None:
