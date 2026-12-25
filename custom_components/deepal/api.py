@@ -1551,7 +1551,8 @@ def _live_plug_state(params: dict[str, Any]) -> dict[str, Any]:
     # follow the Deepal-platform enum Sunek0/ha-mazda-6e-cx6e (MIT) labels:
     # 0 not charging, 1 charging, 2 completed, 3 paused, 4 waiting. 3 was
     # seen on an AU S07 (2026-12-17) at each solar pause of an AC charge and
-    # at unplugging, then 0 once the charger gave up; 2 and 4 not yet seen.
+    # at unplugging, then 0 once the charger gave up. 2 was seen at the charge
+    # limit (2026-12-25); 4 not yet.
     charging = _as_int(params.get("batteryChargeStatus"))
     if state and charging in LIVE_CHARGE_STATES:
         state["chargeStatus"] = 6 if charging == 1 else 1

@@ -47,8 +47,10 @@ def test_a_push_without_gun_states_changes_nothing():
 
 def test_unplugging_still_wins_over_a_stale_charging_poll():
     coordinator, captured = make_coordinator(condition=dict(REST_CHARGING))
+    coordinator.hass = None
     _push(coordinator, PLUGGED_AC)
     _push(coordinator, UNPLUGGED)
+    coordinator._unplug_now(None)  # the wait is over (see test_cable_blip.py)
     charge = captured["condition"]["charge"]
     assert charge["chargeStatus"] == 1
     assert charge["chargeConStatus"] == 0
