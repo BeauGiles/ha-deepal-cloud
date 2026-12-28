@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **S07: Battery power and Battery current no longer stick at their last driving value after parking.** Once switched off, the car often stops sending the current, so the last one stayed (1.1 kW and 3 A on a parked car). Both now go to 0 when that happens. Not yet tried on a car.
+
 ## [0.5.1-beta22] - 2026-12-28
 
 ### Fixed

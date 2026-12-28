@@ -74,7 +74,7 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Charge limit | Yes | Yes | |
 | Remaining charge time | Yes | Yes | |
 | AC charging current | Yes | Yes | |
-| Battery current | Yes | Yes | |
+| Battery current | Yes | Yes | 0 once the car is off and unplugged and stops sending it; the poll repeats the last one |
 | Charging status (charging, complete) | Yes | Partly | Live uses different numbers, but both live plugs reading empty set Not Charging over a stale poll |
 | Plugged in / gun connected | Yes | Yes | Live 0 = empty, 1 = connected. Both empty clears a stale poll until the poll's charge data changes |
 | Charge schedule | Yes | No | |
