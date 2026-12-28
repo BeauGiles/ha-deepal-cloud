@@ -6,6 +6,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ### Fixed
 
+- **S07: Charging no longer flicks on for a moment at the charge limit.** The car reports charging for a fraction of a second to 20 seconds at a time, so it now has to report it for 30 seconds before Charging and Charging status show it. A real charge shows about 30 seconds later than before. Charging still stops straight away. Not yet tried on a car.
 - **Values are no longer lost when Home Assistant restarts while the car sleeps.** Battery, range, odometer, temperatures, climate, seat and steering wheel heating, tyre pressures, fuel, charge limit, charging schedule and dashboard warning lights are saved, and fill any gap in the car's first report until it sends them again. Doors, windows, locks, lamps, charging, speed and location are not saved. Idea from [manuelem1984/dec_deepal](https://github.com/manuelem1984/dec_deepal) (MIT). Not yet tried on a car.
 
 ## [0.5.1-beta21] - 2026-12-25

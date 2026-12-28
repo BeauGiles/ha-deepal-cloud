@@ -113,6 +113,9 @@ WINDOW_SETTLE_SECONDS = 15
 #: How long the S07 must report no cable before it counts as unplugged. It says so
 #: for up to 0.6 s when the charger starts again (AU S07, 2026-12-25).
 UNPLUG_SETTLE_SECONDS = 5
+#: How long the S07 must report charging before Charging turns on. At its charge
+#: limit it says so for 0.1 to 20 s at a time (AU S07, 2026-12-25).
+CHARGING_SETTLE_SECONDS = 30
 #: Seconds to wait before writing changed readings to disk (see last_values.py).
 LAST_VALUES_SAVE_DELAY = 30
 #: The seats the S07 reports live, by their REST position.
@@ -183,6 +186,8 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     #: S07: cancels the wait before a live unplug counts, while one is running.
     _cancel_unplug: CALLBACK_TYPE | None = None
+    #: S07: cancels the wait before live charging counts, while one is running.
+    _cancel_charging: CALLBACK_TYPE | None = None
 
     #: S07: the user's poll interval while polling is slowed for a sleeping car, else None.
     _normal_interval: timedelta | None = None
@@ -342,6 +347,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Cancel the live MQTT session and wait for it to actually stop."""
         task, self._live_mqtt_task = self._live_mqtt_task, None
         self._stop_waiting_to_unplug()
+        self._stop_waiting_to_charge()
         self._live_overlay = None
         self._last_live_fan = None
         self._live_fan_stopped = False
@@ -480,7 +486,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # between (seen 2026-12-11), so accumulate pushes: a delta must not
             # drop the fields or raw signals the previous snapshot set.
             self._expire_volatile_live_values()
-            condition = self._wait_to_unplug(condition)
+            condition = self._wait_to_charge(self._wait_to_unplug(condition))
             self._forget_unplugged_state(condition)
             self._live_overlay = merge_condition(self._live_overlay or {}, condition)
             self._live_overlay_at_ms = int(time.time() * 1000)
@@ -531,6 +537,52 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         current = self.data or {}
         self._async_set_live_data(
             {**current, "condition": merge_condition(current.get("condition") or {}, unplugged)}
+        )
+
+    def _wait_to_charge(self, push: dict[str, Any]) -> dict[str, Any]:
+        """Keep Charging off until the S07 has reported it for a while.
+
+        Sitting at its charge limit, an AU S07 reported charging dozens of times
+        in an afternoon, mostly for under a second (2026-12-25). Only the start
+        waits: anything else applies at once.
+        """
+        charge = push.get("charge")
+        if not isinstance(charge, dict) or "chargeStatus" not in charge:
+            return push
+        if charge["chargeStatus"] != 6:
+            self._stop_waiting_to_charge()
+            return push
+        shown = (((self.data or {}).get("condition") or {}).get("charge") or {}).get("chargeStatus")
+        if shown is None or shown == 6:
+            self._stop_waiting_to_charge()
+            return push
+        if self._cancel_charging is None:
+            self._cancel_charging = async_call_later(self.hass, CHARGING_SETTLE_SECONDS, self._charging_now)
+        # The raw flag waits with it, as Charging status reads it for the reason.
+        raw = dict(push.get("rawMqtt") or {})
+        before = ((self._live_overlay or {}).get("rawMqtt") or {}).get("batteryChargeStatus")
+        if before is None:
+            raw.pop("batteryChargeStatus", None)
+        else:
+            raw["batteryChargeStatus"] = before
+        return {**push, "charge": {**charge, "chargeStatus": shown}, "rawMqtt": raw}
+
+    def _stop_waiting_to_charge(self) -> None:
+        if self._cancel_charging is not None:
+            self._cancel_charging()
+            self._cancel_charging = None
+
+    @callback
+    def _charging_now(self, _now: datetime) -> None:
+        """Show charging: no push has said otherwise since the wait began."""
+        self._cancel_charging = None
+        if not self._live_overlay:
+            return
+        charging = {"charge": {"chargeStatus": 6}, "rawMqtt": {"batteryChargeStatus": 1}}
+        self._live_overlay = merge_condition(self._live_overlay, charging)
+        current = self.data or {}
+        self._async_set_live_data(
+            {**current, "condition": merge_condition(current.get("condition") or {}, charging)}
         )
 
     @callback

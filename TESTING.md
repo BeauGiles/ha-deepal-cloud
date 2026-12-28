@@ -60,6 +60,7 @@ Keep a live MQTT connection on for all of these.
 | Climate started in the Deepal app | Start it in the app, then get in | Climate shows on. Power status turns on when you switch the car on |
 | Target after a restart (from beta20) | With the climate off, restart Home Assistant | The target is the car's own, unless you had chosen one |
 | Unplugging (from beta21) | Unplug, and separately let the charger pause and start again | Charging cable turns off about 5 seconds after unplugging, and stays on through a pause |
+| Charging at the charge limit | Leave it plugged in at the limit for an afternoon, then start a real charge | Charging stays off at the limit, and turns on about 30 seconds after a real charge starts |
 | Charging cable after a long sleep | Plug in after more than 30 minutes parked | Charging cable changes soon after |
 | DC fast charging | Charge at a DC charger, then download diagnostics | DC charge gun, status, current and power look right. None of these have been seen |
 | Parked refresh interval | Set it to 0 for a night | Home Assistant doesn't wake the car |
