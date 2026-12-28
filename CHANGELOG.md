@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1-beta23] - 2026-12-29
+
 ### Fixed
 
 - **S07: Battery power and Battery current no longer stick at their last driving value after parking.** Once switched off, the car often stops sending the current, so the last one stayed (1.1 kW and 3 A on a parked car). Both now go to 0 when that happens. Not yet tried on a car.
@@ -11,6 +13,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 ### Changed
 
 - **A deleted sensor stays away until the car reports it.** The integration kept its own list and brought deleted sensors and binary sensors back at the next start, even with nothing to show. Now one comes back only when the car sends a real value. Nothing is removed by updating.
+- **S07: a sleeping car is polled every 15 minutes instead of 5.** In a night's recording, none of the polls made while it slept brought anything new. The first live update from the car, or a dropped live connection, still brings normal polling back straight away.
 
 ## [0.5.1-beta22] - 2026-12-28
 
