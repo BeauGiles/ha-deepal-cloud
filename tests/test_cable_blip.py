@@ -120,3 +120,46 @@ def test_stopping_the_live_session_cancels_the_wait(car):
     push(NO_CABLE)
     coordinator._stop_waiting_to_unplug()
     assert not timers.waiting
+
+
+# At its charge limit the S07 also reports charging for moments at a time.
+STARTED = {**CHARGED, "batteryChargeStatus": 1}
+PAUSED = {**CHARGED, "batteryChargeStatus": 3}
+
+
+def test_a_charging_blip_never_shows(car):
+    _, captured, push, timers = car
+    push(PAUSED)
+    during = push(STARTED)
+    assert during["charge"]["chargeStatus"] == 1
+    assert _charge_status_state(during) == "Paused"
+    push(CHARGED)
+    assert not timers.waiting
+    timers.run()
+    assert captured["condition"]["charge"]["chargeStatus"] != 6
+
+
+def test_charging_shows_once_it_lasts(car):
+    coordinator, captured, push, timers = car
+    push(PAUSED)
+    push(STARTED)
+    push(STARTED)
+    push({"soc": 80})
+    assert [delay for delay, _ in timers.waiting] == [coordinator_module.CHARGING_SETTLE_SECONDS]
+    timers.run()
+    assert captured["condition"]["charge"]["chargeStatus"] == 6
+    assert captured["condition"]["rawMqtt"]["batteryChargeStatus"] == 1
+    assert coordinator._merge_live_into_rest(dict(REST_COMPLETE))["charge"]["chargeStatus"] == 6
+    assert push(STARTED)["charge"]["chargeStatus"] == 6
+    assert not timers.waiting
+
+
+def test_unplugging_or_stopping_cancels_a_charging_wait(car):
+    coordinator, _, push, timers = car
+    push(STARTED)
+    push(NO_CABLE)
+    assert [delay for delay, _ in timers.waiting] == [coordinator_module.UNPLUG_SETTLE_SECONDS]
+    timers.run()
+    push(STARTED)
+    coordinator._stop_waiting_to_charge()
+    assert not timers.waiting
