@@ -84,6 +84,7 @@ from .const import (
     vehicle_uses_sda,
     vehicle_uses_tlv,
 )
+from .last_values import fill, readings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -112,6 +113,8 @@ WINDOW_SETTLE_SECONDS = 15
 #: How long the S07 must report no cable before it counts as unplugged. It says so
 #: for up to 0.6 s when the charger starts again (AU S07, 2026-12-25).
 UNPLUG_SETTLE_SECONDS = 5
+#: Seconds to wait before writing changed readings to disk (see last_values.py).
+LAST_VALUES_SAVE_DELAY = 30
 #: The seats the S07 reports live, by their REST position.
 _LIVE_SEATS = ("leftFront", "rightFront")
 
@@ -143,6 +146,11 @@ _EVENT_PRIVATE_KEYS = frozenset(
 _EVENT_TIMESTAMP_KEYS = frozenset({"latestDate", "lastUpdatedTime", "dt", "ts"})
 
 
+def last_values_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    """Where the car's last readings are kept across restarts (see last_values.py)."""
+    return Store(hass, 1, f"{DOMAIN}_{entry_id}_last_values")
+
+
 def unplug_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     """Where the S07's unplugged state is kept across restarts."""
     return Store(hass, 1, f"{DOMAIN}_{entry_id}_unplugged")
@@ -156,6 +164,11 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     #: The last real seat heat/vent gears, shown while the car sends -1 (no reading).
     _last_seat_gears: dict[str, dict[str, int]] | None = None
+
+    #: Saved readings the car hasn't reported since the restart, and all that are saved.
+    _restored_values: dict[str, Any] | None = None
+    _saved_values: dict[str, Any] | None = None
+    _last_values_store: Store[dict[str, Any]] | None = None
 
     #: The task that keeps the live MQTT session open, once started.
     _live_mqtt_task: asyncio.Task[None] | None = None
@@ -239,6 +252,31 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         saved = stored.get("rest_charge") if isinstance(stored, dict) else None
         # JSON turned the tuple into a list, which would never compare equal.
         self._saved_unplug = tuple(saved) if isinstance(saved, list) else None
+
+    async def async_load_last_values(self) -> None:
+        """Restore the readings saved before a restart, before the first refresh."""
+        self._last_values_store = last_values_store(self.hass, self.entry.entry_id)
+        stored = await self._last_values_store.async_load()
+        saved = stored.get("values") if isinstance(stored, dict) else None
+        self._saved_values = dict(saved) if isinstance(saved, dict) else {}
+        self._restored_values = dict(self._saved_values)
+
+    async def async_save_last_values(self) -> None:
+        """Write the readings now, so a reload doesn't read an older copy."""
+        if self._last_values_store is not None:
+            await self._last_values_store.async_save({"values": self._saved_values or {}})
+
+    def _keep_last_values(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Fill gaps left by a restart, and note the readings for the next one."""
+        if self._last_values_store is None:
+            return condition
+        if self._restored_values:
+            condition = fill(condition, self._restored_values)
+        saved = {**(self._saved_values or {}), **readings(condition)}
+        if saved != self._saved_values:
+            self._saved_values = saved
+            self._last_values_store.async_delay_save(lambda: {"values": self._saved_values}, LAST_VALUES_SAVE_DELAY)
+        return condition
 
     def start_live_mqtt_session(self) -> None:
         """Start the live MQTT session as a background task tied to this entry.
@@ -573,7 +611,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             condition = self._hold_windows_at_open_doors(condition)
         condition = add_seat_roles(condition, vehicle.get("driveSeatPosition"), by_role=vehicle_uses_tlv(vehicle))
         condition = self._hold_odometer(self._settle_charge_status(self._hold_tyre_pressures(condition)))
-        return self._without_location_if_off(condition)
+        return self._without_location_if_off(self._keep_last_values(condition))
 
     def _hold_windows_at_open_doors(self, condition: dict[str, Any]) -> dict[str, Any]:
         """Keep each S07 window's last reading while its own door is open.

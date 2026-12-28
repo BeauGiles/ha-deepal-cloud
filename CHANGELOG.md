@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Values are no longer lost when Home Assistant restarts while the car sleeps.** Battery, range, odometer, temperatures, climate, seat and steering wheel heating, tyre pressures, fuel, charge limit, charging schedule and dashboard warning lights are saved, and fill any gap in the car's first report until it sends them again. Doors, windows, locks, lamps, charging, speed and location are not saved. Idea from [manuelem1984/dec_deepal](https://github.com/manuelem1984/dec_deepal) (MIT). Not yet tried on a car.
+
 ## [0.5.1-beta21] - 2026-12-25
 
 ### Fixed
