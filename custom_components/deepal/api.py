@@ -1188,6 +1188,17 @@ def _relative_humidity(raw: Any, cabin_c: float | None) -> float | None:
     return round(min(100.0, 100 * absolute / saturation), 1)
 
 
+#: The S05 sends this cabin temperature (C) when it has no reading (seen on a
+#: parked car: Sunek0/ha-deepal-alternative#16).
+S05_NO_CABIN_TEMP_C = 87.5
+
+
+def _s05_cabin_temp(value: Any) -> float | None:
+    """S05 cabin temperature in C, or None for the car's "no reading" placeholder."""
+    temp = _as_float(value)
+    return None if temp == S05_NO_CABIN_TEMP_C else temp
+
+
 def _live_seat_level(value: Any) -> int | None:
     """S05 and S07 seat gear over MQTT: 0-3, with 6 also meaning off. Anything else is no reading."""
     level = _as_int(value)
@@ -1271,9 +1282,7 @@ def _mqtt_condition_from_params(
             "insulateResistance": _as_int(params.get("insulateResistance")),
         },
         "hvac": {
-            "insideTemp": _as_float(params.get("vehicleTemperature")) * 10
-            if _as_float(params.get("vehicleTemperature")) is not None
-            else None,
+            "insideTemp": _tenths(_s05_cabin_temp(params.get("vehicleTemperature"))),
             "insideHumidity": _relative_humidity(
                 params.get("innerHumidity"), _as_float(params.get("vehicleTemperature"))
             ),
@@ -2404,6 +2413,10 @@ class DeepalClient(DiagnosticProbes):
         else:
             data.pop("fuel", None)
         hvac = data.get("hvac")
+        # absolute_humidity marks an S05. REST sends the temperature in tenths.
+        if isinstance(hvac, dict) and self.absolute_humidity:
+            if _as_float(hvac.get("insideTemp")) == S05_NO_CABIN_TEMP_C * 10:
+                hvac["insideTemp"] = None
         if isinstance(hvac, dict) and "insideHumidity" in hvac:
             if self.absolute_humidity:
                 raw, inside = _as_float(hvac["insideHumidity"]), _as_float(hvac.get("insideTemp"))

@@ -85,6 +85,10 @@ def fill(condition: dict[str, Any], restored: dict[str, Any]) -> dict[str, Any]:
     """
     for dotted in list(restored):
         path = tuple(dotted.split("."))
+        # The S05's 87.5 C "no reading", saved by an earlier version.
+        if path == ("hvac", "insideTemp") and restored[dotted] == 875:
+            del restored[dotted]
+            continue
         if _reading(condition, path) is not None:
             del restored[dotted]
             continue
