@@ -951,6 +951,19 @@ def drop_stale_warning_lights(accumulated: dict[str, Any], params: dict[str, Any
         accumulated.pop(key, None)
 
 
+def drop_parked_current(accumulated: dict[str, Any], params: dict[str, Any]) -> None:
+    """Forget the pack current once a switched-off S07 reports the voltage without it.
+
+    Within a session, pushes are merged, so the drive's last current stayed and
+    the coordinator never saw that it was missing (AU S07, 2026-12-29: 1.14 kW
+    for 21 minutes after parking). The coordinator decides what to show instead.
+    """
+    if "totalVoltage" not in params or "totalCurrent" in params or _as_int(params.get("powerStatusFeedBack")) != 0:
+        return
+    accumulated.pop("totalCurrent", None)
+    accumulated.pop("battDCChrgInCurr", None)
+
+
 @functools.cache
 def _mqtt_mapped_keys() -> frozenset[str]:
     return _signal_keys_used(_mqtt_condition_from_params)
@@ -3203,6 +3216,7 @@ class DeepalClient(DiagnosticProbes):
                                 accumulated.clear()
                             last_push = time.monotonic()
                             drop_stale_warning_lights(accumulated, params)
+                            drop_parked_current(accumulated, params)
                             accumulated.update(params)
                             overlay = _tlv_condition_overlay(accumulated, self.drive_side)
                             if overlay:

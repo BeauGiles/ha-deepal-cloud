@@ -7,6 +7,7 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 ### Fixed
 
 - **S05: Cabin temperature no longer shows 87.5 °C when the car has no reading.** It now shows as unknown. Reported on another integration ([Sunek0/ha-deepal-alternative#16](https://github.com/Sunek0/ha-deepal-alternative/issues/16)). Not yet tried on a car.
+- **S07: Battery power and Battery current now go to 0 within about 30 seconds of switching off.** The beta23 fix missed most stops, because the live connection kept the drive's last current: on a car it took 2 and 21 minutes. Checked against that car's recording, not yet on the car itself.
 
 ## [0.5.1-beta23] - 2026-12-29
 
