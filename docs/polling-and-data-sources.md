@@ -95,6 +95,7 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Outside temperature | No | No | Live `environmentalTemp` reads 155 whatever the weather, so it isn't used |
 | Speed | No | Yes | Unknown 5 minutes after pushes stop |
 | Position (tracker) | Yes | Yes | Needs Vehicle location on |
+| Parked address | Position only | Position only | Needs Look up parked address on. The address comes from [OpenStreetMap](location.md#parked-address), not Changan |
 | Location sharing on/off | Yes | No | |
 | Power status | Yes | Yes | |
 | Vehicle status (In use, Parked) | Yes, at a vehicle refresh | Yes | Live `carStatus`. In use means being driven: it comes with the first movement, not at power on. Use Power status for "switched on" |

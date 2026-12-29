@@ -102,6 +102,7 @@ Commands run one at a time in order (up to eight at once). Open/closed buttons h
 | Battery power (kW, driving and regen) | ✅³ | ➖ | ➖ |
 | Dashboard warning lights | 🧪³ ⁵ | 🧪 | ➖ |
 | Location (device tracker) | 🧪⁶ | 🧪⁶ | ➖ |
+| Parked address | 🧪⁹ | 🧪⁹ | ➖ |
 | Live updates between polls | ✅³ | 🧪³ | ➖ |
 | Seat heating / ventilation status | ✅ | ✅ | ◐ |
 | Steering wheel heater status | ✅ | ◐ | ◐ |
@@ -117,6 +118,7 @@ Commands run one at a time in order (up to eight at once). Open/closed buttons h
 ⁶ With **Vehicle location** on in **Configure** (off for new setups). See [Location](docs/location.md).
 ⁷ Asked for over REST from every car and only created once real fuel readings arrive, so a BEV never shows them. Not yet seen on a PHEV or range extender other than the S05 PHEV.
 ⁸ With remote commands enabled, as part of the schedule controls.
+⁹ With **Look up parked address** also on (off by default). It sends the parked position to OpenStreetMap. See [Parked address](docs/location.md#parked-address).
 
 ### Control
 
@@ -146,7 +148,7 @@ Entities by platform, and the services, are listed in [Entities and services](do
 
 - [Troubleshooting and known limitations](docs/troubleshooting.md): login problems, error codes, what to attach to a bug report, and what is still untested per model.
 - [Entities and services](docs/entities.md): every entity by platform, and the services.
-- [Location](docs/location.md): the experimental device tracker and turning on location sharing in the car.
+- [Location](docs/location.md): the experimental device tracker, the optional parked address and what it sends, and turning on location sharing in the car.
 - [Polling, calls and data sources](docs/polling-and-data-sources.md): every call per model, and which values come from the poll or from live MQTT.
 - [Diagnostics](docs/diagnostics.md): what Download diagnostics contains.
 - [Supported regions](docs/regions.md): every country and its cluster.

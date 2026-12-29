@@ -116,6 +116,13 @@ def location_enabled(settings: Any) -> bool:
     return bool(settings.get(CONF_ENABLE_LOCATION, True))
 
 
+def parked_address_enabled(settings: Any, vehicle: dict[str, Any]) -> bool:
+    """Return whether to look up the parked address: opt-in, and only with Vehicle location on."""
+    return (
+        bool(settings.get(CONF_PARKED_ADDRESS, False)) and location_enabled(settings) and vehicle_reports_location(vehicle)
+    )
+
+
 def vehicle_needs_location_qr(vehicle: dict[str, Any]) -> bool:
     """Return whether location sharing is switched on with a head-unit QR code.
 
@@ -166,6 +173,7 @@ CONF_CAC_USER_ID = "cac_user_id"
 CONF_LOW_TYRE_PRESSURE_KPA = "low_tyre_pressure_kpa"
 CONF_QR_AUTH_URL = "qr_auth_url"
 CONF_ENABLE_LOCATION = "enable_location"
+CONF_PARKED_ADDRESS = "look_up_parked_address"
 
 SERVICE_AUTHORIZE_QR = "authorize_qr"
 SERVICE_GET_ENGINEERING_CODE = "get_engineering_code"

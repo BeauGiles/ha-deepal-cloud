@@ -17,6 +17,7 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import MATCH_ALL, PERCENTAGE, UnitOfLength, UnitOfPower, UnitOfTemperature, UnitOfVolume
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.recorder import get_instance as get_recorder_instance
@@ -34,6 +35,7 @@ from .const import (
     CONF_ENABLE_API_LOGGING,
     DOMAIN,
     live_mqtt_enabled,
+    parked_address_enabled,
     vehicle_uses_mqtt,
     vehicle_uses_sda,
     vehicle_uses_tlv,
@@ -41,6 +43,7 @@ from .const import (
 from .coordinator import DeepalDataUpdateCoordinator
 from .entity import DeepalEntity
 from .gating import async_add_supported
+from .parked_address import DeepalParkedAddressSensor
 
 _RECORDER_EXCLUDE_KEY = f"{DOMAIN}_unrecorded_entity_ids"
 _RECORDER_FILTER_WRAPPED = f"{DOMAIN}_recorder_filter_wrapped"
@@ -672,6 +675,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
                 DeepalCabinFanSensor(coordinator),
             ]
         )
+    if parked_address_enabled(settings, vehicle):
+        async_add_entities([DeepalParkedAddressSensor(coordinator)])
+    else:
+        _remove_parked_address(hass, coordinator.vehicle_id)
     await async_add_supported(
         hass,
         entry,
@@ -693,6 +700,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         ],
         "sensor",
     )
+
+
+def _remove_parked_address(hass: HomeAssistant, vehicle_id: str) -> None:
+    """Remove the Parked address sensor once its option, or Vehicle location, is off."""
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{vehicle_id}_parked_address")
+    if entity_id:
+        registry.async_remove(entity_id)
 
 
 class DeepalSensor(DeepalEntity, SensorEntity):

@@ -46,6 +46,7 @@ All in `custom_components/deepal/`.
 | `error_codes.py`, `engineering_code.py` | Meanings of the car's error codes, and the engineering menu code |
 | `diagnostics.py` | The diagnostics download, and what is hidden in it |
 | `entity.py`, `sensor.py`, `binary_sensor.py`, `climate.py`, `lock.py`, `number.py`, `switch.py`, `time.py`, `button.py`, `image.py`, `device_tracker.py`, `update.py` | The entities |
+| `parked_address.py` | The Parked address sensor and its OpenStreetMap lookup |
 | `cover.py` | Only removes the old window and boot covers |
 | `strings.json`, `translations/` | On-screen text |
 
