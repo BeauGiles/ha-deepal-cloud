@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 import aiohttp
@@ -35,6 +36,11 @@ LOOKUP_GAP = 60
 RETRY_AFTER_FAILURE = 300
 #: Parked readings this close to the last looked-up spot are GPS wander, not a move.
 SAME_SPOT_KM = 0.03
+#: An odometer this much higher (km) means a drive: more than the step between
+#: REST's whole kilometres and live's decimals.
+DROVE_KM = 1.0
+#: More than a last reading can arrive late after parking (km).
+MISSED_DRIVE_KM = 2.0
 #: Home Assistant's limit for a state.
 MAX_STATE_LENGTH = 255
 
@@ -48,6 +54,56 @@ def is_switched_off(condition: dict[str, Any]) -> bool:
     if not isinstance(status, dict):
         return False
     return _as_int(status.get("powerStatus")) == 0 and _as_int(status.get("status")) in (None, 2)
+
+
+class ParkedTimer:
+    """When the car was switched off after its last drive.
+
+    Switching it on without driving, or remote climate, isn't a new stop. The
+    time is unknown while driving, and when Home Assistant missed the parking.
+    """
+
+    def __init__(self) -> None:
+        self.since: datetime | None = None
+        self._driving = False
+        self._odometer: float | None = None
+        #: Restored while driving and not seen since: the car may have parked meanwhile.
+        self._unsure = False
+
+    def update(self, condition: dict[str, Any], now: datetime) -> None:
+        status = condition.get("vehicleStatus") if isinstance(condition, dict) else None
+        if not isinstance(status, dict):
+            return
+        odometer = _finite_float(status.get("totalMileage"))
+        gained = odometer - self._odometer if odometer is not None and self._odometer is not None else 0.0
+        if is_switched_off(condition):
+            if self._driving:
+                self.since = None if self._unsure else now
+            elif gained >= MISSED_DRIVE_KM:
+                self.since = None
+            self._driving = self._unsure = False
+            if odometer is not None:
+                self._odometer = odometer
+            return
+        speed = _finite_float(status.get("speed")) or 0.0
+        if self._driving or _as_int(status.get("status")) == 1 or speed > 0 or gained >= DROVE_KM:
+            self.since, self._driving = None, True
+            if _as_int(status.get("powerStatus")) is not None:
+                self._unsure = False
+
+    def as_dict(self) -> dict[str, Any]:
+        since = self.since.isoformat() if self.since else None
+        return {"since": since, "driving": self._driving, "odometer": self._odometer}
+
+    def restore(self, saved: Any) -> None:
+        if not isinstance(saved, dict):
+            return
+        try:
+            self.since = datetime.fromisoformat(saved["since"])
+        except (KeyError, TypeError, ValueError):
+            self.since = None
+        self._driving = self._unsure = saved.get("driving") is True
+        self._odometer = _finite_float(saved.get("odometer"))
 
 
 def pretty_address(reply: Any) -> tuple[str | None, dict[str, Any]]:
@@ -96,6 +152,7 @@ class DeepalParkedAddressSensor(DeepalEntity, SensorEntity, RestoreEntity):
         self._details: dict[str, Any] = {}
         #: Where the current value is for. Saved for restarts, never shown.
         self._position: tuple[float, float] | None = None
+        self._parked = ParkedTimer()
         self._next_lookup = 0.0
         self._looking_up = False
 
@@ -105,12 +162,20 @@ class DeepalParkedAddressSensor(DeepalEntity, SensorEntity, RestoreEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return self._details
+        return {**self._details, "parked_since": self._parked.since}
 
     @property
     def extra_restore_state_data(self) -> RestoredExtraData:
         lat, lng = self._position or (None, None)
-        return RestoredExtraData({"address": self._address, "details": self._details, "lat": lat, "lng": lng})
+        return RestoredExtraData(
+            {
+                "address": self._address,
+                "details": self._details,
+                "lat": lat,
+                "lng": lng,
+                "parked": self._parked.as_dict(),
+            }
+        )
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -120,6 +185,7 @@ class DeepalParkedAddressSensor(DeepalEntity, SensorEntity, RestoreEntity):
         self._check_position()
 
     def _restore(self, saved: dict[str, Any]) -> None:
+        self._parked.restore(saved.get("parked"))
         lat, lng = _finite_float(saved.get("lat")), _finite_float(saved.get("lng"))
         if lat is None or lng is None:
             return
@@ -135,6 +201,7 @@ class DeepalParkedAddressSensor(DeepalEntity, SensorEntity, RestoreEntity):
     @callback
     def _check_position(self) -> None:
         """Name the zone the parked car is in, or start a lookup when it's somewhere new."""
+        self._parked.update(self.condition, datetime.now(UTC).replace(microsecond=0))
         # Read even while driving: the filter has to see the drive, or it takes
         # the next parking spot for a jump (the tracker may be disabled).
         lat, lng = filtered_fix(self.condition, shared_jump_filter(self.coordinator))

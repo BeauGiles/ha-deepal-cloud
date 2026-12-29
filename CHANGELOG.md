@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **S05 and S07: Parked address has a `parked_since` attribute**, the time the car was switched off after its last drive. It is kept after a restart. Switching the car on without driving doesn't change it. Blank until the first drive after updating. See [Parked address](docs/location.md#parked-address). Not yet tried on a car.
+
 ## [0.5.1-beta25] - 2026-12-29
 
 ### Added

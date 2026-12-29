@@ -17,6 +17,12 @@ The tracker shows the car's zone (for example **Home**) or **Away**, with altitu
 - **It only updates once the car is parked and off.** It keeps the last parked address during a drive and after a restart.
 - **It shows unknown if the lookup fails**, rather than the previous address, and tries again after 5 minutes or at the next update after that.
 
+**Parked since.** The `parked_since` attribute is when the car was switched off after its last drive.
+
+- It is set when Home Assistant sees the change: usually within about 30 seconds with **Keep a live MQTT connection** on, otherwise at the next poll.
+- Every drive starts a new time, even back to the same place. Switching the car on without driving, or using remote climate, doesn't.
+- It is blank while driving, until the first drive after you turn the option on, and when the car parked while Home Assistant was off.
+
 The address is the nearest one on the map to a GPS position, so it can be a neighbour's.
 
 ### Privacy

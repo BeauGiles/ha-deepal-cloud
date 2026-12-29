@@ -64,6 +64,7 @@ Keep a live MQTT connection on for all of these.
 | Charging cable after a long sleep | Plug in after more than 30 minutes parked | Charging cable changes soon after |
 | DC fast charging | Charge at a DC charger, then download diagnostics | DC charge gun, status, current and power look right. None of these have been seen |
 | Parked address (from beta25) | Turn on Look up parked address, then park and switch off away from home, and again at home | Shows the street address within a minute or so, then Home. It doesn't change during the drive |
+| Parked since (next release) | Drive, park and switch off. Later switch on without driving, and restart Home Assistant | Parked address's `parked_since` is when you switched off. It stays the same after both, and is blank while driving |
 | Battery power after parking (from beta24) | Drive, park and switch off | Battery power and Battery current go to 0 within about 30 seconds |
 | Parked refresh interval | Set it to 0 for a night | Home Assistant doesn't wake the car |
 | Two cars on one account (from beta20) | Add both cars | Both keep updating. Changan may not allow two connections |

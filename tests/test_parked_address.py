@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import types
+from datetime import UTC, datetime, timedelta
 
 import aiohttp
 import pytest
 
 from custom_components.deepal import parked_address, sensor
 from custom_components.deepal.const import parked_address_enabled
-from custom_components.deepal.parked_address import DeepalParkedAddressSensor, is_switched_off, pretty_address
+from custom_components.deepal.parked_address import (
+    DeepalParkedAddressSensor,
+    ParkedTimer,
+    is_switched_off,
+    pretty_address,
+)
 
 S05, S07, E07 = ({"protocolType": kind} for kind in ("MQTT", "TLV", "SDA-MQTT"))
 HERE = (-33.8675, 151.2100)
@@ -127,7 +134,7 @@ def test_driving_sends_nothing_and_keeps_the_last_address(rig):
 def test_a_zone_wins_and_nothing_is_sent(rig):
     rig.zones = [(HERE, types.SimpleNamespace(name="Home"))]
     rig.see(HERE)
-    assert (rig.sensor.native_value, rig.sensor.extra_state_attributes) == ("Home", {"zone": "Home"})
+    assert (rig.sensor.native_value, rig.sensor.extra_state_attributes) == ("Home", {"zone": "Home", "parked_since": None})
     assert rig.requests == []
     rig.zones = []  # the zone was deleted
     rig.see(HERE)
@@ -258,3 +265,97 @@ def test_turning_it_off_removes_the_sensor(monkeypatch):
     monkeypatch.setattr(sensor.er, "async_get", lambda hass: registry)
     sensor._remove_parked_address(None, "veh-1")
     assert removed == ["sensor.veh-1_parked_address"]
+
+
+T0 = datetime(2026, 12, 29, 3, 0, tzinfo=UTC)
+
+
+class _Day:
+    """Feed a ParkedTimer readings a minute apart."""
+
+    def __init__(self):
+        self.timer, self.now = ParkedTimer(), T0
+
+    def see(self, *, status=2, power=0, odometer=100, speed=None):
+        self.now += timedelta(minutes=1)
+        values = {"status": status, "powerStatus": power, "totalMileage": odometer, "speed": speed}
+        self.timer.update({"vehicleStatus": values}, self.now)
+        return self.timer.since
+
+    def restart(self):
+        saved = json.loads(json.dumps(self.timer.as_dict()))
+        self.timer = ParkedTimer()
+        self.timer.restore(saved)
+
+
+def test_parked_since_is_the_switch_off_after_a_drive():
+    day = _Day()
+    assert day.see() is None  # already parked: no idea since when
+    assert day.see(status=1, power=2, odometer=105) is None
+    assert day.see(status=2, power=2, odometer=105) is None  # stopped, still on
+    since = day.see(odometer=105)
+    assert since == day.now
+    assert day.see(odometer=105.7) == since  # a late reading
+    day.see(status=1, power=2, odometer=106)
+    assert day.see(odometer=106) == day.now != since
+
+
+def test_switching_on_without_driving_keeps_parked_since():
+    day = _Day()
+    day.see(status=1, power=2)
+    since = day.see()
+    assert day.see(power=2, speed=0) == since
+    assert day.see() == since
+    day.timer.update({}, day.now)
+    assert day.timer.since == since
+
+
+@pytest.mark.parametrize("moved", [{"speed": 12.0}, {"odometer": 101.2}])
+def test_an_s05_drive_is_seen_without_vehicle_status(moved):
+    day = _Day()
+    day.see(status=None)
+    assert day.see(status=None, power=2, **moved) is None
+    assert day.see(status=None, odometer=102) == day.now
+
+
+def test_parked_since_survives_a_restart():
+    day = _Day()
+    day.see(status=1, power=2)
+    since = day.see()
+    day.restart()
+    assert day.timer.since == since
+    assert day.see() == since
+
+
+def test_parking_or_driving_while_home_assistant_was_off_is_unknown():
+    day = _Day()
+    day.see(status=1, power=2)
+    day.restart()
+    assert day.see() is None  # parked some time during the restart
+    day.see(status=1, power=2)
+    assert day.see() is not None
+    day.restart()
+    assert day.see(odometer=140) is None  # a whole drive was missed
+
+
+def test_a_restart_during_a_drive_still_catches_the_parking():
+    day = _Day()
+    day.see(status=1, power=2)
+    day.restart()
+    day.see(status=2, power=2)
+    assert day.see() == day.now
+
+
+@pytest.mark.parametrize("saved", [None, "odd", {}, {"since": "odd", "driving": None, "odometer": "x"}])
+def test_an_odd_save_leaves_parked_since_unknown(saved):
+    timer = ParkedTimer()
+    timer.restore(saved)
+    assert timer.since is None
+
+
+def test_the_sensor_shows_parked_since(rig):
+    rig.see(HERE, parked=False)
+    assert rig.sensor.extra_state_attributes["parked_since"] is None
+    rig.see(HERE)
+    since = rig.sensor.extra_state_attributes["parked_since"]
+    assert since.tzinfo is UTC and since.microsecond == 0
