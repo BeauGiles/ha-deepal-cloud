@@ -27,7 +27,7 @@ The automated tests are described in [Development](docs/development.md#tests).
 | Charging | About 10 kW and 4.7 kW on an AC wallbox. Charging changed to Charge Complete at the limit, and to Not Charging when unplugged |
 | Location | Follows the car, with one Home or Away change per trip. False jumps of tens of kilometres are held back |
 | Overnight | 12 hours with no failed updates. The login renewed itself about every 56 minutes |
-| Sleep | Polls slow to every 5 minutes, and speed up within a second of the car waking. The main battery held its charge all night |
+| Sleep | Polls slow down (every 5 minutes up to beta22, 15 from beta23), and speed up within a second of the car waking. The main battery held its charge all night |
 | Longer live connection | 20 connections of 30 minutes in a night while parked, with no failures |
 
 ### Good to know
@@ -63,6 +63,7 @@ Keep a live MQTT connection on for all of these.
 | Charging at the charge limit (from beta22) | Leave it plugged in at the limit for an afternoon, then start a real charge | Charging stays off at the limit, and turns on about 30 seconds after a real charge starts |
 | Charging cable after a long sleep | Plug in after more than 30 minutes parked | Charging cable changes soon after |
 | DC fast charging | Charge at a DC charger, then download diagnostics | DC charge gun, status, current and power look right. None of these have been seen |
+| Battery power after parking (from beta23) | Drive, park and switch off | Battery power and Battery current go to 0 within about 30 seconds |
 | Parked refresh interval | Set it to 0 for a night | Home Assistant doesn't wake the car |
 | Two cars on one account (from beta20) | Add both cars | Both keep updating. Changan may not allow two connections |
 | Warning lights and tyre warnings | Only if one comes on | The matching sensor turns on |

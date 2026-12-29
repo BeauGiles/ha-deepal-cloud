@@ -37,9 +37,9 @@ Each poll is a fixed set of calls, and the set depends on the model. Changing wh
 
 The slower reads also happen at startup, so after a restart or a new login everything is read once straight away. The first poll reads the cloud's copy, and an S07 with remote commands is asked for fresh data just after setup, so Home Assistant's startup doesn't wait for the car. A failed OTA read is retried at the next poll, keeping the last values on screen meanwhile. If only part of the firmware details fail, they are read again after 10 minutes.
 
-While an S07 sleeps (parked, off, unplugged, no push for 2 minutes) and its live connection works, it is polled every 5 minutes instead. The first push, or a failed live connection, brings the normal interval back and polls at once. In one overnight log about 60% of the one-minute polls brought nothing new.
+While an S07 sleeps (parked, off, unplugged, no push for 2 minutes) and its live connection works, it is polled every 15 minutes instead. The first push, or a failed live connection, brings the normal interval back and polls at once. In one overnight log, none of the 140 polls made while it slept brought anything new.
 
-**S07 with the defaults: 1 call a minute** while awake (1 every 5 minutes asleep) for the car status, plus about 2 an hour for the vehicle list and OTA.
+**S07 with the defaults: 1 call a minute** while awake (1 every 15 minutes asleep) for the car status, plus about 2 an hour for the vehicle list and OTA.
 
 ## The vehicle refresh (S07 with remote commands)
 
@@ -50,7 +50,7 @@ Every 5 minutes by default, and only while live pushes aren't arriving: if a pus
 3. Every 2 seconds, check the request's result and re-read the car status (2 calls each time), until the car's status timestamp changes or 30 seconds pass.
 4. If the cloud says success but the data hasn't changed after 8 seconds: one more inquiry and status read (3 calls).
 
-With live MQTT on, the interval stretches to the **Parked refresh interval** (30 minutes by default, 0 for never, and never shorter than the vehicle refresh interval) while the car reports Parked, power off and no plug. Each refresh wakes the car, which then pushes for about four minutes, so at 5 minutes it was awake most of the time while parked. Switching the car on or plugging it in starts pushes without a refresh, and the shorter interval applies again at the next poll.
+With live MQTT on, the interval stretches to the **Parked refresh interval** (30 minutes by default, 0 for never, and never shorter than the vehicle refresh interval) while the car reports Parked, power off and no plug. It is checked at each poll, so on a sleeping car it can run up to 15 minutes late. Each refresh wakes the car, which then pushes for about four minutes, so at 5 minutes it was awake most of the time while parked. Switching the car on or plugging it in starts pushes without a refresh, and the shorter interval applies again at the next poll.
 
 So one refresh costs **about 4 to 33 calls**. When the car answers quickly it's at the low end; when it's asleep and the 30 seconds run out, it's at the high end. At the default 5 minutes, that's between about 50 and 400 calls an hour while live pushes aren't arriving, and a sixth of that while parked with live MQTT on.
 
@@ -74,7 +74,7 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Charge limit | Yes | Yes | |
 | Remaining charge time | Yes | Yes | |
 | AC charging current | Yes | Yes | |
-| Battery current | Yes | Yes | |
+| Battery current | Yes | Yes | 0 once the car is off and unplugged and stops sending it; the poll repeats the last one |
 | Charging status (charging, complete) | Yes | Partly | Live uses different numbers, but both live plugs reading empty set Not Charging over a stale poll |
 | Plugged in / gun connected | Yes | Yes | Live 0 = empty, 1 = connected. Both empty clears a stale poll until the poll's charge data changes |
 | Charge schedule | Yes | No | |

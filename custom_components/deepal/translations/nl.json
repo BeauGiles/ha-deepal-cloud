@@ -129,7 +129,7 @@
           "qr_auth_url": "QR-URL voor locatietoestemming"
         },
         "data_description": {
-          "scan_interval": "Hoe vaak Home Assistant de gecachte cloudstatus opvraagt. Dit is licht en maakt de auto niet wakker en vraagt de auto niet actief iets. Met live MQTT aan wordt een slapende S07 elke 5 minuten opgevraagd.",
+          "scan_interval": "Hoe vaak Home Assistant de gecachte cloudstatus opvraagt. Dit is licht en maakt de auto niet wakker en vraagt de auto niet actief iets. Met live MQTT aan wordt een slapende S07 elke 15 minuten opgevraagd.",
           "active_refresh_interval": "Hoe vaak Home Assistant het ondertekende verversingscommando verstuurt waarmee de cloud of auto om nieuwere voertuiggegevens wordt gevraagd. Wordt alleen gebruikt als opdrachten op afstand zijn ingeschakeld.",
           "parked_refresh_minutes": "S07 met live MQTT en opdrachten op afstand. Als de auto geparkeerd, uit en losgekoppeld is, wordt zo lang gewacht tussen verversingen. Elke verversing wekt de auto ongeveer vier minuten. 0 schakelt dit uit; de auto meldt zich nog steeds als hij vanzelf wakker wordt.",
           "control_pin": "Dezelfde pincode die je gebruikt voor de bediening op afstand in de officiële Deepal-app. Vereist als opdrachten op afstand zijn ingeschakeld. Wordt bij Changan gecontroleerd wanneer je hem wijzigt.",
