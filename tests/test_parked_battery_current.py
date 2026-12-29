@@ -5,11 +5,14 @@ on, then 54 signals with the voltage alone once switched off, while the poll
 kept repeating the last current.
 """
 
+import asyncio
+
 import pytest
 
-from custom_components.deepal.api import _tlv_condition_overlay
+from custom_components.deepal.api import _mqtt_publish_packet, _tlv_condition_overlay
 from custom_components.deepal.sensor import DeepalBatteryPowerSensor
-from tests.test_s07_live_mqtt import make_coordinator
+from tests.test_s05_live_mqtt import CONNACK_OK, SUBACK, FakeReader, FakeWriter, patch_connection
+from tests.test_s07_live_mqtt import TLV_CONFIG, make_coordinator, make_stream_client
 
 GUNS_OUT = {"acChargeGunConnectionState": 0, "dcDhargeGunConnectionState": 0}
 ON = {**GUNS_OUT, "totalVoltage": 370.7, "totalCurrent": 3.0, "battDCChrgInCurr": 3.0, "powerStatusFeedBack": 2, "carStatus": 1}
@@ -110,3 +113,42 @@ def test_a_plugged_in_car_keeps_the_current(car):
     _push(coordinator, {**plugged, "totalCurrent": -27.4})
     _push(coordinator, plugged)
     assert captured["condition"]["charge"]["dcChargeCurrent"] == -27.4
+
+
+def _stream(monkeypatch, coordinator, captured, *reports):
+    """Send reports through one live session, which merges each into the ones before it."""
+    packets = [
+        _mqtt_publish_packet(
+            "$vdp/car-did/properties/report",
+            {"r": f"c{number}", "e": 0, "z": "unzip", "sers": [{"service_code": "car_condition", "params": report}]},
+        )
+        for number, report in enumerate(reports)
+    ]
+    patch_connection(monkeypatch, FakeReader([CONNACK_OK, SUBACK, *packets]), FakeWriter())
+    seen = []
+
+    def on_condition(condition):
+        coordinator._on_live_condition(condition)
+        seen.append((_power(captured["condition"]), captured["condition"]["charge"]["dcChargeCurrent"]))
+
+    asyncio.run(make_stream_client()._mqtt_read_condition_stream(TLV_CONFIG, "token", on_condition, 0.05, tlv=True))
+    return seen
+
+
+def test_both_go_to_zero_within_one_live_session(car, monkeypatch):
+    # AU S07, 2026-12-29: 1.14 kW stayed for 21 minutes, as the session kept the drive's current.
+    coordinator, captured = car
+    seen = _stream(monkeypatch, coordinator, captured, ON, {"powerStatusFeedBack": 0}, OFF, {"positionLamp": 0}, OFF)
+    assert seen == [(1.11, 3.0), (1.11, 3.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)]
+
+
+def test_the_next_drive_in_the_same_session_shows_again(car, monkeypatch):
+    coordinator, captured = car
+    assert _stream(monkeypatch, coordinator, captured, ON, OFF, ON) == [(1.11, 3.0), (0.0, 0.0), (1.11, 3.0)]
+
+
+def test_a_plugged_in_car_keeps_the_current_within_one_live_session(car, monkeypatch):
+    coordinator, captured = car
+    plugged = {**OFF, "acChargeGunConnectionState": 1}
+    seen = _stream(monkeypatch, coordinator, captured, {**plugged, "totalCurrent": -27.4, "battDCChrgInCurr": -27.4}, plugged)
+    assert seen == [(-10.16, -27.4), (-10.16, -27.4)]
