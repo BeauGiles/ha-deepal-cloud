@@ -129,7 +129,7 @@
           "qr_auth_url": "URL autorizzazione posizione QR"
         },
         "data_description": {
-          "scan_interval": "Con quale frequenza Home Assistant interroga lo stato nella cache del cloud. È un'operazione leggera e non risveglia né interroga attivamente l'auto. Con MQTT live attivo, una S07 a riposo viene interrogata ogni 5 minuti.",
+          "scan_interval": "Con quale frequenza Home Assistant interroga lo stato nella cache del cloud. È un'operazione leggera e non risveglia né interroga attivamente l'auto. Con MQTT live attivo, una S07 a riposo viene interrogata ogni 15 minuti.",
           "active_refresh_interval": "Con quale frequenza Home Assistant invia il comando di aggiornamento firmato che chiede al cloud o all'auto dati più recenti. Viene usato solo quando i comandi remoti sono attivi.",
           "parked_refresh_minutes": "S07 con MQTT live e comandi remoti. Con l'auto parcheggiata, spenta e scollegata, attende questo tempo tra un aggiornamento e l'altro. Ogni aggiornamento sveglia l'auto per circa quattro minuti. 0 lo disattiva; l'auto segnala comunque quando si sveglia da sola.",
           "control_pin": "Lo stesso PIN usato per i controlli remoti nell'app Deepal ufficiale. Obbligatorio quando i comandi remoti sono attivi. Viene verificato con Changan quando lo modifichi.",

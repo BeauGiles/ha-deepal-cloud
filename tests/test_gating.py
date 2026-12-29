@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import types
 from pathlib import Path
 
 import pytest
 
+from custom_components.deepal import gating
 from custom_components.deepal.api import add_seat_roles
 from custom_components.deepal.binary_sensor import BINARY_SENSORS, _binary_supported
 from custom_components.deepal.gating import partition
@@ -151,21 +154,45 @@ class TestPartition:
         return [getattr(item, "unique_id", None) or item[0].unique_id for item in entities]
 
     def test_supported_and_registered_entities_are_added(self):
-        add, pending = partition(self.candidates(), existing={"c"}, seen=set(), data={"a": 1})
+        add, pending = partition(self.candidates(), existing={"c"}, data={"a": 1})
         assert self.ids(add) == ["a", "c"]
         assert self.ids(pending) == ["b"]
 
     def test_pending_entity_is_added_when_data_appears_later(self):
-        _, pending = partition(self.candidates(), existing=set(), seen=set(), data={})
-        add, still_pending = partition(pending, existing=set(), seen=set(), data={"b": 1})
+        _, pending = partition(self.candidates(), existing=set(), data={})
+        add, still_pending = partition(pending, existing=set(), data={"b": 1})
         assert self.ids(add) == ["b"]
         assert self.ids(still_pending) == ["a", "c"]
 
-    def test_previously_seen_entity_is_kept_when_value_is_missing(self):
-        add, pending = partition(self.candidates(), existing=set(), seen={"b"}, data={})
-        assert self.ids(add) == ["b"]
-        assert self.ids(pending) == ["a", "c"]
-
     def test_nothing_new_adds_nothing(self):
-        add, _ = partition([], existing=set(), seen=set(), data={})
+        add, _ = partition([], existing=set(), data={})
         assert add == []
+
+
+def test_a_deleted_entity_comes_back_only_when_reported(monkeypatch):
+    # Up to 0.5.1-beta22 a saved list brought deleted lamps back as "unknown" at every start.
+    removed = []
+
+    class _Store:
+        def __init__(self, hass, version, key):
+            self.key = key
+
+        async def async_remove(self):
+            removed.append(self.key)
+
+    kept = types.SimpleNamespace(unique_id="kept", domain="binary_sensor")
+    monkeypatch.setattr(gating, "Store", _Store)
+    monkeypatch.setattr(gating, "er", types.SimpleNamespace(async_get=lambda hass: None, async_entries_for_config_entry=lambda r, e: [kept]))
+    listeners, added = [], []
+    coordinator = types.SimpleNamespace(data={}, async_add_listener=lambda fn: listeners.append(fn))
+    entry = types.SimpleNamespace(entry_id="abc", async_on_unload=lambda fn: None)
+    candidates = [(_Entity("kept"), lambda d: False), (_Entity("deleted_lamp"), lambda d: d.get("lamp"))]
+    asyncio.run(gating.async_add_supported(None, entry, coordinator, lambda new: added.extend(e.unique_id for e in new), candidates, "binary_sensor"))
+    assert added == ["kept"]
+    assert removed == ["deepal_abc_binary_sensor_seen"]
+    listeners[0]()
+    assert added == ["kept"]
+    coordinator.data = {"lamp": 1}
+    listeners[0]()
+    listeners[0]()
+    assert added == ["kept", "deleted_lamp"]

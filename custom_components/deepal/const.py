@@ -189,7 +189,9 @@ DEFAULT_PARKED_REFRESH_MINUTES = 30
 # S07 with live MQTT: how often to poll REST while the car sleeps parked. About
 # 60% of a night's 60-second polls brought nothing new (2026-12-23). The first
 # live push, or a failed live connection, brings the normal interval back.
-PARKED_SCAN_INTERVAL = 300
+# In a night's recording none of the 140 polls made more than 2 minutes after
+# the last push had anything new (2026-12-29).
+PARKED_SCAN_INTERVAL = 900
 # Comfortably under a typical placard minimum (~230 kPa / 33 psi). Configurable
 # per vehicle under Configure, since the right cutoff depends on the car/tyres.
 DEFAULT_LOW_TYRE_PRESSURE_KPA = 230

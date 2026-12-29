@@ -129,7 +129,7 @@
           "qr_auth_url": "Location permission QR URL"
         },
         "data_description": {
-          "scan_interval": "How often Home Assistant polls the cached cloud status. This is lightweight and does not wake or actively query the car. With live MQTT on, an S07 that is asleep is polled every 5 minutes instead.",
+          "scan_interval": "How often Home Assistant polls the cached cloud status. This is lightweight and does not wake or actively query the car. With live MQTT on, an S07 that is asleep is polled every 15 minutes instead.",
           "active_refresh_interval": "How often Home Assistant sends the signed refresh command that asks the cloud/car for newer vehicle data. Only used when remote commands are enabled.",
           "parked_refresh_minutes": "S07 with live MQTT and remote commands. While the car is parked, off and unplugged, wait this long between refreshes. Each refresh wakes the car for about four minutes. 0 turns it off; the car still reports when it wakes by itself.",
           "control_pin": "The same PIN used for remote controls in the official Deepal app. Required when remote commands are enabled. Checked with Changan when you change it.",

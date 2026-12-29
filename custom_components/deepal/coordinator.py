@@ -248,6 +248,10 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._live_fan_stopped = False
         self._rest_charge_at_unplug: tuple[Any, ...] | None = None
         self._rest_charge_at_live_status: tuple[Any, ...] | None = None
+        # S07: parked and no longer sending the battery current, so it is held at
+        # 0, and what REST said for it then.
+        self._parked_current_cleared = False
+        self._rest_current_when_cleared: float | None = None
         self._live_status: dict[str, Any] | None = None
 
     async def async_load_saved_unplug(self) -> None:
@@ -488,6 +492,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._expire_volatile_live_values()
             condition = self._wait_to_charge(self._wait_to_unplug(condition))
             self._forget_unplugged_state(condition)
+            condition = self._clear_parked_current(condition)
             self._live_overlay = merge_condition(self._live_overlay or {}, condition)
             self._live_overlay_at_ms = int(time.time() * 1000)
             self._track_live_fan(condition)
@@ -851,6 +856,7 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         rest_charge = _charge_fingerprint(condition.get("charge"))
         condition = merge_condition(overlay, condition)
         condition = self._keep_live_plug_state(condition, overlay, rest_charge)
+        condition = self._keep_parked_current(condition)
         condition = self._keep_live_car_status(condition, overlay)
         condition = self._keep_live_seats(condition, overlay)
         condition = self._apply_live_climate(condition)
@@ -928,6 +934,53 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for key, value in kept.items()
             if key not in stale and not (key in ("chargeConStatus", "dcChargeGunConnectStatus") and value == 0)
         }
+
+    def _clear_parked_current(self, push: dict[str, Any]) -> dict[str, Any]:
+        """Set the battery current to 0 once a parked S07 stops sending it.
+
+        Switched off, the car keeps sending the pack voltage but often leaves
+        the current out. Pushes accumulate, so the last current from the drive
+        stayed, and Battery power with it (AU S07, 2026-12-29: 3 A and 1.11 kW
+        while parked and off). Some stops do carry the current, and that is
+        used as it is. Not while plugged in, when current may be flowing.
+        """
+        raw = push.get("rawMqtt")
+        raw = raw if isinstance(raw, dict) else {}
+        if "totalCurrent" in raw:
+            self._parked_current_cleared = False
+            return push
+        if "totalVoltage" not in raw or raw.get("powerStatusFeedBack") != 0:
+            return push
+        overlay = self._live_overlay or {}
+        charge = {**(overlay.get("charge") or {}), **(push.get("charge") or {})}
+        if 3 in (charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus")):
+            return push
+        if not getattr(self, "_parked_current_cleared", False):
+            self._parked_current_cleared = True
+            self._rest_current_when_cleared = None
+        # None rather than left out: the last poll's condition has them as well,
+        # and a missing key would let its older reading back in.
+        return {
+            **push,
+            "charge": {**(push.get("charge") or {}), "dcChargeCurrent": 0.0},
+            "rawMqtt": {**raw, "totalCurrent": None, "battDCChrgInCurr": None},
+        }
+
+    def _keep_parked_current(self, condition: dict[str, Any]) -> dict[str, Any]:
+        """Keep that 0 over a newer REST poll, which repeats the drive's last current.
+
+        Until REST's value changes from what it said then, so a charge that
+        starts while the live session is down still shows.
+        """
+        charge = condition.get("charge")
+        if not getattr(self, "_parked_current_cleared", False) or not isinstance(charge, dict):
+            return condition
+        current = charge.get("dcChargeCurrent")
+        if self._rest_current_when_cleared is None:
+            self._rest_current_when_cleared = current
+        if current != self._rest_current_when_cleared:
+            return condition
+        return {**condition, "charge": {**charge, "dcChargeCurrent": 0.0}}
 
     def _keep_live_plug_state(
         self, condition: dict[str, Any], overlay: dict[str, Any], rest_charge: tuple[Any, ...]

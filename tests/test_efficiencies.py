@@ -185,8 +185,8 @@ def _seconds(coordinator):
     return coordinator.update_interval.total_seconds()
 
 
-def test_a_sleeping_parked_car_is_polled_every_five_minutes():
-    assert _seconds(_sleeping()[0]) == 300
+def test_a_sleeping_parked_car_is_polled_every_fifteen_minutes():
+    assert _seconds(_sleeping()[0]) == 900
 
 
 @pytest.mark.parametrize(
@@ -206,7 +206,7 @@ def test_polling_stays_normal_otherwise(change):
 
 
 def test_a_longer_poll_interval_is_kept():
-    assert _seconds(_sleeping(interval=600)[0]) == 600
+    assert _seconds(_sleeping(interval=1800)[0]) == 1800
 
 
 def test_the_first_push_brings_normal_polling_back_and_polls_once():
