@@ -85,6 +85,9 @@
       "charge_limit": {
         "default": "mdi:battery-lock"
       },
+      "parked_address": {
+        "default": "mdi:map-marker"
+      },
       "cabin_fan_level": {
         "default": "mdi:fan"
       },

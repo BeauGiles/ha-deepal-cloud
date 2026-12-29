@@ -126,6 +126,7 @@
           "enable_live_mqtt": "Manter uma ligação MQTT em direto",
           "low_tyre_pressure_kpa": "Limite de aviso de pressão baixa dos pneus",
           "enable_location": "Localização do veículo",
+          "look_up_parked_address": "Procurar a morada de estacionamento",
           "qr_auth_url": "URL de permissão de localização QR"
         },
         "data_description": {
@@ -138,6 +139,7 @@
           "enable_live_mqtt": "Experimental. Mantém uma ligação aberta para que alguns valores, como portas, fechos, pressão dos pneus e conta-quilómetros, sejam atualizados entre consultas. A consulta periódica continua a funcionar de qualquer forma, por isso desligar isto ou perder a ligação nunca deixa dados mais antigos do que o intervalo de consulta.",
           "low_tyre_pressure_kpa": "Avisa quando um pneu desce abaixo desta pressão (usado pelo sensor Pressão baixa dos pneus). Padrão 230 kPa; aumente ou diminua para corresponder ao mínimo da placa deste carro.",
           "enable_location": "Mostra a posição do carro como um rastreador Localização, com altitude, direção, satélites e hora GPS como atributos. Desativado por predefinição. Enquanto estiver desativado, o Home Assistant não guarda nenhuma posição deste carro.",
+          "look_up_parked_address": "Adiciona um sensor Parked address com a zona do Home Assistant ou a morada onde o carro foi estacionado pela última vez. Desativado por predefinição. Quando o carro estaciona fora das suas zonas, a posição é enviada para o OpenStreetMap, um serviço de mapas de terceiros, para encontrar a morada. Nada é enviado durante a condução nem dentro de uma zona. Requer Localização do veículo ativada.",
           "qr_auth_url": "Cole a hiperligação do código QR da unidade principal do carro (Privacidade → Permissão de localização), ou apenas o token qrCode. Deixe em branco para ignorar. Não é guardado."
         }
       }

@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Added
+
+- **S05 and S07: a Parked address sensor, off by default.** It shows the Home Assistant zone or street address where the car was last parked. Turn on **Look up parked address** under **Configure**; it needs **Vehicle location** on. Outside your zones, the parked position is sent to OpenStreetMap to find the address, normally once each time the car parks. Nothing is sent while driving or inside a zone. See [Parked address](docs/location.md#parked-address). Not yet tried on a car.
+
 ## [0.5.1-beta24] - 2026-12-29
 
 ### Fixed

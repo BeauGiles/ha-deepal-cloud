@@ -126,6 +126,7 @@
           "enable_live_mqtt": "Keep a live MQTT connection",
           "low_tyre_pressure_kpa": "Low tyre pressure warning threshold",
           "enable_location": "Vehicle location",
+          "look_up_parked_address": "Look up parked address",
           "qr_auth_url": "Location permission QR URL"
         },
         "data_description": {
@@ -138,6 +139,7 @@
           "enable_live_mqtt": "Experimental. Keeps one connection open so some values, such as doors, locks, tyre pressures and the odometer, update between polls. The regular poll keeps running either way, so turning this off or a dropped connection never leaves data older than the poll interval.",
           "low_tyre_pressure_kpa": "Warn when any tyre is below this pressure (used by the Low tyre pressure sensor). Default 230 kPa; lower or raise it to match this car's own placard minimum.",
           "enable_location": "Show the car's position as a Location device tracker, with altitude, heading, satellites and GPS time as attributes. Off by default. While off, Home Assistant keeps no position for this car.",
+          "look_up_parked_address": "Add a Parked address sensor showing the Home Assistant zone or street address where the car was last parked. Off by default. When the car parks outside your zones, its position is sent to OpenStreetMap, a third-party map service, to find the address. Nothing is sent while driving or inside a zone. Needs Vehicle location on.",
           "qr_auth_url": "Paste the QR link from the car head unit (Privacy → Location permission), or the bare qrCode token. Leave blank to skip. This is not stored."
         }
       }
@@ -215,6 +217,9 @@
       },
       "battery_power": {
         "name": "Battery power"
+      },
+      "parked_address": {
+        "name": "Parked address"
       },
       "cabin_fan_level": {
         "name": "Cabin fan level"

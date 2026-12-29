@@ -126,6 +126,7 @@
           "enable_live_mqtt": "Mantieni una connessione MQTT live",
           "low_tyre_pressure_kpa": "Soglia di avviso per pressione pneumatici bassa",
           "enable_location": "Posizione del veicolo",
+          "look_up_parked_address": "Cerca l'indirizzo di parcheggio",
           "qr_auth_url": "URL autorizzazione posizione QR"
         },
         "data_description": {
@@ -138,6 +139,7 @@
           "enable_live_mqtt": "Sperimentale. Mantiene una connessione aperta così alcuni valori, come porte, serrature, pressione degli pneumatici e contachilometri, si aggiornano tra un'interrogazione e l'altra. L'interrogazione periodica continua comunque, quindi disattivarla o perdere la connessione non lascia mai dati più vecchi dell'intervallo di interrogazione.",
           "low_tyre_pressure_kpa": "Avvisa quando uno pneumatico scende sotto questa pressione (usato dal sensore Pressione pneumatici bassa). Predefinito 230 kPa; alzalo o abbassalo per adattarlo alla targhetta minima di questa auto.",
           "enable_location": "Mostra la posizione dell'auto come tracker Posizione, con altitudine, direzione, satelliti e ora GPS come attributi. Disattivato per impostazione predefinita. Quando è disattivato, Home Assistant non conserva alcuna posizione di quest'auto.",
+          "look_up_parked_address": "Aggiunge un sensore Parked address con la zona di Home Assistant o l'indirizzo in cui l'auto è stata parcheggiata l'ultima volta. Disattivato per impostazione predefinita. Quando l'auto parcheggia fuori dalle tue zone, la sua posizione viene inviata a OpenStreetMap, un servizio di mappe di terze parti, per trovare l'indirizzo. Non viene inviato nulla durante la guida o all'interno di una zona. Richiede Posizione del veicolo attivata.",
           "qr_auth_url": "Incolla il link del codice QR dall'unità centrale dell'auto (Privacy → Autorizzazione posizione), oppure il semplice token qrCode. Lascia vuoto per saltare. Non viene salvato."
         }
       }

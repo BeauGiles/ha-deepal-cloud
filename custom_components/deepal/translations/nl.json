@@ -126,6 +126,7 @@
           "enable_live_mqtt": "Een live MQTT-verbinding behouden",
           "low_tyre_pressure_kpa": "Waarschuwingsdrempel voor lage bandenspanning",
           "enable_location": "Voertuiglocatie",
+          "look_up_parked_address": "Parkeeradres opzoeken",
           "qr_auth_url": "QR-URL voor locatietoestemming"
         },
         "data_description": {
@@ -138,6 +139,7 @@
           "enable_live_mqtt": "Experimenteel. Houdt één verbinding open zodat sommige waarden, zoals deuren, sloten, bandenspanning en kilometerstand, tussen de peilingen door bijwerken. De gewone peiling blijft hoe dan ook draaien, dus als je dit uitzet of de verbinding wegvalt, zijn de gegevens nooit ouder dan het peilinterval.",
           "low_tyre_pressure_kpa": "Waarschuwt als een band onder deze druk komt (gebruikt door de sensor Lage bandenspanning). Standaard 230 kPa; verhoog of verlaag dit naar het eigen typeplaatje-minimum van deze auto.",
           "enable_location": "Toon de positie van de auto als een Locatie-tracker, met hoogte, richting, satellieten en GPS-tijd als attributen. Standaard uit. Zolang dit uit staat, bewaart Home Assistant geen positie van deze auto.",
+          "look_up_parked_address": "Voegt een sensor Parked address toe met de Home Assistant-zone of het adres waar de auto het laatst is geparkeerd. Standaard uit. Als de auto buiten je zones parkeert, wordt de positie naar OpenStreetMap gestuurd, een kaartdienst van derden, om het adres te vinden. Tijdens het rijden of binnen een zone wordt niets verstuurd. Voertuiglocatie moet aan staan.",
           "qr_auth_url": "Plak de QR-link van de boordcomputer (Privacy → Locatietoestemming), of alleen het qrCode-token. Laat leeg om over te slaan. Dit wordt niet opgeslagen."
         }
       }

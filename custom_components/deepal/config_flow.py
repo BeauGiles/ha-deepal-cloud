@@ -37,6 +37,7 @@ from .const import (
     CONF_LANGUAGE,
     CONF_LOGIN_METHOD,
     CONF_LOW_TYRE_PRESSURE_KPA,
+    CONF_PARKED_ADDRESS,
     CONF_PARKED_REFRESH_MINUTES,
     CONF_PRIVATE_KEY,
     CONF_QR_AUTH_URL,
@@ -763,6 +764,7 @@ class DeepalOptionsFlow(config_entries.OptionsFlow):
         )
         if location:
             fields[vol.Optional(CONF_ENABLE_LOCATION, default=location_enabled(data))] = bool
+            fields[vol.Optional(CONF_PARKED_ADDRESS, default=data.get(CONF_PARKED_ADDRESS, False))] = bool
         if location_qr:
             fields[vol.Optional(CONF_QR_AUTH_URL, default="")] = str
         return self.async_show_form(step_id="init", data_schema=vol.Schema(fields), errors=errors)

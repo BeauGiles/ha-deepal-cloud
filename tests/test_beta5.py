@@ -190,6 +190,7 @@ ALL_FIELDS = {
     CONF_ENABLE_LIVE_MQTT,
     CONF_LOW_TYRE_PRESSURE_KPA,
     CONF_ENABLE_LOCATION,
+    "look_up_parked_address",
     CONF_QR_AUTH_URL,
 }
 

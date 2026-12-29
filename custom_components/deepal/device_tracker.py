@@ -209,6 +209,27 @@ class _JumpFilter:
         self._parked_since_accept = parked is True
 
 
+def shared_jump_filter(coordinator: DeepalDataUpdateCoordinator) -> _JumpFilter:
+    """The car's one jump filter, so every entity that uses the position agrees on it."""
+    jumps = getattr(coordinator, "location_jumps", None)
+    if jumps is None:
+        jumps = coordinator.location_jumps = _JumpFilter()
+    return jumps
+
+
+def filtered_fix(condition: dict[str, Any], jumps: _JumpFilter) -> tuple[float | None, float | None]:
+    """The car's position with bad fixes held back, or (None, None)."""
+    loc = condition.get("locationGeo") if isinstance(condition, dict) else None
+    if isinstance(loc, dict) and _as_int(loc.get("locationSwitch")) == 0:
+        return None, None  # location sharing switched off in the car
+    lat, lng = _gps_coordinates(condition)
+    if lat is None or lng is None:
+        # The parked S07 often wakes with no fix yet (blank GPS time, no
+        # satellites). Keep the last good position instead of going unknown.
+        return jumps.accepted or (None, None)
+    return jumps.update((lat, lng), loc.get("gpsTime"), _is_parked(condition))
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator: DeepalDataUpdateCoordinator = entry.runtime_data
     vehicle = (coordinator.data or {}).get("vehicle") or {}
@@ -236,23 +257,14 @@ class DeepalLocationTracker(DeepalEntity, TrackerEntity):
 
     def __init__(self, coordinator: DeepalDataUpdateCoordinator) -> None:
         super().__init__(coordinator, "location")
-        self._jumps = _JumpFilter()
+        self._jumps = shared_jump_filter(coordinator)
 
     @property
     def source_type(self) -> SourceType:
         return SourceType.GPS
 
     def _fix(self) -> tuple[float | None, float | None]:
-        condition = self.condition
-        loc = condition.get("locationGeo") if isinstance(condition, dict) else None
-        if isinstance(loc, dict) and _as_int(loc.get("locationSwitch")) == 0:
-            return None, None  # location sharing switched off in the car
-        lat, lng = _gps_coordinates(condition)
-        if lat is None or lng is None:
-            # The parked S07 often wakes with no fix yet (blank GPS time, no
-            # satellites). Keep the last good position instead of going unknown.
-            return self._jumps.accepted or (None, None)
-        return self._jumps.update((lat, lng), loc.get("gpsTime"), _is_parked(condition))
+        return filtered_fix(self.condition, self._jumps)
 
     @property
     def latitude(self) -> float | None:
