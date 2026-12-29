@@ -4,6 +4,10 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **S05: Cabin temperature no longer shows 87.5 °C when the car has no reading.** It now shows as unknown. Reported on another integration ([Sunek0/ha-deepal-alternative#16](https://github.com/Sunek0/ha-deepal-alternative/issues/16)). Not yet tried on a car.
+
 ## [0.5.1-beta23] - 2026-12-29
 
 ### Fixed
