@@ -4,6 +4,55 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-31
+
+Everything from the 0.5.1 betas (beta1 to beta26) since 0.5.0, in one place. The biggest changes are live MQTT on by default for the S07, a Parked address sensor, more reliable charging readings and many S05 fixes. The beta entries below have the full detail.
+
+### Upgrading from 0.5.0
+
+- **S07: live MQTT is now on by default.** If you unticked **Keep a live MQTT connection** before, it stays off.
+- **S07: controls only appear once remote commands are enabled with the control PIN.** With remote commands off, the lock, numbers, control switches, times and control buttons are removed, and Cabin climate is read-only.
+- **S07, right-hand drive: the front left and front right door and window sensors were on the wrong sides.** Check any automation or dashboard that uses them.
+- **Removed:** the S07 Front boot sensor (use **Boot**), the Front defrost switch and the Test MQTT condition request button.
+- **Charging status reads Paused, Waiting or Charge Complete from the car's own flag** (S07 live, S05). An automation that waits for Charge Complete no longer fires on a solar pause.
+- **S07: Charging shows about 30 seconds after the car first reports it,** so short blips at the charge limit don't show.
+- **Changing the temperature no longer turns the air conditioning on.** The target is used at the next turn-on.
+- **"AC charging current" is now "AC charging current (all phases)".** The entity ID is the same.
+
+### Added
+
+- **S05 and S07: Parked address sensor, off by default,** with a `parked_since` attribute. Turn on **Look up parked address** under **Configure**. Outside your zones, the parked position is sent to OpenStreetMap to find the address. See [Parked address](docs/location.md#parked-address).
+- **Charge finish time** sensor.
+- **S07: Awake** (diagnostic), on while the car is sending live data.
+- **S07: Parked refresh interval** under **Configure**, and a **Longer live connection** switch (trial).
+- **More than one car on an account** can be set up. Not tested on an account with two cars.
+- **S05:** Cabin fan level, Air recirculation, Sunroof position and Charge flap (beta), Distance yesterday, Trip distance and Key fob battery (unverified), car events (`deepal_car_event`), and charging schedule control on the PHEV.
+- **PHEV and EREV fuel readings over REST,** and a Fuel tank capacity sensor. Not yet checked on a car.
+- **E07: Charge limit** sensor.
+- **Changan Connect account login** (experimental).
+- **Controls follow the car's feature list,** so only what the car offers is created.
+
+### Changed
+
+- **S07: far less polling while the car sleeps,** every 15 minutes when live MQTT is working.
+- **S07: Boot and seat heating and ventilation update live.**
+- **Values are kept across a Home Assistant restart** while the car sleeps.
+- **A deleted sensor stays away** until the car reports it.
+- **Up to eight commands can wait their turn,** up from four.
+
+### Fixed
+
+- **S07: the 60-second poll keeps running while live MQTT is on.**
+- **S07: charging shows sooner when it starts, and stops as soon as it ends,** including with the cable still in.
+- **S07: Charging, Charging cable and Position lamp no longer flicker.**
+- **S07: Battery power and Battery current go to 0 after parking.**
+- **S07: opening a door no longer shows its window as open.**
+- **The odometer and tyre pressures no longer step back** between live and polled readings.
+- **Remote commands are never sent twice by themselves,** and a refused command is no longer reported as done.
+- **No more needless "sign in again"** after a server or network error.
+- **S05: REST fallback** when the car doesn't answer over MQTT, plus fixes to charging schedules, charging state, seats, steering wheel heater, humidity and cabin temperature.
+- **E07:** DC charging shows as DC, and missing door and cable readings show as unknown.
+
 ## [0.5.1-beta26] - 2026-12-29
 
 ### Added
