@@ -11,7 +11,6 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 ### Documentation
 
 - **S07: Parked address and `parked_since` are confirmed on a car.** Over two days it showed the zone at home and the street elsewhere, and `parked_since` was blank while driving, set at switching off, and unchanged by switching on without driving or by reloading. Still not tried on an S05.
-||||||| fe441c8
 
 ## [0.5.1] - 2026-12-31
 
