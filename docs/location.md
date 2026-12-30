@@ -10,7 +10,7 @@ The tracker shows the car's zone (for example **Home**) or **Away**, with altitu
 
 ## Parked address
 
-**Off by default, because it sends the car's position to a third party.** Turn on **Look up parked address** under **Configure**, with **Vehicle location** on too, to get a **Parked address** sensor. S05 and S07 only. Not yet tried on a car.
+**Off by default, because it sends the car's position to a third party.** Turn on **Look up parked address** under **Configure**, with **Vehicle location** on too, to get a **Parked address** sensor. S05 and S07 only. Confirmed on an S07, not yet tried on an S05.
 
 - **Inside one of your Home Assistant zones** it shows the zone's name, such as Home. Nothing is sent anywhere.
 - **Anywhere else** it shows the street address, such as "25 Martin Place, Sydney, 2000". The parts are attributes: house number, road, suburb, city, postcode and country.
