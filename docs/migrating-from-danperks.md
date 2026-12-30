@@ -1,6 +1,6 @@
 # Moving from danperks/ha-deepal
 
-This page lists how entities differ between [danperks/ha-deepal](https://github.com/danperks/ha-deepal) and this fork, so you can fix dashboards, automations and scripts after switching. The install steps come first, then the renamed entities.
+This page lists how entities differ between [danperks/ha-deepal](https://github.com/danperks/ha-deepal) and this fork, so you can fix dashboards, automations and scripts after switching. For a short summary of the differences, see [What this adds over danperks/ha-deepal](whats-different.md). The install steps come first, then the renamed entities.
 
 
 ## Switching over
@@ -19,7 +19,7 @@ The Marketplace warns that uninstalling removes the integration's devices and en
 
 ## How this was compared
 
-The tables come from the entity keys in each repository's code and the English names in its `translations/en.json`: danperks `main` at `eedbed2` (0.4.0, 25 Nov 2026) and this fork at 0.5.1-beta1 (16 Dec 2026). This fork was rebased in August 2026 on [DylanTusler's fork](https://github.com/DylanTusler/ha-deepal), and both projects have changed a lot since, so a difference below can come from either side. The tables list keys and names only. I have not tested switching on a live install.
+The tables come from the entity keys in each repository's code and the English names in its `translations/en.json`: danperks `main` at `3628dd0` (0.5.0, 18 Dec 2026) and this fork at 0.5.1-beta26 (29 Dec 2026). This fork was rebased in August 2026 on [DylanTusler's fork](https://github.com/DylanTusler/ha-deepal), and both projects have changed a lot since, so a difference below can come from either side. The tables list keys and names only. I have not tested switching on a live install.
 
 ## What this means for entity IDs
 
@@ -80,7 +80,7 @@ Check the actual IDs on your own system before editing automations.
 | `tire_left_rear_pressure` | Left rear tire pressure | `tire_rear_left_pressure` | Rear left tyre pressure |
 | `tire_right_rear_pressure` | Right rear tire pressure | `tire_rear_right_pressure` | Rear right tyre pressure |
 | `vehicle_image_url` | Vehicle image URL | `img_url` | Vehicle image URL |
-| `charge_limit` | Charge limit | none | Use the **Charge limit** number |
+| `charge_limit` | Charge limit | `charge_limit` | On the S07 with remote commands on, use the **Charge limit** number. The sensor is only there on the E07, and on the S07 while remote commands are off |
 | `charge_schedule_start_time` | Charge schedule start time | none | Use the **Charging schedule start** time entity |
 | `charge_schedule_end_time` | Charge schedule end time | none | Use the **Charging schedule end** time entity |
 
@@ -103,7 +103,7 @@ These keep their entity ID if you swap the code in place.
 | sensor | `total_mileage` | Total mileage | Odometer |
 | sensor | `charge_status` | Charge status | Charging status |
 | sensor | `ac_charge_current` | AC input current | AC charging current (all phases) |
-| sensor | `charge_current` | Reported charge current | Reported charging current |
+| sensor | `charge_current` | Reported charge current | Charging current |
 | sensor | `inside_air_quality_level` | Cabin air quality level | Cabin air quality index |
 | switch | `charge_schedule_control` | Charge schedule | Charging schedule |
 | time | `charge_schedule_start_time` | Charge schedule start | Charging schedule start |
@@ -117,10 +117,15 @@ Unchanged: the Refresh vehicle data, Flash lights and Honk horn buttons, Cabin c
 
 danperks has `cover` entities named Windows and Boot. This fork replaced them in 0.4.0 with buttons: Lower windows, Raise windows, Open boot and Close boot. A cover's up arrow means "open", which for windows is the wrong way round. Automations that call cover services on these need updating.
 
+## Entities only in danperks
+
+- **Front defrost switch** (`defrost_control`), added in 0.5.0 for cars whose feature list includes defrost. This fork removed its own in 0.5.1-beta19, because Changan's cloud refused the command on an S07.
+
 ## Entities only in this fork
 
-- **Binary sensors:** Any window, Bonnet, Front fog lamps, Rear fog lamp, Low tyre pressure, and eleven dashboard warning lights (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering).
-- **Sensors:** Charging power, Battery power, Charging type, Lowest tyre pressure, Remaining charge time (H:MM), OTA status, Insulation resistance, Cabin fan level, and MQTT data (or SDA data on an E07).
+- **Binary sensors:** Any window, Bonnet, Front fog lamps, Rear fog lamp, Low tyre pressure, Awake (S07), Key fob battery, Air recirculation and Charge flap (S05), and eleven dashboard warning lights (12 V battery, tyre pressure, brake fluid, brake, power limit, power system, low traction battery, coolant temperature, airbag, ABS, power steering).
+- **Sensors:** Charging power, Battery power, Charging type, Lowest tyre pressure, Remaining charge time (H:MM), Charge finish time, Trip distance, Distance yesterday, Parked address, Fuel tank capacity, Sunroof position (S05), OTA status, Insulation resistance, Cabin fan level, and MQTT data (or SDA data on an E07).
+- **Switches:** Charging schedule until full (S05 plug-in hybrid) and Longer live connection (S07).
 - **Other:** the Firmware entity, the Vehicle image entity, and a diagnostic test button (E07).
 
 See [entities](entities.md) for which cars get each one.
@@ -129,6 +134,8 @@ See [entities](entities.md) for which cars get each one.
 
 Beyond names, a few things work differently after switching:
 
+- **Front left and front right may swap.** On a right-hand-drive S07, this fork puts the front door and window sensors on the correct side. danperks reads them in the car's own order, which starts with the driver's side. Check any automation that uses one side.
+- **Controls need remote commands.** The lock, climate control, numbers, control switches, times and control buttons only appear once remote commands are on with the control PIN.
 - **Vehicle status** reads In use or Parked, not 1 or 2.
 - **Location is opt-in for new setups.** Turn on **Vehicle location** in Configure to get the tracker.
 - **Live MQTT is on by default on the S07.** Untick **Keep a live MQTT connection** in Configure to turn it off. On the S05 it is off until you tick it.
