@@ -4,6 +4,8 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-31
+
 ### Fixed
 
 - **S07: Battery power and Battery current go to 0 when an AC charge finishes.** The car's report at the end of a charge still carried the charge's last battery current, so a finished charge read -5.8 kW and -14.5 A for 83 seconds. Charging power and Charging current were already right. Checked against that car's recording, not yet on the car itself.
