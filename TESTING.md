@@ -65,7 +65,7 @@ Keep a live MQTT connection on for all of these.
 | Charging cable after a long sleep | Plug in after more than 30 minutes parked | Charging cable changes soon after |
 | DC fast charging | Charge at a DC charger, then download diagnostics | DC charge gun, status, current and power look right. None of these have been seen |
 | Battery power after parking (from beta24) | Drive, park and switch off | Battery power and Battery current go to 0 within about 30 seconds |
-| Battery power after a charge (after beta26) | Let an AC charge finish, or pause, with the cable left in | Battery power and Battery current go to 0 when Charging status leaves Charging |
+| Battery power after a charge (from 0.5.2) | Let an AC charge finish, or pause, with the cable left in | Battery power and Battery current go to 0 when Charging status leaves Charging |
 | Parked refresh interval | Set it to 0 for a night | Home Assistant doesn't wake the car |
 | Two cars on one account (from beta20) | Add both cars | Both keep updating. Changan may not allow two connections |
 | Warning lights and tyre warnings | Only if one comes on | The matching sensor turns on |
