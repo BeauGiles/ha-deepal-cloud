@@ -28,6 +28,7 @@ from .api import (
     DeepalClient,
     DeepalRateLimitError,
     DeepalSessionInvalidated,
+    _as_float,
     _as_int,
     add_seat_roles,
     is_transient_error,
@@ -943,9 +944,14 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         stayed, and Battery power with it (AU S07, 2026-12-29: 3 A and 1.11 kW
         while parked and off). Some stops do carry the current, and that is
         used as it is. Not while plugged in, when current may be flowing.
+
+        The push at the end of an AC charge does carry a current, but the
+        charge's last one, so that is cleared as well (see _charge_current_is_old).
         """
         raw = push.get("rawMqtt")
         raw = raw if isinstance(raw, dict) else {}
+        if self._charge_current_is_old(raw):
+            return self._with_no_battery_current(push, raw)
         if "totalCurrent" in raw:
             self._parked_current_cleared = False
             return push
@@ -955,6 +961,29 @@ class DeepalDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         charge = {**(overlay.get("charge") or {}), **(push.get("charge") or {})}
         if 3 in (charge.get("chargeConStatus"), charge.get("dcChargeGunConnectStatus")):
             return push
+        return self._with_no_battery_current(push, raw)
+
+    def _charge_current_is_old(self, raw: dict[str, Any]) -> bool:
+        """Return whether a push carries the current of a charge that has stopped.
+
+        When an AU S07 finished charging (2026-12-30), its full push said
+        complete and no current from the charger, but still -14.5 A into the
+        battery. With the car off nothing else can charge it. DC charging is
+        left alone, as the AC current says nothing about it.
+        """
+        current = _as_float(raw.get("totalCurrent"))
+        if current is None or current >= 0:
+            return False
+        known = {**((self._live_overlay or {}).get("rawMqtt") or {}), **raw}
+        return (
+            known.get("batteryChargeStatus") in (0, 2, 3, 4)
+            and known.get("obcChrgInpAcI") == 0
+            and known.get("powerStatusFeedBack") == 0
+            and known.get("dcDhargeGunConnectionState") != 1
+        )
+
+    def _with_no_battery_current(self, push: dict[str, Any], raw: dict[str, Any]) -> dict[str, Any]:
+        """Return the push with the battery current at 0, and hold it over the poll."""
         if not getattr(self, "_parked_current_cleared", False):
             self._parked_current_cleared = True
             self._rest_current_when_cleared = None

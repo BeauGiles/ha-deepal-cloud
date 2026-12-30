@@ -4,6 +4,14 @@ All notable changes to this fork are documented here. Dates are in `YYYY-MM-DD`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **S07: Battery power and Battery current go to 0 when an AC charge finishes.** The car's report at the end of a charge still carried the charge's last battery current, so a finished charge read -5.8 kW and -14.5 A for 83 seconds. Charging power and Charging current were already right. Checked against that car's recording, not yet on the car itself.
+
+### Documentation
+
+- **S07: Parked address and `parked_since` are confirmed on a car.** Over two days it showed the zone at home and the street elsewhere, and `parked_since` was blank while driving, set at switching off, and unchanged by switching on without driving or by reloading. Still not tried on an S05.
+
 ## [0.5.1] - 2026-12-31
 
 Everything from the 0.5.1 betas (beta1 to beta26) since 0.5.0, in one place. The biggest changes are live MQTT on by default for the S07, a Parked address sensor, more reliable charging readings and many S05 fixes. The beta entries below have the full detail.

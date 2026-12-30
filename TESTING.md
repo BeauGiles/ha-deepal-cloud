@@ -26,6 +26,7 @@ The automated tests are described in [Development](docs/development.md#tests).
 | Live only | Speed, charging power and battery power, from about -49 kW (regen) to +51 kW over about 30 drives |
 | Charging | About 10 kW and 4.7 kW on an AC wallbox. Charging changed to Charge Complete at the limit, and to Not Charging when unplugged |
 | Location | Follows the car, with one Home or Away change per trip. False jumps of tens of kilometres are held back |
+| Parked address | The zone at home, and the street about a second after parking elsewhere. It doesn't change during a drive. `parked_since` is when the car was switched off, blank while driving, and unchanged by a reload or by switching on without driving |
 | Overnight | 12 hours with no failed updates. The login renewed itself about every 56 minutes |
 | Sleep | Polls slow down (every 5 minutes up to beta22, 15 from beta23), and speed up within a second of the car waking. The main battery held its charge all night |
 | Longer live connection | 20 connections of 30 minutes in a night while parked, with no failures |
@@ -63,9 +64,8 @@ Keep a live MQTT connection on for all of these.
 | Charging at the charge limit (from beta22) | Leave it plugged in at the limit for an afternoon, then start a real charge | Charging stays off at the limit, and turns on about 30 seconds after a real charge starts |
 | Charging cable after a long sleep | Plug in after more than 30 minutes parked | Charging cable changes soon after |
 | DC fast charging | Charge at a DC charger, then download diagnostics | DC charge gun, status, current and power look right. None of these have been seen |
-| Parked address (from beta25) | Turn on Look up parked address, then park and switch off away from home, and again at home | Shows the street address within a minute or so, then Home. It doesn't change during the drive |
-| Parked since (from beta26) | Drive, park and switch off. Later switch on without driving, and restart Home Assistant | Parked address's `parked_since` is when you switched off. It stays the same after both, and is blank while driving |
 | Battery power after parking (from beta24) | Drive, park and switch off | Battery power and Battery current go to 0 within about 30 seconds |
+| Battery power after a charge (after beta26) | Let an AC charge finish, or pause, with the cable left in | Battery power and Battery current go to 0 when Charging status leaves Charging |
 | Parked refresh interval | Set it to 0 for a night | Home Assistant doesn't wake the car |
 | Two cars on one account (from beta20) | Add both cars | Both keep updating. Changan may not allow two connections |
 | Warning lights and tyre warnings | Only if one comes on | The matching sensor turns on |

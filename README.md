@@ -102,7 +102,7 @@ Commands run one at a time in order (up to eight at once). Open/closed buttons h
 | Battery power (kW, driving and regen) | ✅³ | ➖ | ➖ |
 | Dashboard warning lights | 🧪³ ⁵ | 🧪 | ➖ |
 | Location (device tracker) | 🧪⁶ | 🧪⁶ | ➖ |
-| Parked address | 🧪⁹ | 🧪⁹ | ➖ |
+| Parked address | ✅⁹ | 🧪⁹ | ➖ |
 | Live updates between polls | ✅³ | 🧪³ | ➖ |
 | Seat heating / ventilation status | ✅ | ✅ | ◐ |
 | Steering wheel heater status | ✅ | ◐ | ◐ |

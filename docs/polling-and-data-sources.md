@@ -74,12 +74,12 @@ With live MQTT on, each push is laid over the latest poll. For every value, the 
 | Charge limit | Yes | Yes | |
 | Remaining charge time | Yes | Yes | |
 | AC charging current | Yes | Yes | |
-| Battery current | Yes | Yes | 0 once the car is off and unplugged and stops sending it; the poll repeats the last one |
+| Battery current | Yes | Yes | 0 once the car is off and unplugged and stops sending it, or an AC charge stops; the poll repeats the last one |
 | Charging status (charging, complete) | Yes | Partly | Live uses different numbers, but both live plugs reading empty set Not Charging over a stale poll |
 | Plugged in / gun connected | Yes | Yes | Live 0 = empty, 1 = connected. Both empty clears a stale poll until the poll's charge data changes |
 | Charge schedule | Yes | No | |
 | Charging power | No | Yes | Voltage × current; live only |
-| Battery power | No | Yes | Voltage × current, + out of the battery, - into it; live only, 0 once parked and off |
+| Battery power | No | Yes | Voltage × current, + out of the battery, - into it; live only, 0 once parked and off, or an AC charge stops |
 | Doors, front locks, windows | Yes | Yes | |
 | Boot | Yes | Yes | Live is `energytrunk`, the powered rear boot. `trunk` always sends 3, "no reading" |
 | Rear door locks | Yes | No | Live sends 3, "no reading" |
