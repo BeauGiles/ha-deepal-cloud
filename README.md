@@ -11,7 +11,7 @@ Custom Home Assistant integration for the Changan Deepal cloud API.
 It supports the **Deepal S07** (telemetry and remote controls), the **Deepal S05** (MQTT telemetry, with opt-in remote controls) and the **Deepal E07** (telemetry only). See [Supported Vehicles](#supported-vehicles) for what has actually been tested on each.
 
 > [!IMPORTANT]
-> **Upgrading from 0.4.6?** Vehicle status now reads In use / Parked instead of 1 / 2, three charge sensors were removed, and Reauthenticate is now Reconfigure. See the [0.5.0 upgrade notes](CHANGELOG.md#050---2026-12-15) before updating.
+> **Upgrading from 0.5.0?** Live MQTT is now on by default on the S07, S07 controls need remote commands enabled, and a few entities were removed or changed. See the [0.5.1 upgrade notes](CHANGELOG.md#051---2026-12-31) before updating. Coming from 0.4.6 or earlier, read the [0.5.0 upgrade notes](CHANGELOG.md#050---2026-12-15) too.
 
 ## About
 
